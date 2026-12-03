@@ -57,7 +57,7 @@ jobs:
           # 标签与完整历史；浅克隆推不过去，也读不到旧 Release。
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
 
