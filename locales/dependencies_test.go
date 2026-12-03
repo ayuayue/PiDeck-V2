@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	diagram "github.com/nsgo-dev/nsgo/base/diagram/locales"
-	formula "github.com/nsgo-dev/nsgo/base/formula/locales"
+	diagram "github.com/nsgo-dev/nsgo-diagram/locales"
+	formula "github.com/nsgo-dev/nsgo-formula/locales"
 	base "github.com/nsgo-dev/nsgo/base/locales"
 	terminal "github.com/nsgo-dev/nsgo/base/terminal/locales"
 	textview "github.com/nsgo-dev/nsgo/base/textview/locales"

@@ -77,7 +77,7 @@ func (a *app) emptyChat(s *session, composer core.Node, editor *core.Ref, column
 							}
 							return apptext.T("开始新的会话")
 						}, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-							Style:     core.Style{FontSize: 28, FontWeight: ui.Medium, LineHeight: 40, FlexShrink: 1, MinWidth: core.Pt(0)},
+							Style:     core.Style{FontSize: 28, FontWeight: ui.Medium, LineHeight: 40, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 							StyleFunc: ui.Colored(colors.Text)},
 					}},
 				core.Show{When: func() bool {
@@ -151,7 +151,7 @@ func (a *app) welcome() core.Node {
 				core.View{TestID: "welcome-header", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16}, Children: []core.Node{
 					a.brandMark(40, "welcome-logo"),
 					core.Text{Content: "PiDeck", Role: core.RoleHeader, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FontSize: 28, LineHeight: 40, FontWeight: ui.Medium, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+						Style: core.Style{FontSize: 28, LineHeight: 40, FontWeight: ui.Medium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 				}},
 				core.Text{Content: sub, Style: core.Style{FontSize: 14, LineHeight: 22}, StyleFunc: ui.Colored(colors.Muted)},
 				core.View{TestID: "welcome-actions", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 4}, Children: []core.Node{
@@ -171,7 +171,7 @@ func (a *app) welcome() core.Node {
 			}
 			children = append(children, core.View{TestID: "welcome-projects", Style: core.Style{Gap: 8}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-					core.Text{Content: apptext.T("项目"), Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+					core.Text{Content: apptext.T("项目"), Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 					viewkit.WrappingButton(ui.Button{Text: apptext.T("添加工作区"), Icon: lucide.FolderPlus, Variant: ui.ButtonGhost,
 						TestID: "welcome-add-project", Style: core.Style{MinHeight: core.Pt(viewkit.PanelControlSize), MaxWidth: core.Pct(100), CornerRadius: 8},
 						TextStyle: core.Style{FontSize: 14, LineHeight: viewkit.PanelLineHeight}, OnPress: func() { a.pickNative("workspace") }}),
@@ -183,7 +183,7 @@ func (a *app) welcome() core.Node {
 			height.Set(b.Size.Height)
 			width.Set(b.Size.Width)
 		},
-			Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+			Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			StyleFunc: func() core.Style { return core.Style{Background: ui.Mix(colors.Surface(), colors.Inset(), 0.45)} }, Children: []core.Node{
 				core.View{Style: core.Style{AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.Symmetric(24, chatSidePadding)},
 					StyleFunc: func() core.Style { return core.Style{MinHeight: core.Pt(height.Get())} }, Children: []core.Node{
@@ -205,7 +205,7 @@ func (a *app) welcomeProject(ws *workspace) core.Node {
 				return core.Style{Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()}, FocusVisible: ui.FocusRing(cx, 2)}
 			}, Children: []core.Node{
 				ui.Icon(lucide.Folder, viewkit.PanelIconSize, colors.Muted),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 					core.Text{Content: ws.label(), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 						Style: core.Style{FontSize: 14, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 					core.Text{Content: ws.Path, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,

@@ -102,7 +102,7 @@ func (a *app) menuTrigger(text func() string, icon func() *core.SVG, badge func(
 			children = append(children, ui.IconOf(icon, 12, colors.Muted))
 		}
 		if text != nil {
-			t := core.Text{ContentFunc: text, MaxLines: 1, Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: 1},
+			t := core.Text{ContentFunc: text, MaxLines: 1, Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)},
 				StyleFunc: ui.Colored(colors.Muted)}
 			children = append(children, t)
 		}
@@ -163,13 +163,13 @@ func (a *app) modelMenu(s *session, open *core.Signal[bool]) core.Node {
 		},
 			Role: core.RoleButton, Label: apptext.T("选择模型"), TestID: "model-picker",
 			StyleFunc: func() core.Style {
-				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(26), MinWidth: core.Pt(0), FlexShrink: 1, MaxWidth: core.Pct(100),
+				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(26), MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), MaxWidth: core.Pct(100),
 					Padding: core.Symmetric(0, 7), CornerRadius: 6, FocusVisible: ui.FocusRing(cx, -2), Hover: &core.Style{Background: colors.Hover()}}
 			},
 			Children: []core.Node{
 				ui.Icon(lucide.Cpu, 12, colors.Muted),
 				core.Text{Content: label, TestID: "model-picker-name", MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Text)},
+					Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Text)},
 				ui.Icon(lucide.ChevronDown, 10, colors.Faint),
 			}}
 	})
@@ -230,13 +230,13 @@ func (a *app) modelMenu(s *session, open *core.Signal[bool]) core.Node {
 						}},
 						// The name over the path it comes by: supplier and the
 						// model id, which carries the routing group too.
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 							viewkit.BrandName(colors, brands.Model(m.ID, m.Provider), 13, core.Text{Content: modelLabel(m), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 								Style: core.Style{FontSize: 12.5, LineHeight: 17}, StyleFunc: ui.Colored(colors.Text)}),
 							core.Text{Content: modelPath(m), MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
 								Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5, LineHeight: 13}, StyleFunc: ui.Colored(colors.Faint)},
 						}},
-						core.Text{Content: viewkit.Tokens(m.ContextWindow), Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexShrink: 0},
+						core.Text{Content: viewkit.Tokens(m.ContextWindow), Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexShrink: core.NoShrink},
 							StyleFunc: ui.Colored(colors.Faint)},
 						core.View{OnPress: func(core.PressEvent) { a.toggleFavModel(m) }, Role: core.RoleButton, Label: apptext.T("收藏模型"),
 							StyleFunc: func() core.Style {
@@ -340,7 +340,7 @@ func (a *app) modelMenu(s *session, open *core.Signal[bool]) core.Node {
 		})
 		return core.View{Style: core.Style{MinWidth: core.Pt(0)}, Children: []core.Node{search, list, refresh}}
 	}, "model-menu")
-	picker.Style = core.Style{FlexShrink: 1, MinWidth: core.Pt(0)}
+	picker.Style = core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 	picker.Tooltip = base.Tooltip{Children: []core.Node{core.Func(func(cx *core.Scope) core.Node {
 		return hintCard(cx, func() string {
 			m := s.model.Get()
@@ -431,11 +431,11 @@ func (a *app) projectMenu(s *session, open *core.Signal[bool]) core.Node {
 		children := []core.Node{
 			ui.Icon(lucide.Folder, 12, colors.Muted),
 			core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 		}
 		if badge != "" {
 			children = append(children, core.View{StyleFunc: func() core.Style {
-				return core.Style{Padding: core.Symmetric(0, 3), CornerRadius: 3, Background: colors.Inset(), FlexShrink: 0}
+				return core.Style{Padding: core.Symmetric(0, 3), CornerRadius: 3, Background: colors.Inset(), FlexShrink: core.NoShrink}
 			}, Children: []core.Node{ui.Text(badge, viewkit.PanelMicroSize, ui.Medium, colors.Faint)}})
 		}
 		return core.View{OnPress: func(core.PressEvent) {
@@ -445,7 +445,7 @@ func (a *app) projectMenu(s *session, open *core.Signal[bool]) core.Node {
 		}, Disabled: locked,
 			Role: core.RoleButton, Label: apptext.T("项目"), TestID: "project-chip",
 			StyleFunc: func() core.Style {
-				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(24), MinWidth: core.Pt(0), FlexShrink: 1,
+				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(24), MinWidth: core.Pt(0), FlexShrink: core.Shrink(1),
 					Padding: core.Symmetric(0, 7), CornerRadius: 6, FocusVisible: ui.FocusRing(cx, -2), Hover: &core.Style{Background: colors.Hover()}}
 			},
 			Children: children}
@@ -476,7 +476,7 @@ func (a *app) projectMenu(s *session, open *core.Signal[bool]) core.Node {
 				},
 				Children: []core.Node{
 					ui.Icon(lucide.Folder, 13, colors.Muted),
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 						core.Text{Content: w.label(), MaxLines: 1, Style: core.Style{FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 						core.Text{Content: shortPath(w.Path, 40), MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
 							Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5}, StyleFunc: ui.Colored(colors.Faint)},
@@ -511,7 +511,7 @@ func (a *app) projectMenu(s *session, open *core.Signal[bool]) core.Node {
 	}, "project-menu")
 	picker.Open = func() bool { return open.Get() && !locked() }
 	picker.OnOpenChange = func(v bool, _ base.Reason) { open.Set(v && !locked()) }
-	picker.Style = core.Style{FlexShrink: 1, MinWidth: core.Pt(0)}
+	picker.Style = core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 	return core.Dynamic(func(*core.Scope) core.Node {
 		if locked() {
 			return trigger

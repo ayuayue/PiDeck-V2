@@ -262,7 +262,7 @@ func (a *app) piMapRows(spec piSettingSpec, keyLabel, hint string, row func(cx *
 		for _, key := range keys {
 			key, value := key, values[key]
 			name := core.Text{Content: key, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, TestID: piSettingID(spec.Path) + "-key-" + piStoreKey(key),
-				Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(60), FontFamily: viewkit.MonoFont(), FontSize: viewkit.PanelCaptionSize},
+				Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(60), FontFamily: viewkit.MonoFont(), FontSize: viewkit.PanelCaptionSize},
 				StyleFunc: ui.Colored(colors.Text)}
 			rows = append(rows, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 				name, row(cx, key, value),

@@ -54,7 +54,7 @@ func ToolRow(cx *core.Scope, line ToolLine, sizes ToolSizes) core.Node {
 	// Numbers line up under each other as they change under the eye.
 	number := func(text string, ink core.Color) core.Node {
 		return ui.Tabular(core.Text{Content: text, MaxLines: 1,
-			Style:     core.Style{FontFamily: MonoFont(), FontSize: sizes.Detail, FlexShrink: 0},
+			Style:     core.Style{FontFamily: MonoFont(), FontSize: sizes.Detail, FlexShrink: core.NoShrink},
 			StyleFunc: ui.Colored(func() core.Color { return ink })})
 	}
 	var header []core.Node
@@ -71,17 +71,17 @@ func ToolRow(cx *core.Scope, line ToolLine, sizes ToolSizes) core.Node {
 	}
 	header = append(header,
 		core.Text{Content: line.Verb, MaxLines: 1,
-			Style:     core.Style{FontSize: sizes.Verb, FontWeight: ui.Medium, FlexShrink: 0},
+			Style:     core.Style{FontSize: sizes.Verb, FontWeight: ui.Medium, FlexShrink: core.NoShrink},
 			StyleFunc: ui.Colored(colors.Muted)},
 		// How long it took follows what ran and heads what it ran on: the
 		// figures hold a column of their own, so the details below them start
 		// on one line and a running call counts up in place.
 		TimeCell(cx, sizes.Detail, line.Pending || (line.Running && line.Time == nil), line.Time),
 		core.Text{Content: line.Detail, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-			Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: MonoFont(), FontSize: sizes.Detail},
+			Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: MonoFont(), FontSize: sizes.Detail},
 			StyleFunc: ui.Colored(colors.Faint)})
 	if line.Added > 0 || line.Removed > 0 {
-		header = append(header, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: 0},
+		header = append(header, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
 			Children: []core.Node{
 				number(fmt.Sprintf("+%d", line.Added), colors.Up()),
 				number(fmt.Sprintf("−%d", line.Removed), colors.Danger()),
@@ -92,7 +92,7 @@ func ToolRow(cx *core.Scope, line ToolLine, sizes ToolSizes) core.Node {
 	}
 	if line.Failed {
 		header = append(header, core.Text{Content: apptext.T("失败"), MaxLines: 1,
-			Style:     core.Style{FontSize: sizes.Detail, FontWeight: ui.Medium, FlexShrink: 0},
+			Style:     core.Style{FontSize: sizes.Detail, FontWeight: ui.Medium, FlexShrink: core.NoShrink},
 			StyleFunc: ui.Colored(colors.Danger)})
 	}
 	if line.HasBody {
@@ -138,11 +138,11 @@ func TimeCell(cx *core.Scope, size core.Points, pending bool, text func() string
 			}
 			return NoTime
 		}, MaxLines: 1,
-			Style:     core.Style{FontFamily: MonoFont(), FontSize: size, FlexShrink: 0},
+			Style:     core.Style{FontFamily: MonoFont(), FontSize: size, FlexShrink: core.NoShrink},
 			StyleFunc: ui.Colored(colors.Faint)})
 	}
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter,
-		Width: core.Pt(TimeWidth(size)), FlexShrink: 0, Margin: core.Edges{Right: timeGap(size)}},
+		Width: core.Pt(TimeWidth(size)), FlexShrink: core.NoShrink, Margin: core.Edges{Right: timeGap(size)}},
 		Children: []core.Node{slot}}
 }
 

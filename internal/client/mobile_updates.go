@@ -35,7 +35,7 @@ func (a *mobileApp) appAccessSection(cx *core.Scope, browser bool) core.Node {
 	active := func() bool { return state().Phase != updater.PhaseIdle }
 	return core.View{TestID: "mobile-update-section", Style: core.Style{Gap: 7}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 				ui.Text(apptext.T("应用更新"), 12, ui.Semibold, colors.Text),
 				ui.Text(apptext.T("当前版本：%s", mobileAppVersion()), 11, ui.Regular, colors.Muted),
 			}},
@@ -55,7 +55,7 @@ func (a *mobileApp) appAccessSection(cx *core.Scope, browser bool) core.Node {
 				return viewkit.ActivityIndicator(viewkit.PanelDetailIconSize, func() string { return mobileUpdateHint(state()) }, "mobile-update-activity", nil)
 			}},
 			core.Text{ContentFunc: func() string { return mobileUpdateHint(state()) }, TestID: "mobile-update-status",
-				Style: core.Style{FontSize: 11, LineHeight: 16, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FontSize: 11, LineHeight: 16, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 		}},
 		core.Show{When: func() bool { s := state(); return s.Phase == updater.PhaseDownloading && s.Total > 0 },
 			Then: func(*core.Scope) core.Node {

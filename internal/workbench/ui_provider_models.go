@@ -51,7 +51,7 @@ func (a *app) providerModelsPanel(cx *core.Scope) core.Node {
 								core.Show{When: h.testBusy.Get, Then: func(*core.Scope) core.Node {
 									return viewkit.ActivityIndicator(viewkit.PanelMicroSize, a.providerTest.Get, "provider-model-test-progress", a.reduceEffects.Get)
 								}},
-								core.Text{Content: result, TestID: "provider-model-test-result", Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+								core.Text{Content: result, TestID: "provider-model-test-result", Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 							}})
 						}
 						fetchStatus := a.providerFetchError.Get()
@@ -139,7 +139,7 @@ func (a *app) providerManagedModelList(provider providerInfo) core.Node {
 			rows = append(rows, core.View{TestID: "provider-model-row-" + modelTestToken(m.ID), Style: core.Style{Gap: 4, Padding: core.Symmetric(6, 0), MinWidth: core.Pt(0), Borders: core.Edges{Bottom: 1}}, StyleFunc: func() core.Style { return core.Style{BorderColor: colors.Line()} }, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)}, Children: []core.Node{
 					ui.Checkbox{Label: name, TestID: "provider-model-select-" + modelTestToken(m.ID), Checked: func() bool { return h.selectedModels.Get()[m.ID] }, OnChange: func(on bool) { selectionSet(h.selectedModels, m.ID, on) }},
-					base.Button{TestID: "provider-model-" + m.ID, Label: apptext.T("编辑") + " " + name, OnPress: func(core.PressEvent) { a.editProviderModel(m) }, Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pct(0), MinWidth: core.Pt(0), Gap: 2}, StyleFunc: func() core.Style {
+					base.Button{TestID: "provider-model-" + m.ID, Label: apptext.T("编辑") + " " + name, OnPress: func(core.PressEvent) { a.editProviderModel(m) }, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(0), MinWidth: core.Pt(0), Gap: 2}, StyleFunc: func() core.Style {
 						return core.Style{MinWidth: core.Pt(viewkit.PanelControlSize * core.Points(max(1, cx.Env().FontScale()))), FocusVisible: ui.FocusRing(cx, -2)}
 					}, Children: []core.Node{
 						core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelTextSize, FontWeight: ui.Medium, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},

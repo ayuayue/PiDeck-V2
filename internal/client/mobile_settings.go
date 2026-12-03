@@ -31,7 +31,7 @@ func (a *mobileApp) settingsSheet() core.Node {
 			if version == "" {
 				version = "—"
 			}
-			return core.Scroll{TestID: "mobile-settings-scroll", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)},
+			return core.Scroll{TestID: "mobile-settings-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{core.View{Style: core.Style{Gap: 14, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 					core.View{Style: core.Style{Gap: 7}, Children: []core.Node{
 						ui.Text(apptext.T("连接"), 11, ui.Medium, colors.Faint),
@@ -63,7 +63,7 @@ func (a *mobileApp) settingsSheet() core.Node {
 									return apptext.T("一轮结束或等你确认时，手机会响一声。")
 								}
 								return apptext.T("关闭时不出声。")
-							}, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5, LineHeight: 17},
+							}, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5, LineHeight: 17},
 								StyleFunc: ui.Colored(colors.Muted)},
 							ui.Switch{Checked: func() bool { return a.soundOn.Get() }, Label: apptext.T("提示音"),
 								TestID: "mobile-sound", OnChange: a.setSoundOn},

@@ -104,7 +104,7 @@ func (a *app) contextRing(s *session, open *core.Signal[bool]) core.Node {
 		Role:    core.RoleButton, LabelFunc: func() string { return use().reading() }, TestID: "context-meter",
 		StyleFunc: func() core.Style {
 			colors := ui.ColorsOf(a.cx)
-			return core.Style{Width: core.Pt(24), Height: core.Pt(24), CornerRadius: 12, FlexShrink: 0,
+			return core.Style{Width: core.Pt(24), Height: core.Pt(24), CornerRadius: 12, FlexShrink: core.NoShrink,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(a.cx, 2)}
 		},
@@ -167,11 +167,11 @@ func (a *app) contextPanelStats(s *session) core.Node {
 		row := func(label, value string) core.Node {
 			return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Height: core.Pt(24)},
 				Children: []core.Node{
-					core.Text{Content: label, MaxLines: 1, Style: core.Style{FontSize: 12, FlexShrink: 0},
+					core.Text{Content: label, MaxLines: 1, Style: core.Style{FontSize: 12, FlexShrink: core.NoShrink},
 						StyleFunc: ui.Colored(colors.Muted)},
 					core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}},
 					core.Text{Content: value, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-						Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11.5, FlexShrink: 1, MinWidth: core.Pt(0)},
+						Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11.5, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 						StyleFunc: ui.Colored(colors.Text)},
 				}}
 		}

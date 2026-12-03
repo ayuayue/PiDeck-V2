@@ -77,10 +77,10 @@ func (a *app) reviewPatchPane() core.Node {
 					return ui.Text(apptext.T("正在读取补丁…"), 11, ui.Regular, colors.Muted)
 				}},
 				core.Show{When: func() bool { s := a.review.state.Get(); return s.PatchLoaded && s.PatchError != "" }, Then: func(*core.Scope) core.Node {
-					return core.Text{ContentFunc: func() string { return a.review.state.Get().PatchError }, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Danger)}
+					return core.Text{ContentFunc: func() string { return a.review.state.Get().PatchError }, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Danger)}
 				}},
 			}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), BorderWidth: 1, BorderColor: colors.Border(), CornerRadius: 8, Overflow: core.Hidden}, Children: []core.Node{body}},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), BorderWidth: 1, BorderColor: colors.Border(), CornerRadius: 8, Overflow: core.Hidden}, Children: []core.Node{body}},
 		}}
 		return a.reviewTransition(cx, page, true)
 	})

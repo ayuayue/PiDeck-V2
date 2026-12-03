@@ -40,7 +40,7 @@ func (a *mobileApp) olderMessagesRow(colors ui.Colors) core.Node {
 // transcriptView shows the messages of one session, with the composer
 // under them.
 func (a *mobileApp) transcriptView(cx *core.Scope) core.Node {
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 		a.pageHeader(cx, a.activeTitle.Get(), "",
 			a.pressIcon(lucide.FolderOpen, apptext.T("浏览文件"), 34, 16, nil, a.openSessionFiles, "mobile-files"),
 			a.pressIcon(lucide.Search, apptext.T("搜索会话内容"), 34, 16, nil, func() {
@@ -57,7 +57,7 @@ func (a *mobileApp) transcriptView(cx *core.Scope) core.Node {
 		core.Show{When: func() bool { return a.sendErr.Get() != "" }, Then: func(cx *core.Scope) core.Node {
 			return a.errorBar(cx, a.sendErr.Get)
 		}},
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Position: core.Relative}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Position: core.Relative}, Children: []core.Node{
 			a.transcriptList(),
 			core.Show{When: func() bool { return !a.atBottom.Get() && len(a.messages.Get()) > 0 }, Then: func(cx *core.Scope) core.Node {
 				colors := ui.ColorsOf(cx)
@@ -88,7 +88,7 @@ func (a *mobileApp) errorBar(cx *core.Scope, text func() string) core.Node {
 		StyleFunc: func() core.Style { return core.Style{Background: ui.Alpha(colors.Danger(), 0.07)} },
 		Children: []core.Node{
 			ui.Icon(lucide.TriangleAlert, 12, colors.Danger),
-			core.Text{ContentFunc: text, MaxLines: 3, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11},
+			core.Text{ContentFunc: text, MaxLines: 3, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11},
 				StyleFunc: ui.Colored(colors.Danger)},
 		}}
 }
@@ -100,7 +100,7 @@ func (a *mobileApp) findBar(cx *core.Scope, matches func() []int, selected func(
 		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(6, 10),
 			Background: colors.Surface(), Borders: core.Edges{Bottom: 1}, BorderColors: core.EdgeColors{Bottom: colors.Line()}}
 	}, Children: []core.Node{
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 			core.Input{Value: a.findText.Get, OnChange: func(query string) {
 				a.findSelected.Set(transcriptRowKey{})
 				a.findText.Set(query)

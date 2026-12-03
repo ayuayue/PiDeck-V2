@@ -87,14 +87,14 @@ func (a *mobileApp) composerCard(cx *core.Scope, src composerSource) core.Node {
 				// Return makes a new line; the send button sends.
 				Multiline: true, SubmitBehavior: core.SubmitBehaviorNewline,
 				OnPaste: func(e core.PasteEvent) { a.pastedPictures(src, e) },
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(44), MaxHeight: core.Pt(132), Padding: core.Symmetric(8, 1), FontSize: 15,
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(44), MaxHeight: core.Pt(132), Padding: core.Symmetric(8, 1), FontSize: 15,
 					Color: colors.Text(), Background: colors.Surface(), PlaceholderColor: colors.Faint(),
 					CaretColor: colors.Text(), SelectionColor: colors.Now().Selection}},
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				if src.openBackend == nil {
 					return nil
 				}
-				return core.View{Style: core.Style{MaxWidth: core.Pct(36), FlexShrink: 1}, Children: []core.Node{
+				return core.View{Style: core.Style{MaxWidth: core.Pct(36), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 					a.composerChip(nil, a.backendLabel(), apptext.T("后端"), "mobile-backend", src.openBackend),
 				}}
 			}),
@@ -141,9 +141,9 @@ func (a *mobileApp) composerToolbar(cx *core.Scope, src composerSource) core.Nod
 		right = append(right, a.sendButton(cx, sending, empty || imageBusy || preparing, src.send))
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, MinWidth: core.Pt(0)}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter,
-				FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: left},
+				FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: left},
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd,
-				Gap: 2, FlexShrink: 0}, Children: right},
+				Gap: 2, FlexShrink: core.NoShrink}, Children: right},
 		}}
 	})
 }
@@ -156,13 +156,13 @@ func (a *mobileApp) modeChip(mode string) core.Node {
 		Disabled: func() bool { return a.aiBusy.Get() != "" || a.modeBusy.Get() },
 		StyleFunc: func() core.Style {
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 3, MinHeight: core.Pt(44),
-				MinWidth: core.Pt(44), MaxWidth: core.Pct(100), FlexShrink: 1,
+				MinWidth: core.Pt(44), MaxWidth: core.Pct(100), FlexShrink: core.Shrink(1),
 				Padding: core.Symmetric(0, 6), CornerRadius: 8, Background: ui.Alpha(colors.Accent(), 0.13),
 				BorderWidth: 1, BorderColor: ui.Alpha(colors.Accent(), 0.34), Transition: viewkit.PressMotion, Disabled: ui.Dimmed()}
 		},
 		Children: []core.Node{
 			ui.Icon(lucide.Target, 12, colors.Accent),
-			core.Text{Content: modeName(mode), MaxLines: 1, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5, FontWeight: ui.Medium},
+			core.Text{Content: modeName(mode), MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5, FontWeight: ui.Medium},
 				StyleFunc: ui.Colored(colors.Text)},
 			ui.Icon(lucide.X, 11, colors.Muted),
 		}}
@@ -178,13 +178,13 @@ func (a *mobileApp) composerChip(icon func() *core.SVG, label, name, testID stri
 	}
 	children = append(children,
 		core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-			Style:     core.Style{FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pt(144), FontSize: 12, FontWeight: ui.Medium},
+			Style:     core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pt(144), FontSize: 12, FontWeight: ui.Medium},
 			StyleFunc: ui.Colored(colors.Text)},
 		ui.Icon(lucide.ChevronDown, 11, colors.Faint))
 	return core.View{OnPress: func(core.PressEvent) { press() }, Role: core.RoleButton, Label: name, TestID: testID,
 		StyleFunc: func() core.Style {
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, MinHeight: core.Pt(44),
-				MinWidth: core.Pt(44), FlexShrink: 1,
+				MinWidth: core.Pt(44), FlexShrink: core.Shrink(1),
 				Padding: core.Symmetric(0, 6), CornerRadius: 8, Transition: viewkit.PressMotion,
 				Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()}}
 		}, Children: children}
@@ -196,7 +196,7 @@ func (a *mobileApp) composerIcon(icon func() *core.SVG, name, testID string, dis
 	return core.View{OnPress: func(core.PressEvent) { press() }, Role: core.RoleButton, Label: name, TestID: testID, Disabled: disabled,
 		StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(44), Height: core.Pt(44), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-				CornerRadius: 15, FlexShrink: 0, Transition: viewkit.PressMotion, Disabled: ui.Dimmed(),
+				CornerRadius: 15, FlexShrink: core.NoShrink, Transition: viewkit.PressMotion, Disabled: ui.Dimmed(),
 				Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()}}
 		},
 		Children: []core.Node{ui.Icon(icon, 16, colors.Muted)}}
@@ -206,13 +206,13 @@ func (a *mobileApp) composerIcon(icon func() *core.SVG, name, testID string, dis
 func (a *mobileApp) sendButton(cx *core.Scope, sending, empty bool, press func()) core.Node {
 	colors := ui.ColorsOf(cx)
 	if sending {
-		return core.View{TestID: "mobile-sending", Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, AlignItems: core.AlignCenter,
+		return core.View{TestID: "mobile-sending", Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter,
 			JustifyContent: core.JustifyCenter}, Children: []core.Node{ui.Spinner{Size: 15, Label: apptext.T("发送中")}}}
 	}
 	return ui.Press{OnPress: press, Disabled: func() bool { return empty }, Scale: 0.9, Role: core.RoleButton, Label: apptext.T("发送"),
 		TestID: "mobile-send",
 		StyleFunc: func() core.Style {
-			st := core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, CornerRadius: 24, AlignItems: core.AlignCenter,
+			st := core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, CornerRadius: 24, AlignItems: core.AlignCenter,
 				JustifyContent: core.JustifyCenter, Background: colors.Light(), Transition: viewkit.PressMotion}
 			if empty {
 				st.Background = colors.Inset()

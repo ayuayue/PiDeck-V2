@@ -17,7 +17,7 @@ func (a *app) agentFormDialog() core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
 		field := func(label, id string, value func() string, change func(string), multiline bool) core.Node {
-			return core.View{Style: core.Style{Gap: 6, MinWidth: core.Pt(0), FlexShrink: 0}, Children: []core.Node{
+			return core.View{Style: core.Style{Gap: 6, MinWidth: core.Pt(0), FlexShrink: core.NoShrink}, Children: []core.Node{
 				core.Text{ContentFunc: func() string { a.langRev.Get(); return apptext.T(label) },
 					Style: core.Style{FontSize: viewkit.PanelCaptionSize, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Muted)},
 				core.Input{Value: value, OnChange: change, TestID: id, Multiline: multiline,
@@ -50,7 +50,7 @@ func (a *app) agentFormDialog() core.Node {
 			},
 			TestID:    "agent-form",
 			StyleFunc: func() core.Style { return core.Style{Width: a.dialogWidth(viewkit.DialogEditorWidth)} },
-			Children: []core.Node{core.Scroll{TestID: "agent-editor-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+			Children: []core.Node{core.Scroll{TestID: "agent-editor-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 				core.View{Style: core.Style{Gap: 14, Padding: core.Edges{Right: viewkit.PanelInset, Bottom: 4}, MinWidth: core.Pt(0)}, Children: []core.Node{
 					field("智能体名称", "agent-field-name", a.agentEditName.Get, a.agentEditName.Set, false),
 					field("智能体说明", "agent-field-desc", a.agentEditDesc.Get, a.agentEditDesc.Set, false),
@@ -59,7 +59,7 @@ func (a *app) agentFormDialog() core.Node {
 			}}},
 			Footer: []core.Node{core.View{Style: core.Style{Gap: 8, FlexGrow: 1, Width: core.Pct(100), MinWidth: core.Pt(0)}, Children: []core.Node{
 				core.Show{When: func() bool { return strings.TrimSpace(a.agentManageErr.Get()) != "" }, Then: func(*core.Scope) core.Node {
-					return core.Scroll{TestID: "agent-error-scroll", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
+					return core.Scroll{TestID: "agent-error-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
 						StyleFunc: func() core.Style {
 							return core.Style{MaxHeight: core.Pt(3 * viewkit.PanelLineHeight * core.Points(max(1, cx.Env().FontScale())))}
 						}, Children: []core.Node{core.View{Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset}, MinWidth: core.Pt(0)}, Children: []core.Node{
@@ -87,7 +87,7 @@ func (a *app) agentManagementPreview(cx *core.Scope, p agentPersona, custom bool
 			TestID: "agent-detail-edit-" + p.ID, OnPress: edit})
 	}
 	return core.View{TestID: "agent-detail-" + p.ID, Style: ui.FillRest, Children: []core.Node{
-		core.View{Style: core.Style{Gap: 10, Padding: core.All(viewkit.PanelInset), FlexShrink: 0}, Children: []core.Node{
+		core.View{Style: core.Style{Gap: 10, Padding: core.All(viewkit.PanelInset), FlexShrink: core.NoShrink}, Children: []core.Node{
 			core.Text{Content: apptext.T(p.Name), Style: core.Style{FontSize: viewkit.PanelTitleSize, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
 			resourceParagraph(cx, apptext.T(p.Description)),
 			core.View{Style: core.Style{Direction: core.Row, Gap: 8, Wrap: core.Wrap}, Children: actions},

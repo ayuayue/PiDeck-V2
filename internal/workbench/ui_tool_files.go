@@ -95,7 +95,7 @@ func (a *app) toolImageTile(img remotewire.Image, testID, imageID string) core.N
 		colors := ui.ColorsOf(cx)
 		label := firstNonEmpty(img.Name, apptext.T("图片"))
 		return ui.Tooltip{Text: label,
-			Style: core.Style{Width: core.Pt(64), Height: core.Pt(48), FlexShrink: 0},
+			Style: core.Style{Width: core.Pt(64), Height: core.Pt(48), FlexShrink: core.NoShrink},
 			Trigger: base.Button{TestID: testID, Label: label,
 				OnPress: func(core.PressEvent) { a.attachPreview.Set(img) },
 				Style: core.Style{Width: core.Pct(100), Height: core.Pct(100), CornerRadius: 6,

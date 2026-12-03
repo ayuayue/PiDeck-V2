@@ -265,7 +265,7 @@ func (a *app) errorRow(text string, retry func()) core.Node {
 		colors := ui.ColorsOf(cx)
 		children := []core.Node{
 			ui.Icon(lucide.CircleAlert, 16, colors.Danger),
-			core.Text{Content: text, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5, LineHeight: 19},
+			core.Text{Content: text, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, LineHeight: 19},
 				StyleFunc: ui.Colored(colors.Text)},
 		}
 		if retry != nil {

@@ -52,9 +52,9 @@ func (a *mobileApp) closeFileView() {
 
 func (a *mobileApp) fileEditorBody(colors ui.Colors) core.Node {
 	e := &a.fileEdit
-	return core.View{Style: core.Style{Gap: 6, MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+	return core.View{Style: core.Style{Gap: 6, MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 		core.Input{Value: e.text.Get, OnChange: e.text.Set, Multiline: true,
-			Label: apptext.T("编辑文本"), TestID: "mobile-file-editor", Style: core.Style{Height: core.Pt(300), FlexShrink: 1,
+			Label: apptext.T("编辑文本"), TestID: "mobile-file-editor", Style: core.Style{Height: core.Pt(300), FlexShrink: core.Shrink(1),
 				Padding: core.Symmetric(8, 10), CornerRadius: ui.RadiusControl, FontFamily: viewkit.MonoFont(), FontSize: 13,
 				TextAlignVertical: core.TextAlignVerticalTop, Color: colors.Text(), Background: colors.Field()},
 			StyleFunc: func() core.Style {

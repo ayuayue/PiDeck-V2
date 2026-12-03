@@ -30,14 +30,14 @@ func (a *app) gitHeader(cx *core.Scope) core.Node {
 		}
 	}, Role: core.RoleButton, Label: apptext.T("切换分支"), TestID: "git-branch",
 		StyleFunc: func() core.Style {
-			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Height: core.Pt(viewkit.PanelControlSize), MinWidth: core.Pt(0), FlexShrink: 1,
+			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Height: core.Pt(viewkit.PanelControlSize), MinWidth: core.Pt(0), FlexShrink: core.Shrink(1),
 				Padding: core.Symmetric(0, 8), CornerRadius: 6, Transition: viewkit.PressMotion,
 				Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()},
 				FocusVisible: ui.FocusRing(cx, 2)}
 		}, Children: []core.Node{
 			ui.Icon(lucide.GitBranch, viewkit.PanelIconSize, colors.Muted),
 			core.Text{ContentFunc: branchName, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style: core.Style{FontSize: viewkit.PanelTitleSize, FontWeight: ui.Medium, LineHeight: 24, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FontSize: viewkit.PanelTitleSize, FontWeight: ui.Medium, LineHeight: 24, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Text)},
 			ui.Icon(lucide.ChevronDown, 12, colors.Faint),
 			core.Show{When: func() bool { return a.git.state.Get().Ahead > 0 }, Then: func(*core.Scope) core.Node {
 				return gitSyncChip(colors, func() string { return fmt.Sprintf("↑%d", a.git.state.Get().Ahead) }, colors.Up())
@@ -50,7 +50,7 @@ func (a *app) gitHeader(cx *core.Scope) core.Node {
 		return a.gitBranchMenu(cx, a.gitBranches)
 	}, "git-branches-menu")
 
-	return core.View{Style: core.Style{Gap: viewkit.PanelGap, FlexShrink: 0}, Children: []core.Node{
+	return core.View{Style: core.Style{Gap: viewkit.PanelGap, FlexShrink: core.NoShrink}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2}, Children: []core.Node{
 			branchMenu,
 			core.View{Style: core.Style{FlexGrow: 1}},
@@ -66,9 +66,9 @@ func (a *app) gitHeader(cx *core.Scope) core.Node {
 		}},
 		a.gitUpstreamLine(cx),
 		core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
-			hint("获取远程（fetch）", ui.Button{Text: apptext.T("获取"), Label: apptext.T("获取远程（fetch）"), Icon: lucide.CloudDownload, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize)}, Disabled: sync, OnPress: a.gitFetch, TestID: "git-fetch", IconSize: viewkit.PanelDetailIconSize}),
-			hint("拉取（pull）", ui.Button{Text: apptext.T("拉取"), Label: apptext.T("拉取（pull）"), Icon: lucide.ArrowDownToLine, Variant: ui.ButtonGhost, Size: ui.SizeSmall, IconSize: viewkit.PanelDetailIconSize, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize)}, Disabled: sync, OnPress: a.gitPull, TestID: "git-pull"}),
-			hint("推送（push）", ui.Button{Text: apptext.T("推送"), Label: apptext.T("推送（push）"), Icon: lucide.ArrowUpFromLine, Variant: ui.ButtonGhost, Size: ui.SizeSmall, IconSize: viewkit.PanelDetailIconSize, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize)}, Disabled: sync, OnPress: func() { a.gitPush(false) }, TestID: "git-push"}),
+			hint("获取远程（fetch）", ui.Button{Text: apptext.T("获取"), Label: apptext.T("获取远程（fetch）"), Icon: lucide.CloudDownload, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize)}, Disabled: sync, OnPress: a.gitFetch, TestID: "git-fetch", IconSize: viewkit.PanelDetailIconSize}),
+			hint("拉取（pull）", ui.Button{Text: apptext.T("拉取"), Label: apptext.T("拉取（pull）"), Icon: lucide.ArrowDownToLine, Variant: ui.ButtonGhost, Size: ui.SizeSmall, IconSize: viewkit.PanelDetailIconSize, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize)}, Disabled: sync, OnPress: a.gitPull, TestID: "git-pull"}),
+			hint("推送（push）", ui.Button{Text: apptext.T("推送"), Label: apptext.T("推送（push）"), Icon: lucide.ArrowUpFromLine, Variant: ui.ButtonGhost, Size: ui.SizeSmall, IconSize: viewkit.PanelDetailIconSize, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize)}, Disabled: sync, OnPress: func() { a.gitPush(false) }, TestID: "git-push"}),
 		}},
 	}}
 }
@@ -83,7 +83,7 @@ func (a *app) gitMoreMenu(cx *core.Scope) core.Node {
 		Trigger: ui.Icon(lucide.Ellipsis, viewkit.PanelIconSize, colors.Muted),
 		Label:   apptext.T("更多 Git 操作"), TestID: "git-more",
 		Placement: core.PlaceBottom, Align: core.AlignEnd, Offset: 4, Margin: 8,
-		Style: core.Style{Width: core.Pt(viewkit.PanelControlSize), Height: core.Pt(viewkit.PanelControlSize), FlexShrink: 0, CornerRadius: 6,
+		Style: core.Style{Width: core.Pt(viewkit.PanelControlSize), Height: core.Pt(viewkit.PanelControlSize), FlexShrink: core.NoShrink, CornerRadius: 6,
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		StyleFunc: func() core.Style {
 			return core.Style{Transition: viewkit.PressMotion, Hover: &core.Style{Background: colors.Hover()},
@@ -126,7 +126,7 @@ func (a *app) gitUpstreamLine(cx *core.Scope) core.Node {
 		row := []core.Node{
 			icon,
 			core.Text{Content: st.Upstream, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 		}
 		if st.Ahead == 0 && st.Behind == 0 {
 			row = append(row, ui.Text(apptext.T("已同步"), viewkit.PanelCaptionSize, ui.Regular, colors.Muted))
@@ -154,7 +154,7 @@ func (a *app) gitBranchMenu(cx *core.Scope, open *core.Signal[bool]) core.Node {
 			Disabled: func() bool { return a.git.busy.Get() != "" },
 			Role:     core.RoleButton, Label: apptext.T("新建分支"), TestID: "git-branch-new",
 			StyleFunc: func() core.Style {
-				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7, Height: core.Pt(28), FlexShrink: 0,
+				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7, Height: core.Pt(28), FlexShrink: core.NoShrink,
 					Padding: core.Symmetric(0, 8), CornerRadius: 6, Transition: viewkit.PressMotion,
 					Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()}}
 			},
@@ -163,10 +163,10 @@ func (a *app) gitBranchMenu(cx *core.Scope, open *core.Signal[bool]) core.Node {
 				ui.Text(apptext.T("新建分支…"), 12, ui.Regular, colors.Text),
 			},
 		},
-		core.View{Style: core.Style{Height: core.Pt(1), FlexShrink: 0, Margin: core.Symmetric(4, 4)}, StyleFunc: ui.Filled(colors.Line)},
+		core.View{Style: core.Style{Height: core.Pt(1), FlexShrink: core.NoShrink, Margin: core.Symmetric(4, 4)}, StyleFunc: ui.Filled(colors.Line)},
 		// Only branch rows scroll; creation stays visible and state refreshes
 		// update the contents without resetting the reading position.
-		core.Scroll{TestID: "git-branches-scroll", Style: core.Style{MaxHeight: core.Pt(320), FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+		core.Scroll{TestID: "git-branches-scroll", Style: core.Style{MaxHeight: core.Pt(320), FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node { return a.gitBranchRows(cx, open) }),
 		}},
 	}}
@@ -192,7 +192,7 @@ func (a *app) gitBranchRows(cx *core.Scope, open *core.Signal[bool]) core.Node {
 				core.Show{When: func() bool { return current }, Then: func(*core.Scope) core.Node { return ui.Icon(lucide.Check, 12, colors.Text) }},
 			}},
 			core.Text{Content: b, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
 		}
 		if !current {
 			children = append(children, core.View{OnPress: func(core.PressEvent) { choose(func() { a.gitDeleteBranch(b) }) },
@@ -236,7 +236,7 @@ func (a *app) gitBranchRows(cx *core.Scope, open *core.Signal[bool]) core.Node {
 					core.View{Style: core.Style{Width: core.Pt(14), AlignItems: core.AlignCenter},
 						Children: []core.Node{ui.Icon(lucide.Cloud, 11, colors.Faint)}},
 					core.Text{Content: b, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
 					core.View{OnPress: func(core.PressEvent) { choose(func() { a.gitDeleteRemoteBranch(b) }) },
 						Role: core.RoleButton, Label: apptext.T("删除远程分支") + " " + b, TestID: "git-remote-delete-" + b,
 						StyleFunc: func() core.Style {
@@ -286,7 +286,7 @@ func (a *app) gitError(cx *core.Scope) core.Node {
 			Background: ui.Alpha(colors.Danger(), 0.08)}
 	}, Children: []core.Node{
 		ui.Icon(lucide.TriangleAlert, viewkit.PanelDetailIconSize, colors.Danger),
-		core.Text{ContentFunc: a.git.err.Get, MaxLines: 3, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight},
+		core.Text{ContentFunc: a.git.err.Get, MaxLines: 3, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight},
 			StyleFunc: ui.Colored(colors.Danger)},
 		core.View{OnPress: func(core.PressEvent) { a.git.err.Set("") }, Role: core.RoleButton, Label: apptext.T("关闭错误"),
 			StyleFunc: func() core.Style {

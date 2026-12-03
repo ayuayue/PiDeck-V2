@@ -67,7 +67,7 @@ func (a *app) favoriteModelSettings() core.Node {
 				ui.Icon(lucide.Star, 11, colors.Text),
 				ui.Text(provider, 10, ui.Regular, colors.Faint),
 				core.Text{Content: id, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
 				arrowButton(lucide.ChevronUp, "上移", func() { a.moveFavourite(key, -1) }),
 				arrowButton(lucide.ChevronDown, "下移", func() {
 					if !last {

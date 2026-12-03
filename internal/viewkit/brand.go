@@ -19,7 +19,7 @@ func BrandName(colors ui.Colors, hint string, size core.Points, label core.Text)
 	if mark == nil {
 		return label
 	}
-	label.Style.FlexShrink, label.Style.MinWidth = 1, core.Pt(0)
+	label.Style.FlexShrink, label.Style.MinWidth = core.Shrink(1), core.Pt(0)
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)},
 		Children: []core.Node{mark, label}}
 }

@@ -23,7 +23,7 @@ func themeFileActionsFixture(t *testing.T) (*app, func() func(), themeSpec) {
 	a.plugins = core.NewSignalFunc(cx, []plugin(nil), nil)
 	a.pluginArchive = core.NewSignalFunc(cx, pluginArchiveSnapshot{}, nil)
 	a.settingsRev = core.NewSignal(cx, 0)
-	a.boundKeys = map[string]bool{}
+	a.boundKeys = map[string]func(){}
 	path := filepath.Join(a.st.dir, "themes", "fixture.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)

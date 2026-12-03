@@ -85,6 +85,6 @@ func (a *app) askResultOption(cx *core.Scope, questionID string, opt askOption, 
 			core.View{TestID: markID, Style: core.Style{Padding: core.Edges{Top: 2}}, Children: []core.Node{
 				ui.Icon(icon, 13, ink),
 			}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: label},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: label},
 		}}
 }

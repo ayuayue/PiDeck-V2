@@ -40,10 +40,10 @@ func (a *mobileApp) railShown(cx *core.Scope) bool { return railBeside(cx) && !a
 // in a drawer over the page in a narrow one.
 func (a *mobileApp) shell(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
-	return core.View{Style: core.Style{Direction: core.Row, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0),
+	return core.View{Style: core.Style{Direction: core.Row, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0),
 		PaddingEnv: core.EnvAll(core.EnvSafeArea)}, StyleFunc: ui.Filled(colors.Background), Children: []core.Node{
 		core.Show{When: func() bool { return a.railShown(cx) }, Then: func(*core.Scope) core.Node {
-			return core.View{Style: core.Style{Width: core.Pt(railWidth), FlexShrink: 0, Height: core.Pct(100),
+			return core.View{Style: core.Style{Width: core.Pt(railWidth), FlexShrink: core.NoShrink, Height: core.Pct(100),
 				Borders: core.Edges{Right: 1}, BorderColors: core.EdgeColors{Right: colors.Line()}}, Children: []core.Node{a.rail(cx)}}
 		}},
 		core.View{Style: ui.FillRest, Children: []core.Node{
@@ -115,7 +115,7 @@ func (a *mobileApp) railBrand(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.Image{Source: core.ImageSource{Data: assets.LogoPNG}, ResizeMode: core.Contain, Label: "PiDeck",
 				Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), CornerRadius: 9}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5}, Children: []core.Node{
 					core.Text{Content: "PiDeck", Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 14.5, FontWeight: ui.Bold, LetterSpacing: 0.4},
 						StyleFunc: ui.Colored(colors.Text)},
@@ -241,7 +241,7 @@ func (a *mobileApp) railProject(cx *core.Scope, index int, p remotewire.Project)
 					return lucide.Folder()
 				}, 14, colors.Muted),
 				core.Text{Content: p.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-					Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5, FontWeight: ui.Medium},
+					Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, FontWeight: ui.Medium},
 					StyleFunc: ui.Colored(colors.Text)},
 				core.Text{Content: fmt.Sprint(len(p.Sessions)), Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5},
 					StyleFunc: ui.Colored(colors.Faint)},
@@ -263,7 +263,7 @@ func (a *mobileApp) railProject(cx *core.Scope, index int, p remotewire.Project)
 func (a *mobileApp) railFooter(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{StyleFunc: func() core.Style {
-		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: 0, Padding: core.Symmetric(6, 8),
+		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink, Padding: core.Symmetric(6, 8),
 			Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Line()}}
 	}, Children: []core.Node{
 		core.View{OnPress: func(core.PressEvent) { a.openSettings() }, Role: core.RoleButton, Label: apptext.T("设置"),
@@ -318,7 +318,7 @@ func (a *mobileApp) pageHeader(cx *core.Scope, title, subtitle string, actions .
 		leading = append(leading, a.pressIcon(lucide.PanelLeft, apptext.T("项目与会话"), 38, 18, nil,
 			func() { a.openDrawer(true) }, "mobile-drawer"))
 	}
-	children := append(leading, core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
+	children := append(leading, core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
 		core.Text{Content: title, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
 			Style: core.Style{FontSize: 15, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
 		core.Show{When: func() bool { return subtitle != "" }, Then: func(*core.Scope) core.Node {
@@ -334,7 +334,7 @@ func (a *mobileApp) pageHeader(cx *core.Scope, title, subtitle string, actions .
 	}))
 	children = append(children, actions...)
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(52),
-		Padding: core.Symmetric(0, 10), FlexShrink: 0, Borders: core.Edges{Bottom: 1},
+		Padding: core.Symmetric(0, 10), FlexShrink: core.NoShrink, Borders: core.Edges{Bottom: 1},
 		BorderColors: core.EdgeColors{Bottom: colors.Line()}, Background: colors.Surface()}, Children: children}
 }
 
@@ -451,7 +451,7 @@ func (a *mobileApp) initProjectNotice(cx *core.Scope) core.Node {
 			}, Children: []core.Node{
 				ui.Icon(lucide.FolderPlus, 14, colors.Warn),
 				core.Text{Content: apptext.T("先在抽屉里添加一个项目，才能新建会话。"), MaxLines: 2,
-					Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5, LineHeight: 16},
+					Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5, LineHeight: 16},
 					StyleFunc: ui.Colored(colors.Text)},
 			}}
 	})
@@ -576,7 +576,7 @@ func (a *mobileApp) choiceRow(values []string, label func(string) string, chosen
 				return st
 			},
 			Children: []core.Node{core.Text{Content: label(value),
-				Style: core.Style{FontSize: 12, FontWeight: ui.Medium, FlexShrink: 1, MinWidth: core.Pt(0)},
+				Style: core.Style{FontSize: 12, FontWeight: ui.Medium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				StyleFunc: ui.Colored(func() core.Color {
 					if chosen() == value {
 						return colors.OnLight()

@@ -99,7 +99,7 @@ func (a *app) favoritesPane() core.Node {
 					return core.Style{Direction: core.Column}
 				}, Children: []core.Node{
 					core.View{TestID: "favorite-catalog", StyleFunc: func() core.Style {
-						st := core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), FlexShrink: 1}
+						st := core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}
 						if wide.Get() {
 							st.Width = core.Pct(42)
 						} else {
@@ -125,7 +125,7 @@ func (a *app) favoritesPane() core.Node {
 				OnLayout: func(b core.Bounds) { wide.Set(b.Size.Width >= 720) }, Children: []core.Node{
 					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Wrap: core.Wrap, Gap: 12}, Children: []core.Node{
 						core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 4}, Children: filters},
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(180)}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(180)}, Children: []core.Node{
 							a.managementSearch(cx, "favorite-search", "搜索收藏…", a.favQuery.Get, a.favQuery.Set),
 						}},
 					}},
@@ -159,7 +159,7 @@ func (a *app) favoriteManagementCard(cx *core.Scope, e favoriteEntry, selected f
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
 					ui.Icon(icon, viewkit.PanelDetailIconSize, colors.Accent),
 					core.Text{Content: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
+						Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
 				}},
 				core.Text{Content: favoriteSummary(e, 180), MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)},

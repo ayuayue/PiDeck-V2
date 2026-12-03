@@ -72,7 +72,7 @@ func (a *app) piNumberControl(spec piSettingSpec, style core.Style) core.Node {
 					nudge(-1)
 				}
 			},
-			Style: ui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Padding: core.Symmetric(0, 10)}),
+			Style: ui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Padding: core.Symmetric(0, 10)}),
 			StyleFunc: func() core.Style {
 				return core.Style{Color: colors.Text(), CaretColor: colors.Accent(), SelectionColor: colors.Now().Selection, FocusVisible: ui.FocusRing(cx, -2)}
 			},
@@ -120,7 +120,7 @@ func (a *app) piNumberControl(spec piSettingSpec, style core.Style) core.Node {
 			}},
 			core.Show{When: func() bool { return invalid.Get() != "" }, Then: func(*core.Scope) core.Node {
 				return core.Text{ContentFunc: func() string { return apptext.T("未保存：%s。已保留原值。", apptext.T(invalid.Get())) }, TestID: piSettingID(spec.Path) + "-error",
-					Style: core.Style{FontSize: viewkit.PanelMicroSize, LineHeight: 16, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)}
+					Style: core.Style{FontSize: viewkit.PanelMicroSize, LineHeight: 16, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)}
 			}},
 		}}
 	})

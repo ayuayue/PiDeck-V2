@@ -125,6 +125,7 @@ func TestKeybindingRouter(t *testing.T) {
 	}
 	t.Setenv("PIDECK_V2_HOME", t.TempDir())
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800))
+	app.WaitFor("id:shell", 5*time.Second)
 	app.Key("mod+p")
 	app.WaitFor("text:搜索命令、会话或工作区…", 5*time.Second)
 	app.Key("escape")

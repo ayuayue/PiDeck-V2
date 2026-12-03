@@ -37,7 +37,7 @@ func (a *app) drawerFiles() core.Node {
 		head := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 			ui.Icon(lucide.Folder, viewkit.PanelIconSize, colors.Muted),
 			core.Text{Content: filepath.Base(root), MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTitleSize, FontWeight: ui.Medium, LineHeight: 24}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTitleSize, FontWeight: ui.Medium, LineHeight: 24}, StyleFunc: ui.Colored(colors.Text)},
 			a.fileSortControl(),
 			hint(apptext.T("在文件管理器中打开工作区"), ui.IconButton{Icon: lucide.FolderOpen, Label: apptext.T("在文件管理器中打开工作区"), Size: viewkit.PanelControlSize, IconSize: viewkit.PanelIconSize, TestID: "files-open-folder", OnPress: func() { a.revealFileBrowserRoot(root) }}),
 			ui.IconButton{Icon: lucide.RefreshCw, Label: apptext.T("刷新文件"), Size: viewkit.PanelControlSize, IconSize: viewkit.PanelIconSize, TestID: "files-refresh", OnPress: a.refreshFileBrowser},
@@ -94,7 +94,7 @@ func (a *app) drawerFiles() core.Node {
 					}
 					a.openEditorFile(root, node.Path)
 				},
-				Role: core.RoleButton, Label: node.Name, TestID: "file-row",
+				Role: core.RoleButton, Label: node.Name, TestID: "file-row", Desktop: localFileDrag(node.Path),
 				StyleFunc: func() core.Style {
 					return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(viewkit.PanelRowHeight),
 						Padding: core.Edges{Top: 6, Bottom: 6, Left: 4 + core.Points(node.Depth)*viewkit.PanelInset, Right: 8}, CornerRadius: 6,
@@ -128,10 +128,10 @@ func (a *app) drawerFiles() core.Node {
 						return colors.Faint()
 					}),
 					core.Text{Content: node.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
 					core.Show{When: func() bool { return node.Dir && dirs.Get()[node.Path] }, Then: func(*core.Scope) core.Node {
 						return core.View{Style: core.Style{Width: core.Pt(5), Height: core.Pt(5), CornerRadius: 3,
-							Background: colors.Warn(), FlexShrink: 0}}
+							Background: colors.Warn(), FlexShrink: core.NoShrink}}
 					}},
 					core.Dynamic(func(*core.Scope) core.Node {
 						mark, ok := marks.Get()[node.Path]
@@ -214,7 +214,7 @@ func (a *app) drawerFiles() core.Node {
 				rel := rel
 				rows = append(rows, core.View{
 					OnPress: func(core.PressEvent) { a.openEditorFile(root, filepath.Join(root, filepath.FromSlash(rel))) },
-					Role:    core.RoleButton, Label: rel, TestID: "file-hit",
+					Role:    core.RoleButton, Label: rel, TestID: "file-hit", Desktop: localFileDrag(filepath.Join(root, filepath.FromSlash(rel))),
 					StyleFunc: func() core.Style {
 						return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(viewkit.PanelRowHeight),
 							Padding: core.Symmetric(6, 8), CornerRadius: 6, Transition: viewkit.PressMotion,
@@ -224,7 +224,7 @@ func (a *app) drawerFiles() core.Node {
 					Children: []core.Node{
 						ui.Icon(lucide.FileText, viewkit.PanelDetailIconSize, colors.Muted),
 						core.Text{Content: rel, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-							Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight},
+							Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight},
 							StyleFunc: ui.Colored(colors.Text)},
 					},
 				})

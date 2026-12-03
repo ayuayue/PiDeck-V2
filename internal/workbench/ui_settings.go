@@ -81,7 +81,7 @@ func (a *app) settingsPane() core.Node {
 						return colors.Muted()
 					}),
 					core.Text{Content: apptext.T(s.Label), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: 1, MinWidth: core.Pt(0)},
+						Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 						StyleFunc: func() core.Style {
 							return core.Style{Color: colors.Text(), FontWeight: ui.Regular}
 						}},
@@ -105,12 +105,12 @@ func (a *app) settingsPane() core.Node {
 		nav = append(nav, group(title, rowsByGroup[title]))
 	}
 	return core.View{TestID: "settings", StyleFunc: func() core.Style {
-		return core.Style{Direction: core.Row, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0),
+		return core.Style{Direction: core.Row, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0),
 			Background: colors.Background()}
 	}, Children: []core.Node{
 		// rail
 		core.View{StyleFunc: func() core.Style {
-			return core.Style{Width: core.Pt(200), MaxWidth: core.Pct(50), Padding: core.All(10), Gap: 2, FlexShrink: 0,
+			return core.Style{Width: core.Pt(200), MaxWidth: core.Pct(50), Padding: core.All(10), Gap: 2, FlexShrink: core.NoShrink,
 				Background: colors.Inset(), Borders: core.Edges{Right: 1}, BorderColors: core.EdgeColors{Right: colors.Now().Line}}
 		}, Children: []core.Node{
 			core.View{Style: core.Style{Padding: core.Edges{Left: 9, Top: 4, Bottom: 8}}, Children: []core.Node{
@@ -122,7 +122,7 @@ func (a *app) settingsPane() core.Node {
 			a.settingsRail(nav),
 		}},
 		// content
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				_ = a.langRev.Get()
 				sec := settingsSections()[0]
@@ -133,17 +133,17 @@ func (a *app) settingsPane() core.Node {
 				}
 				return core.View{Style: core.Style{Gap: 2, Padding: core.Edges{Top: 16, Right: 20, Bottom: 8, Left: 20}}, Children: []core.Node{
 					ui.Text(apptext.T(sec.Title), viewkit.PanelTitleSize, ui.Semibold, colors.Text),
-					ui.Tooltip{Text: apptext.T(sec.Summary), Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 1},
+					ui.Tooltip{Text: apptext.T(sec.Summary), Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)},
 						Trigger: core.Text{Content: apptext.T(sec.Summary), MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-							Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)}},
+							Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)}},
 				}}
 			}),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0), Padding: core.Edges{Right: 20, Left: 20}}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Padding: core.Edges{Right: 20, Left: 20}}, Children: []core.Node{
 				a.settingsContent(),
 			}},
 			core.View{StyleFunc: func() core.Style {
 				return core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(10, 16),
-					FlexShrink: 0, Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Now().Line}}
+					FlexShrink: core.NoShrink, Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Now().Line}}
 			}, Children: []core.Node{
 				viewkit.WrappingButton(ui.Button{Text: apptext.T("重新检测"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: a.reloadFrameworks}),
 				core.View{Style: core.Style{FlexGrow: 1}},
@@ -213,7 +213,7 @@ func (a *app) settingsSearchField(colors ui.Colors) core.Node {
 			ui.Icon(lucide.Search, 11, colors.Faint),
 			core.Input{Ref: a.settingsFieldRef(), Value: a.settingsQuery.Get, OnChange: a.settingsQuery.Set, OnSubmit: a.submitSettingsSearch,
 				Role: core.RoleSearchField, Placeholder: apptext.T("搜索设置"), Label: apptext.T("搜索设置"), TestID: "settings-search",
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, Color: colors.Text()},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, Color: colors.Text()},
 				StyleFunc: func() core.Style {
 					return core.Style{Height: core.Pt(viewkit.PanelLineHeight * core.Points(max(1, a.cx.Env().FontScale()))),
 						PlaceholderColor: colors.Faint(), CaretColor: colors.Text(), SelectionColor: colors.Now().Selection}
@@ -286,8 +286,8 @@ func (a *app) settingsRail(nav []core.Node) core.Node {
 				},
 				Children: []core.Node{
 					core.Text{Content: apptext.T(entry.Label), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
-					core.Text{Content: hint, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: viewkit.PanelMicroSize, MaxWidth: core.Pct(44), FlexShrink: 0},
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
+					core.Text{Content: hint, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: viewkit.PanelMicroSize, MaxWidth: core.Pct(44), FlexShrink: core.NoShrink},
 						StyleFunc: ui.Colored(colors.Faint)},
 				},
 			})

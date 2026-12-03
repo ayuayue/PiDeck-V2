@@ -31,8 +31,8 @@ func (a *app) tabBar() core.Node {
 			}
 			return a.activeID.Get()
 		})
-		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-			core.Scroll{Horizontal: true, HideIndicator: true, TestID: "tab-bar", Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+			core.Scroll{Horizontal: true, HideIndicator: true, TestID: "tab-bar", Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 				core.View{OnLayout: selection.measureList, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, Padding: core.Symmetric(0, 2)}, Children: []core.Node{
 					selection.indicator("session-tab-selection", func() core.Style {
 						return core.Style{Background: colors.Surface(), BorderWidth: 1, BorderColor: colors.Border(), CornerRadius: 8}
@@ -42,7 +42,7 @@ func (a *app) tabBar() core.Node {
 						return core.Group{
 							core.Show{When: func() bool { return entry().Divider }, Then: func(cx *core.Scope) core.Node {
 								return core.View{TestID: "tab-group-divider",
-									Style:     core.Style{Width: core.Pt(1), Height: core.Pt(18), FlexShrink: 0, Margin: core.Symmetric(0, 2)},
+									Style:     core.Style{Width: core.Pt(1), Height: core.Pt(18), FlexShrink: core.NoShrink, Margin: core.Symmetric(0, 2)},
 									StyleFunc: ui.Filled(ui.ColorsOf(cx).Border)}
 							}},
 							core.View{OnLayout: selection.measure(id()), Style: core.Style{MinWidth: core.Pt(0)}, Children: []core.Node{a.tab(cx, id)}},
@@ -53,7 +53,7 @@ func (a *app) tabBar() core.Node {
 					}}),
 					core.Show{When: func() bool { return len(a.openPaneIDs()) > 0 }, Then: func(cx *core.Scope) core.Node {
 						return core.View{TestID: "tab-pane-divider",
-							Style: core.Style{Width: core.Pt(3), Height: core.Pt(20), CornerRadius: 1.5, FlexShrink: 0, Margin: core.Symmetric(0, 6)},
+							Style: core.Style{Width: core.Pt(3), Height: core.Pt(20), CornerRadius: 1.5, FlexShrink: core.NoShrink, Margin: core.Symmetric(0, 6)},
 							StyleFunc: func() core.Style {
 								return core.Style{Background: ui.Alpha(ui.ColorsOf(cx).Muted(), 0.55)}
 							}}
@@ -68,7 +68,7 @@ func (a *app) tabBar() core.Node {
 				}},
 			}},
 			core.View{TestID: "tab-bar-drag", Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, Height: core.Pct(100), MinWidth: core.Pt(0)}},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Height: core.Pct(100), MinWidth: core.Pt(0)}},
 			a.sessionToolbar(),
 		}}
 	})
@@ -107,7 +107,7 @@ func (a *app) tab(cx *core.Scope, id func() string) core.Node {
 			Children: []core.Node{
 				a.tabLogo(sess, id),
 				core.Show{When: func() bool { return a.isSessionFavorite(id()) }, Then: func(cx *core.Scope) core.Node {
-					return core.View{TestID: "tab-favorite-" + id(), Label: apptext.T("已收藏会话"), Style: core.Style{FlexShrink: 0},
+					return core.View{TestID: "tab-favorite-" + id(), Label: apptext.T("已收藏会话"), Style: core.Style{FlexShrink: core.NoShrink},
 						Children: []core.Node{ui.Icon(lucide.StarCheck, 13, ui.ColorsOf(cx).Warn)}}
 				}},
 				core.Show{When: func() bool { return sess().hasAgent() }, Then: func(*core.Scope) core.Node {
@@ -116,11 +116,11 @@ func (a *app) tab(cx *core.Scope, id func() string) core.Node {
 					}}
 				}},
 				core.Show{When: pinned, Then: func(cx *core.Scope) core.Node {
-					return core.View{TestID: "tab-pin-" + id(), Style: core.Style{FlexShrink: 0},
+					return core.View{TestID: "tab-pin-" + id(), Style: core.Style{FlexShrink: core.NoShrink},
 						Children: []core.Node{ui.Icon(lucide.Pin, 11, ui.ColorsOf(cx).Faint)}}
 				}},
 				core.Text{ContentFunc: func() string { return sess().title.Get() }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, LineHeight: 18}, StyleFunc: func() core.Style {
+					Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, LineHeight: 18}, StyleFunc: func() core.Style {
 						style := core.Style{Color: colors.Text(), FontStyle: core.FontStyleNormal}
 						if a.isPreviewTab(id()) {
 							style.FontStyle = core.FontStyleItalic
@@ -130,7 +130,7 @@ func (a *app) tab(cx *core.Scope, id func() string) core.Node {
 				core.Show{When: func() bool { return !pinned() }, Then: func(cx *core.Scope) core.Node {
 					return core.View{TestID: "tab-close-" + id(), OnPress: func(core.PressEvent) { a.closeTab(id()) }, Role: core.RoleButton, Label: apptext.T("关闭标签页"),
 						StyleFunc: func() core.Style {
-							return core.Style{Width: core.Pt(viewkit.PanelActionSize), Height: core.Pt(viewkit.PanelActionSize), FlexShrink: 0,
+							return core.Style{Width: core.Pt(viewkit.PanelActionSize), Height: core.Pt(viewkit.PanelActionSize), FlexShrink: core.NoShrink,
 								CornerRadius: 5, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 								Transition: viewkit.PressMotion, FocusVisible: ui.FocusRing(cx, -2),
 								Hover: &core.Style{Background: colors.Pressed()}, Active: &core.Style{Background: colors.Pressed()}}
@@ -162,7 +162,7 @@ func (a *app) tabLogo(s func() *session, id func() string) core.Node {
 		if mark := brands.Mark(s().acpPreset, 12, colors.Muted); mark != nil {
 			node = mark
 		}
-		return core.View{TestID: "tab-logo-" + id(), Style: core.Style{FlexShrink: 0},
+		return core.View{TestID: "tab-logo-" + id(), Style: core.Style{FlexShrink: core.NoShrink},
 			Children: []core.Node{node}}
 	})
 }

@@ -61,7 +61,7 @@ func (a *mobileApp) notifySession(id string, waiting bool) {
 
 func (a *mobileApp) notificationSettings(colors ui.Colors) core.Node {
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
 			ui.Text(apptext.T("系统通知"), 12, ui.Medium, colors.Text),
 			ui.Text(apptext.T("连接期间提醒回合结束和等待确认。"), 11, ui.Regular, colors.Muted),
 		}},

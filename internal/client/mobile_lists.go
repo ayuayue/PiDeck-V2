@@ -258,7 +258,7 @@ func (a *mobileApp) searchSessionRow(cx *core.Scope, project string, s remotewir
 		},
 		Children: []core.Node{
 			ui.Icon(lucide.MessageSquare, 13, colors.Faint),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
 				core.Text{Content: s.Title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 13}, StyleFunc: ui.Colored(colors.Text)},
 				core.Text{Content: project, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
@@ -309,7 +309,7 @@ func (a *mobileApp) agentsSheet() core.Node {
 				rows = append(rows, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.All(8)},
 					Children: []core.Node{
 						ui.Icon(lucide.TriangleAlert, 15, colors.Danger),
-						core.Text{Content: message, Style: core.Style{FontSize: 12, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)},
+						core.Text{Content: message, Style: core.Style{FontSize: 12, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)},
 					}})
 			} else if a.creating.Get() {
 				rows = append(rows, core.View{TestID: "mobile-agents-creating", Busy: a.creating.Get,
@@ -331,9 +331,9 @@ func (a *mobileApp) agentsSheet() core.Node {
 					Children: []core.Node{
 						core.View{StyleFunc: func() core.Style {
 							return core.Style{Width: core.Pt(30), Height: core.Pt(30), CornerRadius: 8, Background: colors.Inset(),
-								AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: 0}
+								AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.NoShrink}
 						}, Children: []core.Node{ui.Icon(lucide.Bot, 15, colors.Muted)}},
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 							core.Text{Content: item.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 								Style: core.Style{FontSize: 13.5, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 							core.Show{When: func() bool { return item.Description != "" }, Then: func(*core.Scope) core.Node {
@@ -414,7 +414,7 @@ func (a *mobileApp) taskRow(cx *core.Scope, t remotewire.Task) core.Node {
 					a.taskOpen.Set(t.ID)
 				}
 			}, Role: core.RoleButton, Label: t.Name, TestID: "mobile-task",
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexGrow: 1, FlexShrink: 1,
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexGrow: 1, FlexShrink: core.Shrink(1),
 					MinWidth: core.Pt(0), MinHeight: core.Pt(42), Padding: core.Symmetric(0, 4), CornerRadius: 8},
 				Children: []core.Node{
 					ui.IconOf(func() *core.SVG {
@@ -423,7 +423,7 @@ func (a *mobileApp) taskRow(cx *core.Scope, t remotewire.Task) core.Node {
 						}
 						return lucide.ChevronRight()
 					}, 12, colors.Faint),
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 						core.Text{Content: t.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 							Style: core.Style{FontSize: 13.5, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 						core.Text{Content: taskScheduleLine(t), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
@@ -595,7 +595,7 @@ func (a *mobileApp) favoriteRow(cx *core.Scope, f remotewire.Favorite) core.Node
 				}
 				return lucide.MessageCircle()
 			}, 14, colors.Faint),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 				core.Text{Content: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 13, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 				core.Show{When: func() bool { return strings.TrimSpace(snippet) != "" }, Then: func(*core.Scope) core.Node {

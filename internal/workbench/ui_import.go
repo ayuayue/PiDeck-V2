@@ -95,7 +95,7 @@ func (a *app) importRowView(row sessionimport.Row, here bool) core.Node {
 			ui.Checkbox{Checked: func() bool { return a.isImportSelected(key) },
 				Disabled: func() bool { return !pickable }, Label: row.Title,
 				OnChange: func(bool) { a.toggleImportRow(key) }, TestID: "import-check"},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 				core.Text{Content: row.Title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 12.5, LineHeight: 17}, StyleFunc: ui.Colored(colors.Text)},
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
@@ -104,7 +104,7 @@ func (a *app) importRowView(row sessionimport.Row, here bool) core.Node {
 						return ui.Badge{Text: apptext.T("本项目"), Variant: ui.BadgeAccent}
 					}},
 					core.Text{Content: where, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-						Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5, FlexShrink: 1, MinWidth: core.Pt(0)},
+						Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 						StyleFunc: ui.Colored(colors.Faint)},
 				}},
 			}},
@@ -181,7 +181,7 @@ func (a *app) importFooter() []core.Node {
 			label += fmt.Sprintf(apptext.T(" · 失败 %d"), failed)
 		}
 		return []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
 				ui.Progress{Value: pct, Label: label, TestID: "import-progress"},
 				core.Text{Content: label, MaxLines: 1, Style: core.Style{FontSize: 10.5}, StyleFunc: ui.Colored(colors.Muted)},
 			}},

@@ -115,7 +115,7 @@ func (a *app) settingsRemote() core.Node {
 			addressRow := func(name, detail, ip, testID string) core.Node {
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(30)},
 					Children: []core.Node{
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 							core.Text{Content: ip, MaxLines: 1, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11},
 								StyleFunc: ui.Colored(colors.Text)},
 							core.Text{Content: detail, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
@@ -222,7 +222,7 @@ func (a *app) settingsRemote() core.Node {
 							setRow("访问令牌", "手机端连接时需要；重新生成会让旧手机失效。", nil),
 							core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 								core.Text{Content: token, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle,
-									Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+									Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 									StyleFunc: ui.Colored(colors.Muted)},
 								ui.Button{Text: apptext.T("复制"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, Disabled: func() bool { return emptyToken },
 									OnPress: func() { a.copyText(a.remote.state.GetUntracked().Token, "访问令牌") }},
@@ -283,7 +283,7 @@ func (a *app) settingsRemote() core.Node {
 						),
 						core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(4, 2)}, Children: []core.Node{
 							core.Text{Content: apptext.T("用自己的 Cloudflare Tunnel、Worker 或反向代理？"), MaxLines: 2,
-								Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 10, LineHeight: 15}, StyleFunc: ui.Colored(colors.Faint)},
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 10, LineHeight: 15}, StyleFunc: ui.Colored(colors.Faint)},
 							ui.Button{Text: apptext.T("自建步骤"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "remote-self-host-docs",
 								OnPress: func() { a.cx.OpenURL(selfHostDocsURL, nil) }},
 						}},
@@ -299,7 +299,7 @@ func (a *app) settingsRemote() core.Node {
 							return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(3, 2)},
 								Children: []core.Node{
 									core.Text{Content: publicLink, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-										Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+										Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										StyleFunc: ui.Colored(colors.Muted)},
 									ui.Button{Text: apptext.T("复制链接"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "remote-public-copy",
 										OnPress: func() { a.copyText(a.remote.publicLink(), "连接链接") }},
@@ -323,9 +323,9 @@ func (a *app) settingsRemote() core.Node {
 								OnPress: func() { applyRelay(a.cfg.RemoteRelayURL) }},
 						}},
 						core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(3, 2)}, Children: []core.Node{
-							core.View{Style: core.Style{Width: core.Pt(viewkit.PanelMicroSize), AlignItems: core.AlignCenter, FlexShrink: 0}, Children: []core.Node{relayMark}},
+							core.View{Style: core.Style{Width: core.Pt(viewkit.PanelMicroSize), AlignItems: core.AlignCenter, FlexShrink: core.NoShrink}, Children: []core.Node{relayMark}},
 							core.Text{Content: relayStatus, MaxLines: 3, EllipsizeMode: core.EllipsizeTail,
-								Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 10.5, LineHeight: 15},
+								Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 10.5, LineHeight: 15},
 								StyleFunc: ui.Colored(relayTone)},
 							ui.Button{Text: apptext.T("测试连接"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "remote-relay-test",
 								Busy: probe.busy.Get, Disabled: probe.busy.Get,
@@ -355,7 +355,7 @@ func (a *app) settingsRemote() core.Node {
 									// copies the whole one.
 									core.Text{Content: relayLink, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle,
 										Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5, LineHeight: 14,
-											FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+											FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 								}},
 								core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Wrap: core.Wrap},
 									Children: []core.Node{
@@ -417,7 +417,7 @@ func (a *app) remoteQRDialog() core.Node {
 							Label: apptext.T("连接二维码"), Style: core.Style{Width: core.Pt(300), Height: core.Pt(300), MaxWidth: core.Pct(100)}}}},
 					core.Text{Content: a.qrLink.Get(), MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle,
 						Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, TextAlign: core.TextAlignCenter,
-							FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Faint)},
+							FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Faint)},
 				}}
 			}),
 			// The link itself never fits the dialog, so the code is not the only

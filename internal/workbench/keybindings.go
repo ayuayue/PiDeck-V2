@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"example.com/pideck/internal/apptext"
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
@@ -62,7 +63,11 @@ func (a *app) resolveKeybindings() (map[string]string, []keyBinding, []string) {
 			continue
 		}
 		nk := normalizeKey(key)
-		if other, taken := keyToCmd[nk]; taken && other != cmd {
+		if nk == "" {
+			conflicts = append(conflicts, fmt.Sprintf(apptext.T("无效的快捷键：%s"), key))
+			continue
+		}
+		if other := keybindingConflict(keyToCmd, nk, cmd); other != "" {
 			conflicts = append(conflicts, fmt.Sprintf("用户键位 %s：%s 已被 %s 占用", key, cmd, other))
 			continue
 		}
@@ -107,7 +112,11 @@ func resolvePluginKeybindings(keyToCmd map[string]string, plugins []plugin, over
 				continue
 			}
 			nk := normalizeKey(kb.Key)
-			if other, taken := keyToCmd[nk]; taken {
+			if nk == "" {
+				conflicts = append(conflicts, fmt.Sprintf(apptext.T("无效的快捷键：%s"), kb.Key))
+				continue
+			}
+			if other := keybindingConflict(keyToCmd, nk, ""); other != "" {
 				conflicts = append(conflicts, fmt.Sprintf("%s 的键位 %s 已被 %s 占用", p.Name, kb.Key, other))
 				continue
 			}
@@ -122,26 +131,33 @@ func resolvePluginKeybindings(keyToCmd map[string]string, plugins []plugin, over
 // through the router and applyKeybindings.
 func (a *app) bindKeys() {
 	a.keymap = map[string]string{}
-	a.boundKeys = map[string]bool{}
+	a.boundKeys = map[string]func(){}
 	a.applyKeybindings()
 }
 
-// applyKeybindings rebuilds the table and binds any key it has not bound
-// before. A key that left the table keeps its binding but now does
-// nothing, which is safer than leaving a stale command behind.
+// applyKeybindings removes obsolete listeners, including sequence prefixes,
+// and registers new ones with the app scope owning their lifetime.
 func (a *app) applyKeybindings() {
 	keyToCmd, all, conflicts := a.resolveKeybindings()
 	a.keymap = keyToCmd
 	a.keybindings = all
 	a.keyConflicts = conflicts
-	for key := range keyToCmd {
-		if a.boundKeys[key] {
-			continue
-		}
-		a.boundKeys[key] = true
-		k := key
-		a.cx.OnKey(k, func() { a.runKey(k) })
+	if a.boundKeys == nil {
+		a.boundKeys = map[string]func(){}
 	}
+	a.cx.Run(func() {
+		for key, remove := range a.boundKeys {
+			if _, active := keyToCmd[key]; !active {
+				remove()
+				delete(a.boundKeys, key)
+			}
+		}
+		for key := range keyToCmd {
+			if a.boundKeys[key] == nil {
+				a.boundKeys[key] = a.cx.OnKeySequence(strings.Fields(key), func() { a.runKey(key) })
+			}
+		}
+	})
 }
 
 // runKey runs whatever a key is bound to now, if the command applies.
@@ -168,7 +184,11 @@ func (a *app) setKeybinding(command, key string) bool {
 	key = strings.TrimSpace(key)
 	keyToCmd, _, _ := a.resolveKeybindings()
 	if key != "" {
-		if other, taken := keyToCmd[normalizeKey(key)]; taken && other != command {
+		if normalizeKey(key) == "" {
+			a.toast(ui.ToastError, "无效的快捷键", key)
+			return false
+		}
+		if other := keybindingConflict(keyToCmd, normalizeKey(key), command); other != "" {
 			a.toast(ui.ToastError, "键位冲突", fmt.Sprintf("%s 已用于 %s", key, other))
 			return false
 		}
@@ -281,31 +301,6 @@ func (a *app) keybindingCommands() []appCommand {
 		return strings.Compare(x.Label, y.Label)
 	})
 	return out
-}
-
-// normalizeKey mirrors NSGo's own key names so two spellings of a key
-// compare equal here and on the platform.
-func normalizeKey(key string) string {
-	parts := strings.Split(strings.ToLower(strings.ReplaceAll(strings.TrimSpace(key), " ", "")), "+")
-	if len(parts) == 0 || parts[len(parts)-1] == "" {
-		return ""
-	}
-	name := parts[len(parts)-1]
-	alias := map[string]string{"cmd": "meta", "command": "meta", "option": "alt", "control": "ctrl"}
-	var given []string
-	for _, m := range parts[:len(parts)-1] {
-		if a, ok := alias[m]; ok {
-			m = a
-		}
-		given = append(given, m)
-	}
-	var mods []string
-	for _, m := range []string{"mod", "ctrl", "alt", "shift", "meta"} {
-		if slices.Contains(given, m) {
-			mods = append(mods, m)
-		}
-	}
-	return strings.Join(append(mods, name), "+")
 }
 
 // keyLabel is a key as a person reads it.

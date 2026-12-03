@@ -39,9 +39,9 @@ func setRow(label, help string, control core.Node) core.Node {
 			texts = append(texts, core.Text{Content: apptext.T(help),
 				Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)})
 		}
-		children := []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(260), MinWidth: core.Pt(0), Gap: 1}, Children: texts}}
+		children := []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(260), MinWidth: core.Pt(0), Gap: 1}, Children: texts}}
 		if control != nil {
-			children = append(children, core.View{Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: []core.Node{control}})
+			children = append(children, core.View{Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: []core.Node{control}})
 		}
 		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(38),
 			Padding: core.Symmetric(3, 2)}, Children: children}
@@ -113,7 +113,7 @@ func settingsSlider(slider ui.Slider, value func() string, low, high string) cor
 				}},
 			}},
 			core.Text{ContentFunc: value, TestID: slider.TestID + "-value",
-				Style:     core.Style{Width: core.Pt(76), FlexShrink: 0, TextAlign: core.TextAlignRight, FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight},
+				Style:     core.Style{Width: core.Pt(76), FlexShrink: core.NoShrink, TextAlign: core.TextAlignRight, FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight},
 				StyleFunc: ui.Colored(colors.Text)},
 		}}
 	})

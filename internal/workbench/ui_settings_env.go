@@ -142,7 +142,7 @@ func targetStatusRow(kind, name, status string, ok bool) core.Node {
 			Padding: core.Symmetric(4, 2)}, Children: []core.Node{
 			ui.IconOf(icon, 13, colors.Muted),
 			ui.Text(kind, 9.5, ui.Medium, colors.Faint),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 				core.Text{Content: name, Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: 18}, StyleFunc: ui.Colored(colors.Text)},
 				core.Text{Content: status, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: viewkit.PanelCaptionSize, LineHeight: 18},
 					StyleFunc: ui.Colored(func() core.Color { return ink })},

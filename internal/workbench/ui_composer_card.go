@@ -153,7 +153,7 @@ func (a *app) chatSurface(cx *core.Scope, s *session, selection *chatSelection) 
 			Style:       ui.FillRest,
 			Children: []core.Node{
 				core.View{OnLayout: s.conversation.grown, StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pct(100), MinWidth: core.Pt(0), FlexShrink: 0, AlignItems: core.AlignCenter,
+					return core.Style{Width: core.Pct(100), MinWidth: core.Pt(0), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter,
 						Padding: core.Edges{Top: 22, Right: chatSidePadding, Left: chatSidePadding, Bottom: composer() + 30}}
 				}, Children: []core.Node{a.transcript(s, selection, column)}},
 			}},
@@ -329,7 +329,7 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 			OnSelectionChange:   func(r core.TextRange) { selected.Set(r.Start != r.End) },
 			// Explicit height bounds the native multiline control as well as
 			// its layout node, including after the viewport changes size.
-			Style: core.Style{Padding: core.Edges{Top: 4, Right: 14, Left: 14}, FlexShrink: 1,
+			Style: core.Style{Padding: core.Edges{Top: 4, Right: 14, Left: 14}, FlexShrink: core.Shrink(1),
 				FontSize: font, LineHeight: line, TextAlignVertical: core.TextAlignVerticalTop},
 			StyleFunc: func() core.Style {
 				minimum := core.Points(48)
@@ -352,7 +352,7 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 			Then: func(*core.Scope) core.Node {
 				return core.Scroll{TestID: "composer-attachments", OnLayout: func(b core.Bounds) { attachmentsHeight.Set(b.Size.Height) },
 					StyleFunc: func() core.Style {
-						return core.Style{MaxHeight: core.Pt(min(120, composerMaxHeight(surface())/3)), MinHeight: core.Pt(viewkit.PanelLineHeight), FlexShrink: 1}
+						return core.Style{MaxHeight: core.Pt(min(120, composerMaxHeight(surface())/3)), MinHeight: core.Pt(viewkit.PanelLineHeight), FlexShrink: core.Shrink(1)}
 					},
 					Children: []core.Node{core.View{Style: core.Style{Gap: 6, Padding: core.Edges{Right: 10, Bottom: 6, Left: 10}},
 						Children: []core.Node{
@@ -397,7 +397,7 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 		if cx.Env().OS() == core.OSWindows {
 			layers = []core.Node{highlight, editor}
 		}
-		body = append(body, core.View{Style: core.Style{Position: core.Relative, Overflow: core.Hidden, FlexShrink: 1},
+		body = append(body, core.View{Style: core.Style{Position: core.Relative, Overflow: core.Hidden, FlexShrink: core.Shrink(1)},
 			StyleFunc: func() core.Style {
 				return core.Style{MinHeight: core.Pt(line*core.Points(max(1, cx.Env().FontScale())) + 4)}
 			}, Children: layers})
@@ -425,10 +425,10 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 				return core.Style{}
 			}, Style: core.Style{Position: core.Relative, Direction: core.Row, Wrap: core.Wrap, MinWidth: core.Pt(0), Margin: core.Edges{Top: 8},
 				Padding: core.Symmetric(0, 10), AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
-				core.View{Style: core.Style{Direction: core.Row, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), AlignItems: core.AlignCenter, Gap: 4},
+				core.View{Style: core.Style{Direction: core.Row, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), AlignItems: core.AlignCenter, Gap: 4},
 					Children: []core.Node{core.Func(a.composerAccessory(s))}},
 				core.View{OnLayout: func(b core.Bounds) { trailingWidth.Set(b.Size.Width) },
-					Style: core.Style{Direction: core.Row, FlexShrink: 0, AlignItems: core.AlignCenter, Gap: 4}, Children: []core.Node{
+					Style: core.Style{Direction: core.Row, FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, Gap: 4}, Children: []core.Node{
 						core.Func(a.composerTrailing(s)),
 						core.Dynamic(func(cx *core.Scope) core.Node {
 							if s.retryPending() {
@@ -471,7 +471,7 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 					Children: []core.Node{core.Func(a.composerModelControls(s))}},
 			}})
 		card := core.View{TestID: "composer-card", Style: core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(112), Padding: core.Symmetric(10, 0), CornerRadius: 20,
-			BorderWidth: 1, FlexShrink: 1, Transition: viewkit.PressMotion},
+			BorderWidth: 1, FlexShrink: core.Shrink(1), Transition: viewkit.PressMotion},
 			StyleFunc: func() core.Style {
 				padding := core.Symmetric(10, 0)
 				if available := surface(); available > 0 && available < composerMaxHeight(available) {
@@ -498,7 +498,7 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 		card.OnFileDragEnter = func() { dragging.Set(true) }
 		card.OnFileDragLeave = func() { dragging.Set(false) }
 		card.OnFileDrop = func(uris []string) { dragging.Set(false); a.dropFiles(s, uris) }
-		return core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 0}, StyleFunc: func() core.Style {
+		return core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.NoShrink}, StyleFunc: func() core.Style {
 			if available := surface(); available > 0 {
 				return core.Style{MaxHeight: core.Pt(max(0, available-viewkit.PanelLineHeight-8))}
 			}
@@ -526,7 +526,7 @@ func composerPill(cx *core.Scope, testID, label string, disabled func() bool, va
 		return colors.OnAccent()
 	}
 	return base.Button{Label: label, TestID: testID, Disabled: disabled, OnPress: func(core.PressEvent) { press() },
-		Style: core.Style{MinHeight: core.Pt(28), Padding: core.Symmetric(0, 12), FlexShrink: 0, CornerRadius: 8,
+		Style: core.Style{MinHeight: core.Pt(28), Padding: core.Symmetric(0, 12), FlexShrink: core.NoShrink, CornerRadius: 8,
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Disabled: &core.Style{Cursor: core.CursorDefault}},
 		StyleFunc: func() core.Style {
 			p := cx.Palette()

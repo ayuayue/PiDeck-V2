@@ -79,7 +79,7 @@ func (a *app) sessionFiles(cx *core.Scope, s *session, root string) core.Node {
 							Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(cx, 2)}
 					}, Children: []core.Node{
 						ui.Icon(lucide.FileText, viewkit.PanelDetailIconSize, colors.Muted),
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
 							core.Text{Content: filepath.Base(entry.Rel), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 								Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
 							core.Text{Content: filepath.ToSlash(filepath.Dir(entry.Rel)), MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,

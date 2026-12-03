@@ -31,7 +31,7 @@ func (a *app) planReview(s *session, ask *extensionAsk) core.Node {
 		}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 8}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Wrap: core.Wrap,
-					FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
+					FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
 					ui.Icon(lucide.ListChecks, viewkit.PanelIconSize, colors.Accent),
 					ui.Text(apptext.T("计划"), viewkit.PanelTitleSize, ui.Semibold, colors.Text),
 					core.View{Style: core.Style{Padding: core.Symmetric(3, 8), CornerRadius: 6},
@@ -39,7 +39,7 @@ func (a *app) planReview(s *session, ask *extensionAsk) core.Node {
 							ui.Text(apptext.T("等待确认"), viewkit.PanelCaptionSize, ui.Medium, colors.Muted),
 						}},
 				}},
-				core.View{Style: core.Style{FlexShrink: 0}, Children: []core.Node{
+				core.View{Style: core.Style{FlexShrink: core.NoShrink}, Children: []core.Node{
 					ui.IconButton{Icon: lucide.X, Label: apptext.T("关闭"), Size: viewkit.PanelActionSize,
 						TestID: "ask-card-close", OnPress: func() { a.closeAsk(s, ask) }},
 				}},

@@ -100,7 +100,7 @@ func (a *app) providerAuthBlock() core.Node {
 				ui.Text(apptext.T("认证"), 10.5, ui.Medium, colors.Muted),
 				infoDot(tone),
 				ui.Text(authLabel(info), 11, ui.Medium, tone),
-				core.Text{Content: detail, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0),
+				core.Text{Content: detail, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 					FontFamily: viewkit.MonoFont(), FontSize: 9.5}, StyleFunc: ui.Colored(colors.Faint)},
 			}},
 			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: controls},

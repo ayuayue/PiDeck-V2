@@ -3,8 +3,8 @@
 package zhhant
 
 import (
-	diagramlocales "github.com/nsgo-dev/nsgo/base/diagram/locales"
-	formulalocales "github.com/nsgo-dev/nsgo/base/formula/locales"
+	nsgodiagramlocales "github.com/nsgo-dev/nsgo-diagram/locales"
+	nsgoformulalocales "github.com/nsgo-dev/nsgo-formula/locales"
 	baselocales "github.com/nsgo-dev/nsgo/base/locales"
 	terminallocales "github.com/nsgo-dev/nsgo/base/terminal/locales"
 	textviewlocales "github.com/nsgo-dev/nsgo/base/textview/locales"
@@ -25,7 +25,7 @@ var Catalog = i18n.NewCatalog("zh-Hant")
 
 // The messages this package supplies to others.
 func init() {
-	diagramlocales.Supply("zh-Hant", diagramlocales.Translation{
+	nsgodiagramlocales.Supply("zh-Hant", nsgodiagramlocales.Translation{
 		Texts: map[string]string{
 			"diagram": "圖表",
 		},
@@ -33,7 +33,7 @@ func init() {
 			return title + "：" + description
 		},
 	})
-	formulalocales.Supply("zh-Hant", formulalocales.Translation{
+	nsgoformulalocales.Supply("zh-Hant", nsgoformulalocales.Translation{
 		Texts: map[string]string{
 			"formula":              "公式",
 			"accentHat":            "揚抑符號",

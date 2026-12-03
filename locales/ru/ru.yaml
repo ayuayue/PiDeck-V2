@@ -58,7 +58,7 @@ github.com/nsgo-dev/nsgo/base/locales:
   emojiCategoryObjects: "Предметы"
   emojiCategorySymbols: "Символы"
   emojiCategoryFlags: "Флаги"
-github.com/nsgo-dev/nsgo/base/diagram/locales:
+github.com/nsgo-dev/nsgo-diagram/locales:
   diagram: "Диаграмма"
   described: "{title}: {description}"
 github.com/nsgo-dev/nsgo/base/textview/locales:
@@ -67,7 +67,7 @@ github.com/nsgo-dev/nsgo/base/textview/locales:
   alertImportant: "Важно"
   alertWarning: "Предупреждение"
   alertCaution: "Осторожно"
-github.com/nsgo-dev/nsgo/base/formula/locales:
+github.com/nsgo-dev/nsgo-formula/locales:
   formula: "Формула"
   fraction: "Дробь: числитель {numerator}, знаменатель {denominator}"
   dividedBy: "Числитель {numerator}, делённый на знаменатель {denominator}"

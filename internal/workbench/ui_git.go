@@ -21,7 +21,7 @@ import (
 // content. Status polling updates their values without replacing the inputs.
 func (a *app) drawerGit() core.Node {
 	isRepo := func() bool { return a.git.state.Get().IsRepo }
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0), Gap: viewkit.PanelGap},
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0), Gap: viewkit.PanelGap},
 		Children: []core.Node{
 			core.Show{When: isRepo, Then: func(cx *core.Scope) core.Node { return a.gitHeader(cx) }},
 			core.Show{When: func() bool { return a.git.err.Get() != "" }, Then: func(cx *core.Scope) core.Node { return a.gitError(cx) }},
@@ -33,7 +33,7 @@ func (a *app) drawerGit() core.Node {
 				}}
 			}},
 			core.Show{When: isRepo, Then: func(cx *core.Scope) core.Node {
-				return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Gap: 12}, Children: []core.Node{
+				return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Gap: 12}, Children: []core.Node{
 					ui.Tabs[string]{Variant: ui.TabsSegmented, Equal: true, Size: ui.SizeDefault, Label: "Git", TestID: "git-sections",
 						Value: a.git.panel.Get, OnChange: a.git.panel.Set,
 						OptionsFunc: func() []ui.Option[string] {

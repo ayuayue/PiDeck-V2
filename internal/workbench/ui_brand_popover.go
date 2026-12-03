@@ -40,7 +40,7 @@ func (a *app) brandInfo(cx *core.Scope) core.Node {
 			StyleFunc: buttonStyle, Children: []core.Node{
 				ui.Icon(icon, 16, colors.Muted),
 				core.Text{Content: apptext.T(label),
-					Style:     core.Style{FontSize: 13, LineHeight: 20, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+					Style:     core.Style{FontSize: 13, LineHeight: 20, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 					StyleFunc: ui.Colored(colors.Text)},
 				ui.Icon(arrow, 14, colors.Muted),
 			}}
@@ -57,14 +57,14 @@ func (a *app) brandInfo(cx *core.Scope) core.Node {
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12,
 			Padding: core.All(8), MinWidth: core.Pt(0)}, Children: []core.Node{
 			a.brandMark(40, "brand-info-logo"),
-			core.View{Style: core.Style{Gap: 8, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+			core.View{Style: core.Style{Gap: 8, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 				core.Text{ContentFunc: func() string {
 					_ = a.brandNameRev.Get()
 					return resolveBrandName(a.cfg.AppDisplayName)
 				}, TestID: "brand-info-name", MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 18, LineHeight: 24, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Wrap: core.Wrap, Gap: 8}, Children: []core.Node{
-					core.View{Style: core.Style{Padding: core.Symmetric(2, 8), CornerRadius: 6, FlexShrink: 0},
+					core.View{Style: core.Style{Padding: core.Symmetric(2, 8), CornerRadius: 6, FlexShrink: core.NoShrink},
 						StyleFunc: func() core.Style { return core.Style{Background: colors.Hover()} }, Children: []core.Node{
 							core.Text{Content: "v" + brandVersion(), TestID: "brand-app-version",
 								Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11.5, LineHeight: 16}, StyleFunc: ui.Colored(colors.Text)},
@@ -72,10 +72,10 @@ func (a *app) brandInfo(cx *core.Scope) core.Node {
 					core.Dynamic(func(*core.Scope) core.Node {
 						label, tone := a.piStatus(colors)
 						return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4,
-							MinWidth: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
-							core.View{Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3, FlexShrink: 0, Background: tone}},
+							MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
+							core.View{Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3, FlexShrink: core.NoShrink, Background: tone}},
 							core.Text{Content: label, TestID: "brand-pi-status", MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-								Style: core.Style{FontSize: 11.5, LineHeight: 16, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+								Style: core.Style{FontSize: 11.5, LineHeight: 16, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 						}}
 					}),
 				}},
@@ -114,7 +114,7 @@ func (a *app) brandInfo(cx *core.Scope) core.Node {
 						core.Text{Content: apptext.T(label), Style: core.Style{FontSize: 12, LineHeight: 20, MinWidth: core.Pt(64)}, StyleFunc: ui.Colored(colors.Muted)},
 						core.Text{Content: value, TestID: id,
 							Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11.5, LineHeight: 20,
-								FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), TextAlign: core.TextAlignRight}, StyleFunc: ui.Colored(colors.Text)},
+								FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), TextAlign: core.TextAlignRight}, StyleFunc: ui.Colored(colors.Text)},
 					}}
 				}
 				piVersion := info.PiVersion

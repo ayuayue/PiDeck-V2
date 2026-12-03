@@ -59,7 +59,7 @@ github.com/nsgo-dev/nsgo/base/locales:
   emojiCategoryObjects: "物品"
   emojiCategorySymbols: "符號"
   emojiCategoryFlags: "旗幟"
-github.com/nsgo-dev/nsgo/base/diagram/locales:
+github.com/nsgo-dev/nsgo-diagram/locales:
   diagram: "圖表"
   described: "{title}：{description}"
 github.com/nsgo-dev/nsgo/base/textview/locales:
@@ -68,7 +68,7 @@ github.com/nsgo-dev/nsgo/base/textview/locales:
   alertImportant: "重要"
   alertWarning: "警告"
   alertCaution: "注意"
-github.com/nsgo-dev/nsgo/base/formula/locales:
+github.com/nsgo-dev/nsgo-formula/locales:
   formula: "公式"
   fraction: "分子為 {numerator}、分母為 {denominator}"
   dividedBy: "{numerator} 除以 {denominator}"

@@ -63,7 +63,7 @@ func (a *app) targetFileList(ws *workspace) core.Node {
 		return core.View{TestID: "target-files", Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Gap: 6}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4}, Children: []core.Node{
 				core.Input{Value: query.Get, OnChange: query.Set, Label: apptext.T("筛选文件"), Placeholder: apptext.T("筛选文件…"),
-					TestID: "target-files-filter", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(30),
+					TestID: "target-files-filter", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(30),
 						Padding: core.Symmetric(0, 8), CornerRadius: ui.RadiusControl, Color: colors.Text(), Background: colors.Field()}},
 				ui.IconButton{Icon: lucide.RefreshCw, Label: apptext.T("刷新"), TestID: "target-files-refresh", Disabled: busy.Get, OnPress: refresh},
 			}},

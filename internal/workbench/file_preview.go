@@ -215,10 +215,10 @@ func (a *app) previewPane() core.Node {
 		}
 		actions = append(actions, ui.IconButton{Icon: lucide.X, Label: apptext.T("关闭文件"),
 			TestID: "file-preview-close", Size: 28, IconSize: 14, OnPress: func() { a.closePane(panePreview) }})
-		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
+		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
 			Children: []core.Node{
 				a.paneHeader(filepath.Base(p.path), p.kindLabel(), actions...),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
 					Children: []core.Node{body}},
 			}}
 	})

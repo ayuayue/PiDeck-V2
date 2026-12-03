@@ -21,13 +21,13 @@ func (a *app) favoriteManagementDetail(cx *core.Scope, e favoriteEntry, view fun
 	}
 	var content []core.Node
 	if e.Prompt != "" {
-		content = append(content, managementPanel(cx, "favorite-prompt", core.Style{Padding: core.All(12), Gap: 8, FlexShrink: 0},
+		content = append(content, managementPanel(cx, "favorite-prompt", core.Style{Padding: core.All(12), Gap: 8, FlexShrink: core.NoShrink},
 			ui.Text(apptext.T("提示词"), viewkit.PanelCaptionSize, ui.Semibold, colors.Accent), resourceParagraph(cx, e.Prompt)))
 	}
 	content = append(content, favoriteBody(cx, e))
 	return core.View{TestID: "favorite-detail-" + e.ID, Style: ui.FillRest, Children: []core.Node{
 		core.View{StyleFunc: func() core.Style {
-			return core.Style{Padding: core.All(viewkit.PanelInset), Gap: 10, MinWidth: core.Pt(0), FlexShrink: 0,
+			return core.Style{Padding: core.All(viewkit.PanelInset), Gap: 10, MinWidth: core.Pt(0), FlexShrink: core.NoShrink,
 				Borders: core.Edges{Bottom: 1}, BorderColor: colors.Line()}
 		}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Wrap: core.Wrap}, Children: []core.Node{
@@ -82,7 +82,7 @@ func (a *app) favoriteReadDialog(entry func() favoriteEntry, open *core.Signal[b
 			Children: []core.Node{core.Show{When: open.Get, Then: func(cx *core.Scope) core.Node {
 				return core.Scroll{TestID: "favorite-full-scroll",
 					StyleFunc: func() core.Style {
-						return core.Style{Height: dialogBodyHeight(cx, viewkit.DialogEditorHeight), MinHeight: core.Pt(0), FlexShrink: 1}
+						return core.Style{Height: dialogBodyHeight(cx, viewkit.DialogEditorHeight), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}
 					}, Children: []core.Node{core.View{Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset}, MinWidth: core.Pt(0)},
 						Children: []core.Node{favoriteBody(cx, entry())}}}}
 			}}},

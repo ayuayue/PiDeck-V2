@@ -3,8 +3,8 @@
 package ru
 
 import (
-	diagramlocales "github.com/nsgo-dev/nsgo/base/diagram/locales"
-	formulalocales "github.com/nsgo-dev/nsgo/base/formula/locales"
+	nsgodiagramlocales "github.com/nsgo-dev/nsgo-diagram/locales"
+	nsgoformulalocales "github.com/nsgo-dev/nsgo-formula/locales"
 	baselocales "github.com/nsgo-dev/nsgo/base/locales"
 	terminallocales "github.com/nsgo-dev/nsgo/base/terminal/locales"
 	textviewlocales "github.com/nsgo-dev/nsgo/base/textview/locales"
@@ -25,7 +25,7 @@ var Catalog = i18n.NewCatalog("ru")
 
 // The messages this package supplies to others.
 func init() {
-	diagramlocales.Supply("ru", diagramlocales.Translation{
+	nsgodiagramlocales.Supply("ru", nsgodiagramlocales.Translation{
 		Texts: map[string]string{
 			"diagram": "Диаграмма",
 		},
@@ -33,7 +33,7 @@ func init() {
 			return title + ": " + description
 		},
 	})
-	formulalocales.Supply("ru", formulalocales.Translation{
+	nsgoformulalocales.Supply("ru", nsgoformulalocales.Translation{
 		Texts: map[string]string{
 			"formula":              "Формула",
 			"accentHat":            "циркумфлекс",

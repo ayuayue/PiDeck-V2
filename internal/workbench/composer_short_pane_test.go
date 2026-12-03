@@ -66,7 +66,7 @@ func TestComposerFitsShortPane(t *testing.T) {
 							built.activeID.Set(sess.ID)
 							paneHeight = core.NewSignal(cx, height)
 							return core.View{Style: ui.FillRest, Children: []core.Node{core.View{TestID: "short-chat-pane",
-								Style:     core.Style{Width: core.Pt(width), FlexShrink: 0},
+								Style:     core.Style{Width: core.Pt(width), FlexShrink: core.NoShrink},
 								StyleFunc: func() core.Style { return core.Style{Height: core.Pt(paneHeight.Get())} },
 								Children:  []core.Node{built.chatPane()}}}}
 						}, nsgotest.Size(960, 640), nsgotest.Environment(core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop, FontScale: scale}))

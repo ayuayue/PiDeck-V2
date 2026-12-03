@@ -124,7 +124,7 @@ func (a *app) browserStatusBar() core.Node {
 				Padding: core.Symmetric(5, 12), Background: ui.Alpha(colors.Danger(), 0.10)}, Children: []core.Node{
 				ui.Icon(lucide.TriangleAlert, 14, colors.Danger),
 				core.Text{Content: message, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Danger)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Danger)},
 				ui.Button{Text: apptext.T("重试"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "browser-retry",
 					Disabled: func() bool { return !a.browserCanNavigate() },
 					OnPress:  func() { a.navigateBrowser(b.address.GetUntracked()) }},
@@ -196,7 +196,7 @@ func (a *app) browserPane() core.Node {
 					ReturnKeyType: core.ReturnKeyGo, SubmitBehavior: core.SubmitBehaviorSubmit,
 					AutoCapitalize: core.AutoCapitalizeNone, NoAutoCorrect: true, AutoComplete: core.AutoCompleteURL,
 					Placeholder: apptext.T("输入网址…"), Label: apptext.T("网址"), TestID: "browser-address",
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(32), Padding: core.Symmetric(0, 9),
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(32), Padding: core.Symmetric(0, 9),
 						CornerRadius: ui.RadiusControl, Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), Color: colors.Text()}},
 				ui.Button{Text: apptext.T("打开"), Icon: lucide.ArrowRight, Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "browser-go",
 					Disabled: func() bool { return strings.TrimSpace(b.address.Get()) == "" }, OnPress: func() { a.navigateBrowser(b.address.GetUntracked()) }},

@@ -167,7 +167,7 @@ func (a *mobileApp) filesSheet() core.Node {
 		return sheetFrame(cx, sheetSpec{
 			title: a.filesTitle(), testID: "mobile-files", width: 560,
 			open: a.filesOpen.Get, close: a.closeFilesView,
-			body: []core.Node{core.View{Style: core.Style{Gap: 8, MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+			body: []core.Node{core.View{Style: core.Style{Gap: 8, MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 				core.Input{Value: a.filesQuery.Get, OnChange: a.filesQuery.Set, Placeholder: apptext.T("筛选文件…"), Label: apptext.T("筛选文件"),
 					TestID: "mobile-files-filter",
 					Style: core.Style{Height: core.Pt(38), Padding: core.Symmetric(0, 10), CornerRadius: 8, FontSize: 13,
@@ -220,7 +220,7 @@ func (a *mobileApp) filesSheetRows(cx *core.Scope, query string, limit *core.Sig
 			},
 			Children: []core.Node{
 				ui.Icon(lucide.FileText, 13, colors.Faint),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
 					core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
 						Style: core.Style{FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 					core.Show{When: func() bool { return dir != "" }, Then: func(*core.Scope) core.Node {
@@ -247,10 +247,10 @@ func (a *mobileApp) filesSheetRows(cx *core.Scope, query string, limit *core.Sig
 				Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: func() { limit.Set(shown + mobileFilesBatch) }})
 		}
 		body = append(body, a.scrollStashFor("filesSheet:1").Bind(cx, core.Scroll{TestID: "mobile-files-scroll",
-			Style: core.Style{MaxHeight: core.Pt(420), MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+			Style: core.Style{MaxHeight: core.Pt(420), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 				core.View{Style: core.Style{Gap: 1, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: rows}}}))
 	}
-	return core.View{Style: core.Style{Gap: 4, MinHeight: core.Pt(0), FlexShrink: 1}, Children: body}
+	return core.View{Style: core.Style{Gap: 4, MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: body}
 }
 
 // fileSheet shows one file's text.
@@ -300,7 +300,7 @@ func (a *mobileApp) fileSheet() core.Node {
 				Title:    a.fileTitle.Get(),
 				TestID:   "mobile-file-view",
 				Style:    core.Style{Width: core.Pct(100), MaxWidth: core.Pt(640), Height: core.Pct(88)},
-				Children: []core.Node{core.View{Style: core.Style{Gap: 8, MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{finderNode, body}}},
+				Children: []core.Node{core.View{Style: core.Style{Gap: 8, MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{finderNode, body}}},
 				Footer:   footer,
 			}
 		})
@@ -312,7 +312,7 @@ func (a *mobileApp) fileBody(colors ui.Colors) core.Node {
 	q := strings.ToLower(strings.TrimSpace(a.fileFind.Get()))
 	text := a.fileText.Get()
 	if q == "" {
-		return core.Scroll{TestID: "mobile-file-content", Style: core.Style{MaxHeight: core.Pt(520), MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+		return core.Scroll{TestID: "mobile-file-content", Style: core.Style{MaxHeight: core.Pt(520), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 			core.Text{Content: text, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11.5, LineHeight: 17, Padding: core.Edges{Right: viewkit.PanelInset}},
 				StyleFunc: ui.Colored(colors.Text)}}}
 	}
@@ -333,6 +333,6 @@ func (a *mobileApp) fileBody(colors ui.Colors) core.Node {
 		return ui.Text(apptext.T("没有匹配的行"), 12, ui.Regular, colors.Faint)
 	}
 	head := ui.Text(apptext.T("%d 行匹配", matched), 10.5, ui.Regular, colors.Muted)
-	return core.Scroll{TestID: "mobile-file-content", Style: core.Style{MaxHeight: core.Pt(500), MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+	return core.Scroll{TestID: "mobile-file-content", Style: core.Style{MaxHeight: core.Pt(500), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 		core.View{Style: core.Style{Gap: 2, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: append([]core.Node{head}, rows...)}}}
 }

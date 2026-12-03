@@ -746,10 +746,10 @@ type app struct {
 	defaultThinking string
 	notes           int
 
-	// keymap is key → command at this moment; boundKeys are the keys the
-	// platform already knows about, so a rebuild only binds new ones.
+	// keymap is the current key → command table; boundKeys holds each
+	// listener's removal function so cleared sequences release their prefixes.
 	keymap       map[string]string
-	boundKeys    map[string]bool
+	boundKeys    map[string]func()
 	keybindings  []keyBinding
 	keyConflicts []string
 

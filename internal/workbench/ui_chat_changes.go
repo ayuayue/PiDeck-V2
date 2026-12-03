@@ -187,20 +187,20 @@ func (a *app) changeCard(cx *core.Scope, s *session, chip changeChip, available 
 		hint += fmt.Sprintf("\n+%d −%d", change.Added, change.Removed)
 	}
 	return core.View{TestID: "turn-change-card", Label: change.Path,
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Height: core.Pt(changeChipRowHeight), FlexShrink: 1,
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Height: core.Pt(changeChipRowHeight), FlexShrink: core.Shrink(1),
 			MinWidth: core.Pt(0), CornerRadius: ui.RadiusControl, BorderWidth: changeChipBorder, Overflow: core.Hidden},
 		StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(min(chip.width, available())), BorderColor: colors.Border(), Background: colors.Surface()}
 		}, Children: []core.Node{
 			ui.Press{Label: apptext.T("查看差异") + " · " + change.Path, TestID: fmt.Sprintf("turn-change-%d", index),
 				OnPress: func() { a.openChangedFile(s, change) }, Tooltip: hintCard(cx, func() string { return hint }),
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0),
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 					MinHeight: core.Pt(changeChipHeight), Padding: core.Symmetric(1, changeChipPadding)},
 				StyleFunc: func() core.Style {
 					return core.Style{Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(cx, 2)}
 				},
 				Children: []core.Node{core.Text{Content: chip.name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-					Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontWeight: ui.Regular}, StyleFunc: func() core.Style {
+					Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontWeight: ui.Regular}, StyleFunc: func() core.Style {
 						return core.Style{FontFamily: cx.Theme().Mono, FontSize: a.readingDetailFont() - 1, Color: colors.Text()}
 					}}}},
 			ui.IconButton{Icon: lucide.SquarePen, Label: apptext.T("编辑") + " · " + change.Path, TestID: fmt.Sprintf("turn-change-edit-%d", index),

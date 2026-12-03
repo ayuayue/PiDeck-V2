@@ -18,7 +18,7 @@ import (
 func (a *app) managementHeader(cx *core.Scope, title, detail string, icon func() *core.SVG, action core.Node) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{StyleFunc: func() core.Style {
-		return core.Style{Padding: core.All(viewkit.PanelInset), Gap: viewkit.PanelGap, FlexShrink: 0,
+		return core.Style{Padding: core.All(viewkit.PanelInset), Gap: viewkit.PanelGap, FlexShrink: core.NoShrink,
 			MinWidth: core.Pt(0), Borders: core.Edges{Bottom: 1}, BorderColor: colors.Line()}
 	}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: viewkit.PanelGap, MinWidth: core.Pt(0)}, Children: []core.Node{
@@ -27,7 +27,7 @@ func (a *app) managementHeader(cx *core.Scope, title, detail string, icon func()
 					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 9, Background: ui.Alpha(colors.Accent(), 0.1)}
 			}, Children: []core.Node{ui.Icon(icon, viewkit.PanelTitleSize, colors.Accent)}},
 			core.Text{ContentFunc: func() string { a.langRev.Get(); return apptext.T(title) },
-				Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTitleSize * 1.25, FontWeight: ui.Semibold},
+				Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTitleSize * 1.25, FontWeight: ui.Semibold},
 				StyleFunc: ui.Colored(colors.Text)},
 			action,
 		}},
@@ -48,7 +48,7 @@ func (a *app) managementSearch(cx *core.Scope, id, placeholder string, value fun
 		core.Input{Value: value, OnChange: change, TestID: id,
 			PlaceholderFunc: func() string { a.langRev.Get(); return apptext.T(placeholder) },
 			LabelFunc:       func() string { a.langRev.Get(); return strings.TrimSuffix(apptext.T(placeholder), "…") },
-			Style:           core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize), FontSize: viewkit.PanelTextSize},
+			Style:           core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize), FontSize: viewkit.PanelTextSize},
 			StyleFunc: func() core.Style {
 				return core.Style{Color: colors.Text(), Background: colors.Field(), PlaceholderColor: colors.Muted(), CaretColor: colors.Accent(), SelectionColor: colors.Now().Selection}
 			}},
@@ -94,6 +94,6 @@ func managementPanel(cx *core.Scope, id string, style core.Style, children ...co
 
 func managementTag(cx *core.Scope, label string, ink func() core.Color) core.Node {
 	return core.View{StyleFunc: func() core.Style {
-		return core.Style{Padding: core.Symmetric(2, 7), CornerRadius: 5, Background: ui.Alpha(ink(), 0.1), FlexShrink: 0}
+		return core.Style{Padding: core.Symmetric(2, 7), CornerRadius: 5, Background: ui.Alpha(ink(), 0.1), FlexShrink: core.NoShrink}
 	}, Children: []core.Node{ui.Text(label, viewkit.PanelMicroSize, ui.Medium, ink)}}
 }

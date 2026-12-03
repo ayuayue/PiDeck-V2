@@ -53,7 +53,7 @@ func (a *app) piSettingsGroup() core.Node {
 			if a.piSetErr == "" {
 				return nil
 			}
-			actions := []core.Node{core.Text{Content: a.piSetErr, Style: core.Style{FontSize: 10.5, LineHeight: 16, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)}}
+			actions := []core.Node{core.Text{Content: a.piSetErr, Style: core.Style{FontSize: 10.5, LineHeight: 16, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)}}
 			if a.piSet.saveResult != nil {
 				actions = append(actions, ui.Button{Text: apptext.T("重试"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "pi-settings-retry",
 					OnPress: func() { a.updatePiSettings(func(*piSettings) {}) }})
@@ -106,17 +106,17 @@ func (a *app) piSettingRow(spec piSettingSpec) core.Node {
 			if !a.piSet.Present[spec.Path] {
 				description += "\n" + apptext.T("当前使用默认值")
 			}
-			label := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-				ui.Tooltip{Text: description, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0)}, Trigger: core.Text{Content: apptext.T(spec.Label), TestID: piSettingID(spec.Path) + "-label",
-					Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}},
+			label := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+				ui.Tooltip{Text: description, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Trigger: core.Text{Content: apptext.T(spec.Label), TestID: piSettingID(spec.Path) + "-label",
+					Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}},
 			}}
 			return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(42), Padding: core.Symmetric(4, 2)}, Children: []core.Node{
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(300), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(300), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
 					label,
 					core.Text{Content: apptext.T(spec.Help), TestID: piSettingID(spec.Path) + "-help", EllipsizeMode: core.EllipsizeClip,
-						Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+						Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 				}},
-				core.View{Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: []core.Node{control.Place()}},
+				core.View{Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: []core.Node{control.Place()}},
 			}}
 		})
 	})

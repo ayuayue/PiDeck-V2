@@ -114,7 +114,7 @@ func (a *mobileApp) transcriptNavigation(cx *core.Scope, rows func() []transcrip
 						return "0 / 0"
 					}
 					return fmt.Sprintf("%d / %d", list[i].turn+1, list[len(list)-1].turn+1)
-				}, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11, TextAlign: core.TextAlignEnd},
+				}, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11, TextAlign: core.TextAlignEnd},
 					StyleFunc: ui.Colored(colors.Muted)},
 				step(-1), step(1),
 			}},
@@ -157,7 +157,7 @@ func (a *mobileApp) transcriptNavigation(cx *core.Scope, rows func() []transcrip
 								}, Children: []core.Node{
 									core.Text{Content: fmt.Sprint(t.turn + 1), Style: core.Style{MinWidth: core.Pt(28), FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)},
 									core.Text{Content: prompt, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13}, StyleFunc: ui.Colored(colors.Text)},
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13}, StyleFunc: ui.Colored(colors.Text)},
 								}}
 						})
 					}},

@@ -133,7 +133,7 @@ func (a *mobileApp) sessionActivityRow(cx *core.Scope, row mobileActivityRow, pr
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(30), Padding: core.Symmetric(2, 4)},
 		Children: []core.Node{
 			core.Text{Content: row.name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: 11.5, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FontSize: 11.5, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 			core.Text{Content: activityStateLabel(row.state), Role: core.RoleStatus, Style: core.Style{FontSize: 10.5}, StyleFunc: ui.Colored(tone)},
 		}}
 }
@@ -151,7 +151,7 @@ func (a *mobileApp) sessionActivitySheet(cx *core.Scope) core.Node {
 				core.Text{Content: apptext.T("子代理与工作流"), Style: core.Style{FlexGrow: 1, FontSize: 14, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 				a.pressIcon(lucide.X, apptext.T("关闭"), 32, 14, nil, func() { a.features.activityOpen.Set(false) }, "mobile-subagents-close"),
 			}},
-			core.Scroll{Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+			core.Scroll{Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 				core.Dynamic(func(cx *core.Scope) core.Node {
 					rows := activityRows(a.features.activity.Get())
 					limit := min(len(rows), a.features.activityLimit.Get())

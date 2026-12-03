@@ -204,11 +204,11 @@ func (a *app) reviewRepoMenu(cx *core.Scope) core.Node {
 		if name == "" {
 			name = apptext.T("仓库")
 		}
-		label := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, FlexShrink: 1, MinWidth: core.Pt(0)},
+		label := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 			Children: []core.Node{
 				ui.Icon(lucide.GitBranch, 12, colors.Faint),
 				core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-					Style:     core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 10.5},
+					Style:     core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 10.5},
 					StyleFunc: ui.Colored(colors.Faint)},
 				core.Show{When: func() bool { return len(repos) > 1 }, Then: func(*core.Scope) core.Node {
 					return ui.Icon(lucide.ChevronDown, 11, colors.Faint)

@@ -98,7 +98,7 @@ func (a *app) gitRemotesDialog() core.Node {
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(38),
 						Padding: core.Symmetric(3, 6)}, Children: []core.Node{
 						ui.Icon(lucide.Cloud, 12, colors.Muted),
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 							core.Text{Content: item.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
 								Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
 							core.Text{Content: item.URL, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
@@ -129,8 +129,8 @@ func (a *app) gitRemotesDialog() core.Node {
 				StyleFunc: func() core.Style {
 					return core.Style{Width: a.dialogWidth(), MaxHeight: dialogHeight(cx, 560)}
 				},
-				Children: []core.Node{core.View{Style: core.Style{Gap: 8, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
-					a.scrollStashFor("gitRemotesDialog:1").Bind(cx, core.Scroll{TestID: "git-remotes-list", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+				Children: []core.Node{core.View{Style: core.Style{Gap: 8, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
+					a.scrollStashFor("gitRemotesDialog:1").Bind(cx, core.Scroll{TestID: "git-remotes-list", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 						core.View{Style: core.Style{Gap: 1, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: rows}}}),
 					core.View{TestID: "git-remote-form", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 						nameInput.Place(),

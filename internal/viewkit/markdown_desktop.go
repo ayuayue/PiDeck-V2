@@ -6,15 +6,15 @@ package viewkit
 // and syntax colour.
 
 import (
-	"github.com/nsgo-dev/nsgo/base/diagram"
-	"github.com/nsgo-dev/nsgo/base/formula"
+	"github.com/nsgo-dev/nsgo-diagram"
+	"github.com/nsgo-dev/nsgo-formula"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-var renderMath = formula.RenderMath
-
-var renderDiagram = diagram.RenderDiagram
+func markdownPlugins() []textview.Plugin {
+	return []textview.Plugin{formula.Plugin(), diagram.Plugin()}
+}
 
 func newHighlighter(cx *core.Scope) textview.Highlighter { return highlight.New(cx) }

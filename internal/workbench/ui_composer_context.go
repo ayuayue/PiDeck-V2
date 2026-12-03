@@ -33,7 +33,7 @@ func (a *app) composerBranchPicker(s *session) core.Node {
 			LabelFunc: func() string { return apptext.T("切换分支") + " · " + name() }, Disabled: disabled,
 			Tooltip: hintCard(cx, name), OnPress: func(core.PressEvent) { setOpen(!open.GetUntracked()) },
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(24),
-				MinWidth: core.Pt(0), FlexGrow: 1, FlexShrink: 1, Padding: core.Symmetric(0, 7), CornerRadius: 6},
+				MinWidth: core.Pt(0), FlexGrow: 1, FlexShrink: core.Shrink(1), Padding: core.Symmetric(0, 7), CornerRadius: 6},
 			StyleFunc: func() core.Style {
 				if disabled() {
 					return core.Style{Cursor: core.CursorDefault}
@@ -42,7 +42,7 @@ func (a *app) composerBranchPicker(s *session) core.Node {
 			}, Children: []core.Node{
 				ui.Icon(lucide.GitBranch, 12, colors.Muted),
 				core.Text{ContentFunc: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-					Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+					Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 				ui.Icon(lucide.ChevronDown, 9.5, colors.Faint),
 			}}
 		picker := a.popoverCard(open, core.PlaceTop, core.AlignStart, 246, trigger, func(cx *core.Scope) core.Node {
@@ -50,7 +50,7 @@ func (a *app) composerBranchPicker(s *session) core.Node {
 		}, "composer-git-branches-menu")
 		picker.Open = func() bool { return open.Get() && matches() }
 		picker.OnOpenChange = func(v bool, _ base.Reason) { setOpen(v) }
-		picker.Style = core.Style{MinWidth: core.Pt(0), MaxWidth: core.Pt(180), FlexShrink: 1}
+		picker.Style = core.Style{MinWidth: core.Pt(0), MaxWidth: core.Pt(180), FlexShrink: core.Shrink(1)}
 		return picker
 	}}
 }

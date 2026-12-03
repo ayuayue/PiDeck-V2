@@ -36,7 +36,7 @@ func (a *app) piExtensionStoreDialog() core.Node {
 	},
 		Title: apptext.T("扩展市场"), TestID: "pi-store",
 		StyleFunc: func() core.Style { return core.Style{Width: a.dialogWidth(viewkit.DialogWideWidth)} },
-		Children: []core.Node{core.View{Style: core.Style{Gap: 12, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+		Children: []core.Node{core.View{Style: core.Style{Gap: 12, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 			ui.Tabs[string]{Variant: ui.TabsUnderline, Value: v.source.Get, Label: apptext.T("扩展列表"), TestID: "pi-store-tabs",
 				OnChange: func(tab string) { v.source.Set(tab); v.selected.Set("") }, Options: []ui.Option[string]{
 					{Value: "browse", Label: apptext.T("发现扩展"), TestID: "pi-store-browse"},
@@ -56,7 +56,7 @@ func (a *app) piExtensionStoreDialog() core.Node {
 						return shortPath(dir, 42)
 					}
 					return apptext.T("没有打开项目")
-				}, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelMicroSize, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(ui.ColorsOf(a.cx).Faint)},
+				}, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelMicroSize, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(ui.ColorsOf(a.cx).Faint)},
 			}},
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				if v.source.Get() == "installed" {

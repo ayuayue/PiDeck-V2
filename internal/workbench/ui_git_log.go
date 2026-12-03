@@ -137,7 +137,7 @@ func (a *app) gitCommitRow(cx *core.Scope, i int, commit gitCommit, graph bool) 
 				core.Show{When: func() bool { return !graph }, Then: func(*core.Scope) core.Node {
 					return ui.Icon(lucide.GitCommitHorizontal, viewkit.PanelDetailIconSize, colors.Muted)
 				}},
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 					core.Text{Content: commit.Subject, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 						Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
 					core.Text{Content: commitLine(commit), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,

@@ -50,7 +50,7 @@ func statusDot(colors ui.Colors, s *session) (core.Color, bool) {
 // for a session with no process, so a cold row shows no grey dot.
 func statusDotStyle(colors ui.Colors, s *session) core.Style {
 	color, on := statusDot(colors, s)
-	st := core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3, FlexShrink: 0}
+	st := core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3, FlexShrink: core.NoShrink}
 	if on {
 		st.Background = color
 	}
@@ -101,7 +101,7 @@ func (a *app) sessionRowWith(s func() *session, opts sessionRowOpts) core.Node {
 					return statusDotStyle(colors, s())
 				}},
 				core.Text{ContentFunc: func() string { return s().title.Get() }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight},
 					StyleFunc: func() core.Style {
 						w := ui.Regular
 						if selected() {
@@ -134,14 +134,14 @@ func (a *app) sessionRowWith(s func() *session, opts sessionRowOpts) core.Node {
 					return core.View{TestID: "ask-badge", StyleFunc: func() core.Style {
 						c := ui.ColorsOf(cx)
 						return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 3, Padding: core.Symmetric(1, 5),
-							CornerRadius: 5, Background: ui.Alpha(c.Accent(), 0.16), FlexShrink: 0}
+							CornerRadius: 5, Background: ui.Alpha(c.Accent(), 0.16), FlexShrink: core.NoShrink}
 					}, Children: []core.Node{
 						ui.IconOf(lucide.BadgeQuestionMark, 9, func() core.Color { return ui.ColorsOf(cx).Accent() }),
 						ui.Textf(func() string { return apptext.T("待确认") }, viewkit.PanelMicroSize, ui.Medium, func() core.Color { return ui.ColorsOf(cx).Accent() }),
 					}}
 				}},
 				core.Text{ContentFunc: func() string { return viewkit.WhenText(s().updated.Get(), a.cx.Now()) }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10.5, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(30)}, StyleFunc: ui.Colored(colors.Faint)},
+					Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10.5, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(30)}, StyleFunc: ui.Colored(colors.Faint)},
 				// Managing a session never means guessing that a right-click
 				// opens its menu: the row keeps the menu on it.
 				a.sessionMoreMenu(s),
@@ -186,11 +186,11 @@ func (a *app) sessionAgentMark(s func() *session) core.Node {
 		}
 		colors := ui.ColorsOf(cx)
 		if mark := brands.Mark(id, 12, colors.Text); mark != nil {
-			return hintOf(label, core.View{TestID: "session-agent-mark", Style: core.Style{FlexShrink: 0},
+			return hintOf(label, core.View{TestID: "session-agent-mark", Style: core.Style{FlexShrink: core.NoShrink},
 				Children: []core.Node{mark}})
 		}
 		return hintOf(label, core.Text{ContentFunc: label, TestID: "session-agent", MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-			Style:     core.Style{FontSize: 10, MaxWidth: core.Pt(100), FlexShrink: 0},
+			Style:     core.Style{FontSize: 10, MaxWidth: core.Pt(100), FlexShrink: core.NoShrink},
 			StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} }})
 	})
 }
@@ -201,7 +201,7 @@ func (a *app) sessionAgentMark(s func() *session) core.Node {
 func (a *app) sessionToggle(s func() *session, opts sessionRowOpts) core.Node {
 	colors := ui.ColorsOf(a.cx)
 	if opts.kids <= 0 {
-		return core.View{Style: core.Style{Width: core.Pt(viewkit.PanelActionSize), FlexShrink: 0}}
+		return core.View{Style: core.Style{Width: core.Pt(viewkit.PanelActionSize), FlexShrink: core.NoShrink}}
 	}
 	count := opts.kids
 	return core.View{
@@ -213,7 +213,7 @@ func (a *app) sessionToggle(s func() *session, opts sessionRowOpts) core.Node {
 		Role: core.RoleButton, LabelFunc: func() string { return railToggleLabel(count, opts.open != nil && opts.open()) },
 		TestID: "session-toggle-" + s().ID,
 		StyleFunc: func() core.Style {
-			return core.Style{Width: core.Pt(viewkit.PanelActionSize), Height: core.Pt(viewkit.PanelActionSize), FlexShrink: 0,
+			return core.Style{Width: core.Pt(viewkit.PanelActionSize), Height: core.Pt(viewkit.PanelActionSize), FlexShrink: core.NoShrink,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 3,
 				FocusVisible: ui.FocusRing(a.cx, -2), Hover: &core.Style{Background: colors.Pressed()}}
 		},

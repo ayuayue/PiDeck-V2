@@ -68,7 +68,7 @@ func (a *app) updateDetails(prefix string, compact bool) core.Node {
 		var rows []core.Node
 		text := func(value, id string) core.Node {
 			return core.Text{Content: value, TestID: id,
-				Style:     core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, MinWidth: core.Pt(0), FlexShrink: 1},
+				Style:     core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)},
 				StyleFunc: ui.Colored(colors.Text)}
 		}
 		row := func(name, version, id string, details, actions []core.Node) core.Node {
@@ -93,7 +93,7 @@ func (a *app) updateDetails(prefix string, compact bool) core.Node {
 			}
 			rows = append(rows, row("PiDeck", apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available), prefix+"-app",
 				[]core.Node{core.Text{Content: notes, TestID: prefix + "-app-notes", MaxLines: lines, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)}},
+					Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)}},
 				[]core.Node{ui.Button{Text: label, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: prefix + "-app-open", OnPress: action},
 					ui.Button{Text: apptext.T("发布记录"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: prefix + "-app-releases",
 						OnPress: func() { a.cx.OpenURL(appRepoURL+"/releases", nil) }}}))

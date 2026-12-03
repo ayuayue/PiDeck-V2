@@ -191,7 +191,7 @@ func (a *app) workArea() core.Node {
 		Axis:                 base.Vertical,
 		TestID:               "work-area",
 		HandleLabel:          apptext.T("调整终端高度"),
-		Style:                core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0), Overflow: core.Hidden},
+		Style:                core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0), Overflow: core.Hidden},
 		HandleStyleFunc:      ui.HandleLine(a.cx),
 		HandleThumbStyle:     ui.HandleThumb(a.cx),
 		HandleThumbStyleFunc: ui.HandleThumbColor(a.cx),
@@ -207,7 +207,7 @@ func (a *app) workArea() core.Node {
 // mainPane keeps file work beside the conversation; other pages use the
 // whole work area.
 func (a *app) mainPane() core.Node {
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0), AlignItems: core.AlignStretch}, Children: []core.Node{
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0), AlignItems: core.AlignStretch}, Children: []core.Node{
 		core.Show{When: a.browser.open.Get, Then: func(*core.Scope) core.Node { return a.browserPane() }},
 		core.Show{When: func() bool { return a.activePane.Get() != paneBrowser }, Then: func(*core.Scope) core.Node {
 			return core.Show{When: func() bool { return a.paneVisible() && !a.filePaneVisible() }, Then: func(*core.Scope) core.Node { return a.paneView() },
@@ -222,7 +222,7 @@ func (a *app) sessionPane() core.Node {
 		Axis:                 base.Horizontal,
 		TestID:               "file-workspace",
 		HandleLabel:          apptext.T("调整面板宽度"),
-		Style:                core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
+		Style:                core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
 		HandleStyleFunc:      ui.HandleLine(a.cx),
 		HandleThumbStyle:     ui.HandleThumb(a.cx),
 		HandleThumbStyleFunc: ui.HandleThumbColor(a.cx),

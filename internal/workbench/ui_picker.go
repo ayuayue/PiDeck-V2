@@ -60,7 +60,7 @@ func (a *app) pickerDialog() core.Node {
 						return colors.Faint()
 					}),
 					core.Text{Content: e.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 					core.Show{When: func() bool { return !e.Dir && importing }, Then: func(*core.Scope) core.Node {
 						return core.Text{Content: apptext.T("会话"), Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5}, StyleFunc: ui.Colored(colors.Faint)}
 					}},
@@ -103,7 +103,7 @@ func (a *app) pickerDialog() core.Node {
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 6}, Children: placeChips},
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 					core.View{StyleFunc: func() core.Style {
-						return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0),
+						return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 							Height: core.Pt(32), Padding: core.Symmetric(0, 9), CornerRadius: 7, Background: colors.Field(),
 							BorderWidth: 1, BorderColor: colors.FieldBorder()}
 					}, Children: []core.Node{
@@ -135,7 +135,7 @@ func (a *app) pickerDialog() core.Node {
 							ui.Spinner{Size: 11}, ui.Text(apptext.T("读取中…"), 11.5, ui.Regular, colors.Faint),
 						}}
 					}},
-					core.Text{ContentFunc: func() string { return p.err.Get() }, MaxLines: 2, Style: core.Style{FlexShrink: 1, FontSize: 11},
+					core.Text{ContentFunc: func() string { return p.err.Get() }, MaxLines: 2, Style: core.Style{FlexShrink: core.Shrink(1), FontSize: 11},
 						StyleFunc: ui.Colored(colors.Danger)},
 				}},
 			},

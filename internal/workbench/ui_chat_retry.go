@@ -74,7 +74,7 @@ func (a *app) turnRetryCard(s *session, t func() turn, now func() time.Time) cor
 						return ui.Icon(lucide.CircleAlert, 16, ink)
 					}},
 					core.Text{ContentFunc: title, Style: core.Style{FontSize: 13, FontWeight: ui.Semibold, FlexGrow: 1,
-						FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(ink)},
+						FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(ink)},
 					core.Show{When: active, Then: func(*core.Scope) core.Node {
 						return ui.Button{Text: apptext.T("停止重试"), Icon: lucide.Square, Size: ui.SizeSmall, Variant: ui.ButtonSecondary,
 							TestID: "turn-retry-stop", OnPress: func() { a.stop(s) }}

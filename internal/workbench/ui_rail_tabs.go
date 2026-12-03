@@ -62,7 +62,7 @@ func (a *app) railMore() core.Node {
 					return lucide.ChevronRight()
 				}, 15, colors.Faint),
 				core.Text{Content: apptext.T("更多"), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+					Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 			},
 		})
 		if !open {
@@ -84,7 +84,7 @@ func (a *app) railMore() core.Node {
 				Children: []core.Node{
 					ui.Icon(icon, 14, colors.Muted),
 					core.Text{Content: apptext.T(label), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+						Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 				},
 			}
 		}
@@ -118,7 +118,7 @@ func (a *app) railTabBar() core.Node {
 				Selected: func() bool { return on(id) },
 				StyleFunc: func() core.Style {
 					st := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6,
-						MinHeight: core.Pt(viewkit.PanelControlSize), FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), CornerRadius: 15,
+						MinHeight: core.Pt(viewkit.PanelControlSize), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), CornerRadius: 15,
 						Transition: a.navigationPressMotion(cx), FocusVisible: ui.FocusRing(cx, -2), Hover: &core.Style{Background: colors.Hover()},
 						Active: &core.Style{Background: colors.Pressed()}}
 					if on(id) {
@@ -134,13 +134,13 @@ func (a *app) railTabBar() core.Node {
 						return colors.Muted()
 					}),
 					core.Text{Content: apptext.T(label), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style:     core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Regular, FlexShrink: 1, MinWidth: core.Pt(0)},
+						Style:     core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Regular, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 						StyleFunc: func() core.Style { return labelColor(id) }},
 				},
 			}, Children: a.railTabMenuItems(id), PopupStyle: a.menuPopup(cx),
 				PopupStyleFunc: func() core.Style { return a.menuCard(cx) }}
 		}
-		tabStyle := core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0)}
+		tabStyle := core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0)}
 		return core.View{OnLayout: selection.measureList, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2}, Children: []core.Node{
 			selection.indicator("rail-tab-selection", func() core.Style {
 				return core.Style{Background: colors.Pressed(), CornerRadius: 15}

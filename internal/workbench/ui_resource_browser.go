@@ -21,7 +21,7 @@ func resourceRow(cx *core.Scope, id, title, summary, meta string, icon func() *c
 		Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)}}
 	if summary != "" {
 		texts = append(texts, core.Text{Content: strings.Join(strings.Fields(summary), " "), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-			Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)})
+			Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)})
 	}
 	if meta != "" {
 		texts = append(texts, core.Text{Content: meta, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
@@ -31,11 +31,11 @@ func resourceRow(cx *core.Scope, id, title, summary, meta string, icon func() *c
 		OnPress: func(core.PressEvent) { selectItem() },
 		StyleFunc: func() core.Style {
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10,
-				FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Padding: core.Symmetric(10, 8), CornerRadius: 6,
+				FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Padding: core.Symmetric(10, 8), CornerRadius: 6,
 				FocusVisible: ui.FocusRing(cx, -2)}
 		}, Children: []core.Node{
 			ui.Icon(icon, viewkit.PanelIconSize, colors.Muted),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: texts},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: texts},
 			ui.IconOf(func() *core.SVG {
 				if selected {
 					return lucide.ChevronDown()
@@ -44,13 +44,13 @@ func resourceRow(cx *core.Scope, id, title, summary, meta string, icon func() *c
 			}, 12, colors.Faint),
 		}}
 	children := []core.Node{core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4}, Children: []core.Node{
-		main, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: 0}, Children: actions},
+		main, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink}, Children: actions},
 	}}}
 	if selected && len(detail) > 0 {
 		children = append(children, core.View{TestID: id + "-detail", Style: core.Style{Padding: core.Edges{Top: 2, Left: 34, Right: 8, Bottom: 14}, Gap: 10}, Children: detail})
 	}
 	return core.View{TestID: id, StyleFunc: func() core.Style {
-		st := core.Style{MinWidth: core.Pt(0), FlexShrink: 0, Borders: core.Edges{Bottom: 1}, BorderColors: core.EdgeColors{Bottom: colors.Now().Line}}
+		st := core.Style{MinWidth: core.Pt(0), FlexShrink: core.NoShrink, Borders: core.Edges{Bottom: 1}, BorderColors: core.EdgeColors{Bottom: colors.Now().Line}}
 		if selected {
 			st.Background = colors.Inset()
 		}
@@ -60,14 +60,14 @@ func resourceRow(cx *core.Scope, id, title, summary, meta string, icon func() *c
 
 func resourceParagraph(cx *core.Scope, text string) core.Node {
 	return core.Text{Content: text, Selectable: core.SelectableOn,
-		Style:     core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pt(680)},
+		Style:     core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pt(680)},
 		StyleFunc: ui.Colored(ui.ColorsOf(cx).Muted)}
 }
 
 func resourceBadge(cx *core.Scope, label string) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{StyleFunc: func() core.Style {
-		return core.Style{Padding: core.Symmetric(2, 7), CornerRadius: 5, Background: colors.Inset(), FlexShrink: 0}
+		return core.Style{Padding: core.Symmetric(2, 7), CornerRadius: 5, Background: colors.Inset(), FlexShrink: core.NoShrink}
 	},
 		Children: []core.Node{ui.Text(label, viewkit.PanelMicroSize, ui.Medium, colors.Muted)}}
 }
@@ -76,12 +76,12 @@ func resourceSearch(cx *core.Scope, id, placeholder string, value func() string,
 	colors := ui.ColorsOf(cx)
 	return core.View{StyleFunc: func() core.Style {
 		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7, Height: core.Pt(viewkit.PanelFieldHeight),
-			FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(100), Padding: core.Symmetric(0, 10),
+			FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(100), Padding: core.Symmetric(0, 10),
 			Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: 7}
 	}, Children: []core.Node{
 		ui.Icon(lucide.Search, viewkit.PanelDetailIconSize, colors.Faint),
 		core.Input{Value: value, OnChange: change, OnSubmit: submit, TestID: id, Label: placeholder, Placeholder: placeholder,
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize), FontSize: viewkit.PanelTextSize},
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelControlSize), FontSize: viewkit.PanelTextSize},
 			StyleFunc: func() core.Style {
 				return core.Style{Color: colors.Text(), PlaceholderColor: colors.Faint(), CaretColor: colors.Text(), SelectionColor: colors.Now().Selection}
 			}},
@@ -123,7 +123,7 @@ func catalogStatus(cx *core.Scope, busy bool, message string, retry func()) core
 		return nil
 	}
 	return core.View{TestID: "catalog-error", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-		core.Text{Content: message, MaxLines: 3, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelCaptionSize, LineHeight: 18}, StyleFunc: ui.Colored(colors.Danger)},
+		core.Text{Content: message, MaxLines: 3, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelCaptionSize, LineHeight: 18}, StyleFunc: ui.Colored(colors.Danger)},
 		ui.Button{Text: apptext.T("重试"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: retry},
 	}}
 }

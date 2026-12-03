@@ -67,7 +67,7 @@ func (a *app) acpPresetManagerDialog() core.Node {
 					return st
 				},
 				Children: append(lead,
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 						core.Text{Content: p.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 							Style: core.Style{FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
 						core.Text{Content: status.label, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
@@ -98,7 +98,7 @@ func (a *app) acpPresetManagerDialog() core.Node {
 			return a.scrollStashFor("acpPresetList:1").Bind(cx, core.Scroll{TestID: "acp-preset-list", Style: ui.FillRest,
 				Children: []core.Node{core.View{Style: core.Style{Gap: 1, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: list}}})
 		})
-		list := core.View{Style: core.Style{Gap: 4, MinHeight: core.Pt(0), FlexShrink: 0}, StyleFunc: func() core.Style {
+		list := core.View{Style: core.Style{Gap: 4, MinHeight: core.Pt(0), FlexShrink: core.NoShrink}, StyleFunc: func() core.Style {
 			if cx.Env().Window().Width < 720 {
 				return core.Style{Height: core.Pt(120)}
 			}
@@ -114,7 +114,7 @@ func (a *app) acpPresetManagerDialog() core.Node {
 			Title:        apptext.T("管理 ACP 预设"),
 			TestID:       "acp-preset-manager",
 			Style:        core.Style{Width: a.dialogWidth(viewkit.DialogWideWidth)},
-			Children: []core.Node{core.View{Style: core.Style{Direction: core.Row, Gap: 12, FlexShrink: 1, MinHeight: core.Pt(0)},
+			Children: []core.Node{core.View{Style: core.Style{Direction: core.Row, Gap: 12, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				StyleFunc: func() core.Style {
 					st := core.Style{Height: dialogBodyHeight(cx, viewkit.DialogManagerBodyHeight)}
 					if cx.Env().Window().Width < 720 {
@@ -213,7 +213,7 @@ func (a *app) acpPresetEditor(cx *core.Scope) core.Node {
 		}
 	}
 	launch := core.View{Style: core.Style{Gap: 9}, Children: []core.Node{
-		core.View{Style: core.Style{Gap: 9, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+		core.View{Style: core.Style{Gap: 9, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 			core.Show{When: func() bool { return a.acpPresetSel.Get() == "" }, Then: func(*core.Scope) core.Node {
 				return field(a.acpEditID.Get, editable(a.acpEditID), "my-agent", "预设 id", "acp-preset-id")
 			}},
@@ -230,7 +230,7 @@ func (a *app) acpPresetEditor(cx *core.Scope) core.Node {
 	if a.acpPresetTab.Get() == "access" {
 		pane = access
 	}
-	footer := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Wrap: core.Wrap, FlexShrink: 0}, Children: append([]core.Node{
+	footer := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Wrap: core.Wrap, FlexShrink: core.NoShrink}, Children: append([]core.Node{
 		ui.Button{Text: apptext.T("保存"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "acp-preset-save",
 			Disabled: a.acpManageBusy.Get, OnPress: a.saveACPPresetEdit},
 		core.Show{When: func() bool {
@@ -308,7 +308,7 @@ func (a *app) acpPresetAccessPane(cx *core.Scope, preset *acpPreset) core.Node {
 	rows := []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(38)},
 			Children: []core.Node{
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 					ui.Text(apptext.T("旁路权限"), 12.5, ui.Regular, colors.Text),
 					core.Text{Content: apptext.T("开会话时自动切到这个 CLI 的「不再询问」档；CLI 没有该档时保持它自己的默认。"),
 						MaxLines: 2, Style: core.Style{FontSize: 10.5, LineHeight: 15}, StyleFunc: ui.Colored(colors.Muted)},

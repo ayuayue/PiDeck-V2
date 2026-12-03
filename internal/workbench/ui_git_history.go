@@ -35,13 +35,13 @@ func (a *app) fileHistoryPane() core.Node {
 				},
 				Children: []core.Node{
 					ui.Icon(lucide.GitCommitHorizontal, viewkit.PanelDetailIconSize, colors.Muted),
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 						core.Text{Content: c.Subject, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 							Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
 						core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
 							core.Text{Content: c.Short, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: viewkit.PanelCaptionSize}, StyleFunc: ui.Colored(colors.Muted)},
 							core.Text{Content: c.Author, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-								Style: core.Style{FontSize: viewkit.PanelCaptionSize, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+								Style: core.Style{FontSize: viewkit.PanelCaptionSize, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 							core.Text{Content: c.Date.Format("2006-01-02"), Style: core.Style{FontSize: viewkit.PanelCaptionSize}, StyleFunc: ui.Colored(colors.Muted)},
 						}},
 					}},
@@ -64,10 +64,10 @@ func (a *app) fileHistoryPane() core.Node {
 			body = a.scrollStashFor("fileHistoryPane:1").Bind(cx, core.Scroll{TestID: "git-file-history-scroll", Style: ui.FillRest, Children: []core.Node{
 				core.View{TestID: "git-file-history-content", Style: core.Style{Gap: 1, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: rows}}})
 		}
-		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			Children: []core.Node{
 				a.paneHeader("文件历史", a.gitFileHistoryPath.Get()),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
 					Children: []core.Node{body}},
 			}}
 	})

@@ -36,7 +36,7 @@ func WrappingButton(button ui.Button) core.Node {
 			children = append(children, core.View{StyleFunc: contentStyle, Children: []core.Node{ui.Icon(button.Icon, glyph, foreground)}})
 		}
 		children = append(children, core.Text{Content: button.Text, ContentFunc: button.TextFunc,
-			Style: core.Style{FontSize: font, FlexShrink: 1, MinWidth: core.Pt(0)}.Merge(button.TextStyle), StyleFunc: contentStyle})
+			Style: core.Style{FontSize: font, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}.Merge(button.TextStyle), StyleFunc: contentStyle})
 		if button.Busy != nil {
 			children = append(children, core.Show{When: button.Busy, Then: func(*core.Scope) core.Node {
 				return core.View{Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0),

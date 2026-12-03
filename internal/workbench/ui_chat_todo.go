@@ -54,7 +54,7 @@ func (a *app) todoBar(s *session) core.Node {
 				core.Text{ContentFunc: func() string { return todoProgressText(a.sessionTodos(s)) },
 					MaxLines: 1, Style: core.Style{FontSize: 10}, StyleFunc: ui.Colored(colors.Faint)},
 				core.Text{Content: viewkit.FirstLine(current, 60), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11, TextAlign: core.TextAlignEnd},
+					Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11, TextAlign: core.TextAlignEnd},
 					StyleFunc: ui.Colored(colors.Muted)},
 				ui.IconOf(func() *core.SVG {
 					if open {
@@ -105,7 +105,7 @@ func (a *app) todoBar(s *session) core.Node {
 				MinHeight: core.Pt(24), Padding: padding}, Children: []core.Node{
 				ui.Icon(icon, 12, tint),
 				core.Text{Content: item.Text, MaxLines: maxLines, EllipsizeMode: ellipsize,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: font, LineHeight: line},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: font, LineHeight: line},
 					StyleFunc: func() core.Style {
 						color := colors.Text()
 						if item.Status == "completed" || item.Status == "cancelled" {

@@ -69,7 +69,7 @@ func (a *mobileApp) batchAskCard(cx *core.Scope, ask *remotewire.Ask) core.Node 
 		ui.Text(apptext.T("提问"), 12.5, ui.Semibold, colors.Text),
 		core.Dynamic(func(cx *core.Scope) core.Node {
 			return core.Text{Content: apptext.T("%d/%d 题已答", settled(), len(ask.Questions)),
-				Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11},
+				Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11},
 				StyleFunc: ui.Colored(ui.ColorsOf(cx).Muted)}
 		}),
 	}
@@ -107,7 +107,7 @@ func (a *mobileApp) askQuestionRow(cx *core.Scope, index int, q remotewire.AskQu
 		core.Text{Content: fmt.Sprint(index + 1), Style: core.Style{FontSize: 10, FontFamily: viewkit.MonoFont()},
 			StyleFunc: ui.Colored(colors.Faint)},
 		core.Text{Content: q.Question, Style: core.Style{LineHeight: 18, FontSize: 12.5, FontWeight: ui.Medium,
-			FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+			FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 	}
 	if skipped {
 		title = append(title, ui.Text(apptext.T("已跳过"), 10.5, ui.Regular, colors.Faint))
@@ -327,7 +327,7 @@ func (a *mobileApp) simpleAskCard(cx *core.Scope, ask *remotewire.Ask) core.Node
 		}
 		actions = append(actions, button(apptext.T("取消"), false, "mobile-ask-cancel", func() map[string]any { return map[string]any{"cancelled": true} }))
 	default:
-		actions = append(actions, core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+		actions = append(actions, core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 			core.Input{Value: a.askText.Get, OnChange: a.askText.Set, Placeholder: apptext.T("输入回答"), Label: apptext.T("回答"), TestID: "mobile-ask-input",
 				Style: core.Style{MinHeight: core.Pt(44), Padding: core.Symmetric(6, 10), FontSize: 13.5, Color: colors.Text(),
 					Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: 9,
@@ -339,7 +339,7 @@ func (a *mobileApp) simpleAskCard(cx *core.Scope, ask *remotewire.Ask) core.Node
 	}
 	head := []core.Node{
 		ui.Icon(lucide.ShieldAlert, 14, colors.Warn),
-		core.Text{Content: title, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5, FontWeight: ui.Semibold},
+		core.Text{Content: title, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, FontWeight: ui.Semibold},
 			StyleFunc: ui.Colored(colors.Text)},
 	}
 	if sending {
@@ -349,7 +349,7 @@ func (a *mobileApp) simpleAskCard(cx *core.Scope, ask *remotewire.Ask) core.Node
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7}, Children: head},
 	}
 	if ask.Message != "" {
-		children = append(children, core.Scroll{TestID: "mobile-ask-message-scroll", Style: core.Style{MaxHeight: core.Pt(160), FlexShrink: 1}, Children: []core.Node{
+		children = append(children, core.Scroll{TestID: "mobile-ask-message-scroll", Style: core.Style{MaxHeight: core.Pt(160), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 			core.Text{Content: ask.Message, Selectable: core.SelectableOn, EllipsizeMode: core.EllipsizeClip,
 				Style: core.Style{FontSize: 11.5, LineHeight: 16, Padding: core.Edges{Right: viewkit.PanelInset}}, StyleFunc: ui.Colored(colors.Muted)},
 		}})

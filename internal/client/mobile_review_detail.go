@@ -62,7 +62,7 @@ func (a *mobileApp) reviewDetailSheet() core.Node {
 						}}
 					}},
 					core.Scroll{TestID: "mobile-review-detail-scroll",
-						Style:    core.Style{MaxHeight: core.Pt(480), MinHeight: core.Pt(0), FlexShrink: 1},
+						Style:    core.Style{MaxHeight: core.Pt(480), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)},
 						Children: []core.Node{core.View{Style: core.Style{Gap: 8, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: body}},
 					},
 				},
@@ -101,7 +101,7 @@ func (a *mobileApp) reviewDetailBody(colors ui.Colors, detail remotewire.ReviewD
 			checkRows = append(checkRows, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 				a.reviewCheckMark(colors, check.State),
 				core.Text{Content: check.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)},
 			}})
 		}
 		out = append(out, core.View{Style: core.Style{Gap: 4, Padding: core.Symmetric(8, 0)}, Children: checkRows})
@@ -115,7 +115,7 @@ func (a *mobileApp) reviewDetailBody(colors ui.Colors, detail remotewire.ReviewD
 		for _, f := range shown {
 			fileRows = append(fileRows, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 				core.Text{Content: f.Path, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-					Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 10.5},
+					Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 10.5},
 					StyleFunc: ui.Colored(colors.Faint)},
 				ui.Text(fmt.Sprintf("+%d", f.Adds), 9.5, ui.Medium, colors.Up),
 				ui.Text(fmt.Sprintf("-%d", f.Deletes), 9.5, ui.Medium, colors.Danger),
@@ -157,7 +157,7 @@ func (a *mobileApp) reviewDetailBody(colors ui.Colors, detail remotewire.ReviewD
 		out = append(out, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
 			Padding: core.Symmetric(8, 10), CornerRadius: 8, Background: colors.Inset()}, Children: []core.Node{
 			core.Text{Content: a.reviewPendingText(pending), MaxLines: 2,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Text)},
 			ui.Button{Text: apptext.T("确定"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "mobile-review-confirm",
 				Disabled: func() bool { return a.reviewSending.Get() }, OnPress: a.runReviewPending},
 			ui.Button{Text: apptext.T("取消"), Variant: ui.ButtonGhost, Size: ui.SizeSmall,

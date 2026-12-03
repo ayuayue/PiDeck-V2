@@ -107,7 +107,7 @@ func (a *app) audioPreview(cx *core.Scope, p *filePreview) core.Node {
 					TestID: "preview-audio-play", OnPress: sound.toggle}
 			}),
 			core.Text{Content: filepath.Base(p.path), MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13}, StyleFunc: ui.Colored(colors.Text)},
 		}},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
 			core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
@@ -134,7 +134,7 @@ func (a *app) fileInfoPreview(cx *core.Scope, p *filePreview) core.Node {
 	colors := ui.ColorsOf(cx)
 	row := func(name, value string) core.Node {
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
-			core.Text{Content: name, Style: core.Style{Width: core.Pt(84), FlexShrink: 0, FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: name, Style: core.Style{Width: core.Pt(84), FlexShrink: core.NoShrink, FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
 			core.Text{Content: value, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle,
 				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 		}}
@@ -173,7 +173,7 @@ func (a *app) tablePreview(cx *core.Scope, p *filePreview) core.Node {
 				value = values[col]
 			}
 			cells[col] = core.Text{Content: value, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Selectable: core.SelectableOn,
-				Style: core.Style{Width: core.Pt(colWidth), FlexShrink: 0, Padding: core.Symmetric(6, 8), FontSize: 12,
+				Style: core.Style{Width: core.Pt(colWidth), FlexShrink: core.NoShrink, Padding: core.Symmetric(6, 8), FontSize: 12,
 					Borders: core.Edges{Right: 1, Bottom: 1}, BorderColors: core.EdgeColors{Right: colors.Line(), Bottom: colors.Line()}}, StyleFunc: ui.Colored(colors.Text)}
 		}
 		return core.View{Style: core.Style{Direction: core.Row}, Children: cells}

@@ -75,12 +75,12 @@ func overviewSection(colors ui.Colors, head core.Node, rows ...core.Node) core.N
 // follow it pushed to the row's end.
 func overviewLabel(colors ui.Colors, title string, trailing ...core.Node) core.Node {
 	children := []core.Node{ui.Tooltip{Text: title,
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)},
 		Trigger: core.Text{Content: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-			Style: core.Style{FontSize: 13, FontWeight: ui.Semibold, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}}}
+			Style: core.Style{FontSize: 13, FontWeight: ui.Semibold, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}}}
 	if len(trailing) > 0 {
 		children = append(children, core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter,
-			JustifyContent: core.JustifyEnd, Gap: 6, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: trailing})
+			JustifyContent: core.JustifyEnd, Gap: 6, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: trailing})
 	}
 	return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6,
 		MinHeight: core.Pt(20), MinWidth: core.Pt(0)}, Children: children}
@@ -92,10 +92,10 @@ func overviewAction(colors ui.Colors, label, testID string, onPress func()) core
 	return base.Button{OnPress: func(core.PressEvent) { onPress() }, Label: label, TestID: testID,
 		StyleFunc: func() core.Style {
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(28), Padding: core.Symmetric(4, 8),
-				FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100), CornerRadius: 6, Transition: viewkit.PressMotion,
+				FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100), CornerRadius: 6, Transition: viewkit.PressMotion,
 				Hover: &core.Style{Background: colors.Hover()}, FocusVisible: &core.Style{Background: colors.Hover(), BorderWidth: 1, BorderColor: colors.Text()}}
 		}, Children: []core.Node{core.Text{Content: label, Style: core.Style{FontSize: 12, FontWeight: ui.Medium,
-			FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}}}
+			FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}}}
 }
 
 // overviewMeter is a thin bar of fill, from 0 to 1, in tint.
@@ -144,24 +144,24 @@ func (a *app) setOverviewMore(key string, open bool) {
 // editor. What is drawn is shortened; what is copied and opened is not.
 func (a *app) overviewPathLine(colors ui.Colors, key string, lead func() *core.SVG, shown func() string, full func() string, reveal func(), testID string) core.Node {
 	body := core.Text{ContentFunc: shown, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-		Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11},
+		Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11},
 		StyleFunc: ui.Colored(colors.Faint)}
 	press := core.View{OnPress: func(core.PressEvent) { reveal() }, Role: core.RoleButton,
 		Label: apptext.T("在文件管理器中显示"), TestID: testID + "-reveal-row",
 		StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), CornerRadius: 4,
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), CornerRadius: 4,
 				Padding: core.Symmetric(0, 3), Margin: core.Edges{Left: -3}, Hover: &core.Style{Background: colors.Hover()}}
 		}, Children: []core.Node{body}}
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, MinHeight: core.Pt(24)},
 		Children: []core.Node{
 			ui.Icon(lead, 12, colors.Faint),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{ui.Tooltip{TextFunc: full,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Trigger: press}}},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{ui.Tooltip{TextFunc: full,
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Trigger: press}}},
 			hintOf(func() string { return apptext.T("复制路径") }, core.View{
 				OnPress: func(core.PressEvent) { a.copyText(full(), "路径") }, Role: core.RoleButton,
 				Label: apptext.T("复制路径"), TestID: testID + "-copy",
 				StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pt(22), Height: core.Pt(22), CornerRadius: 5, FlexShrink: 0,
+					return core.Style{Width: core.Pt(22), Height: core.Pt(22), CornerRadius: 5, FlexShrink: core.NoShrink,
 						AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 						Hover: &core.Style{Background: colors.Hover()}}
 				}, Children: []core.Node{ui.Icon(lucide.Copy, 12, colors.Faint)}}),
@@ -189,7 +189,7 @@ func (a *app) overviewHead(cx *core.Scope, s *session) core.Node {
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: state},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 4}, Children: []core.Node{
 			core.Text{ContentFunc: func() string { return s.title.Get() }, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-				Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 17, FontWeight: ui.Semibold, LineHeight: 24},
+				Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 17, FontWeight: ui.Semibold, LineHeight: 24},
 				StyleFunc: ui.Colored(colors.Text)},
 			hintOf(func() string { return apptext.T("重命名") }, ui.IconButton{Icon: lucide.Pencil, Label: apptext.T("重命名"),
 				Size: 24, IconSize: 12.5, Tint: colors.Faint, TestID: "overview-rename", OnPress: func() { a.askRename(s) }}),
@@ -279,7 +279,7 @@ func overviewTodoRow(colors ui.Colors, it todoItem) core.Node {
 		Padding: core.Edges{Right: 4}}, Children: []core.Node{
 		core.View{Style: core.Style{Padding: core.Edges{Top: 3}}, Children: []core.Node{ui.Icon(icon, 12, tint)}},
 		core.Text{Content: it.Text, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5, LineHeight: 17},
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, LineHeight: 17},
 			StyleFunc: func() core.Style {
 				ink := colors.Text()
 				if it.Status == "completed" || it.Status == "cancelled" {
@@ -349,7 +349,7 @@ func (a *app) overviewChanges(s *session) core.Node {
 						Padding: core.Symmetric(0, 5), Margin: core.Edges{Left: -5}, CornerRadius: 5, Hover: &core.Style{Background: colors.Hover()}}
 				},
 				Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2, Padding: core.Symmetric(6, 0)},
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2, Padding: core.Symmetric(6, 0)},
 						Tooltip: base.Tooltip{Delay: 250 * time.Millisecond, Children: []core.Node{hintCard(cx, func() string { return change.Path })}},
 						Children: []core.Node{
 							core.Text{Content: filepath.Base(change.Path), MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: 13}, StyleFunc: ui.Colored(colors.Text)},
@@ -396,7 +396,7 @@ func (a *app) overviewRelations(s *session) core.Node {
 			children := []core.Node{
 				ui.Icon(lucide.GitBranch, 12, colors.Faint),
 				core.Text{Content: fmt.Sprintf(apptext.T("分叉自 %s"), title), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
 			}
 			if a.byID[parentID] != nil {
 				children = append(children, ui.Button{Text: apptext.T("打开"), Variant: ui.ButtonGhost, Size: ui.SizeSmall,
@@ -434,16 +434,16 @@ func (a *app) overviewSession(s *session) core.Node {
 			return overviewSection(colors, head)
 		}
 		name := func(label string) core.Node {
-			return core.Text{Content: label, Style: core.Style{FontSize: 12.5, Width: core.Pt(overviewLabelWidth), FlexShrink: 0},
+			return core.Text{Content: label, Style: core.Style{FontSize: 12.5, Width: core.Pt(overviewLabelWidth), FlexShrink: core.NoShrink},
 				StyleFunc: ui.Colored(colors.Faint)}
 		}
 		value := func(text func() string, mono bool) core.Node {
-			st := core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5}
+			st := core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5}
 			if mono {
 				st.FontSize, st.FontFamily = 11.5, viewkit.MonoFont()
 			}
 			return ui.Tooltip{TextFunc: text,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)},
 				Trigger: core.Text{ContentFunc: text, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle, Style: st,
 					StyleFunc: ui.Colored(colors.Text)}}
 		}
@@ -480,7 +480,7 @@ func (a *app) overviewSession(s *session) core.Node {
 			row(apptext.T("会话 ID"), value(func() string { return s.ID }, true),
 				icon(lucide.Copy, apptext.T("复制会话 ID"), "overview-copy-id", func() { a.copyText(s.ID, "会话 ID") })),
 			core.Show{When: func() bool { return s.File != "" }, Then: func(*core.Scope) core.Node {
-				return row(apptext.T("会话文件"), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+				return row(apptext.T("会话文件"), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 					Children: []core.Node{a.overviewPathLine(colors, "file", lucide.FileText, func() string { return shortPath(s.File, 40) },
 						func() string { return s.File },
 						func() {
@@ -497,9 +497,9 @@ func (a *app) overviewSession(s *session) core.Node {
 				}
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(overviewRowHeight)},
 					Children: []core.Node{
-						core.View{Style: core.Style{Width: core.Pt(overviewLabelWidth), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5},
+						core.View{Style: core.Style{Width: core.Pt(overviewLabelWidth), FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5},
 							Children: []core.Node{ui.Icon(lucide.Info, 12, colors.Faint)}},
-						core.Text{Content: label, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5},
+						core.Text{Content: label, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5},
 							StyleFunc: ui.Colored(colors.Faint)},
 					}}
 			}},

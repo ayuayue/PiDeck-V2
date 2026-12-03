@@ -79,10 +79,10 @@ func (a *app) announcementsDialog() core.Node {
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7}, Children: []core.Node{
 					core.View{Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3, Background: tone}},
 					core.Text{Content: it.Title, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-						Style:     core.Style{FontSize: 13, FontWeight: ui.Semibold, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+						Style:     core.Style{FontSize: 13, FontWeight: ui.Semibold, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 						StyleFunc: ui.Colored(colors.Text)},
 					core.Text{Content: announcePublished(it).Format("2006-01-02"),
-						Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Faint)},
+						Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Faint)},
 				}},
 			}
 			if it.Body != "" {

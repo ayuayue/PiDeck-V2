@@ -43,7 +43,7 @@ func (a *app) sessionToolbar() core.Node {
 			return nil
 		}
 		colors := ui.ColorsOf(cx)
-		return core.View{TestID: "session-toolbar", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: 0}, Children: []core.Node{
+		return core.View{TestID: "session-toolbar", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				label, icon, tint := "启动 Agent", lucide.Play, colors.Up
 				if s.hasAgent() {

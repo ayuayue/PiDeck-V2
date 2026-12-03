@@ -60,14 +60,14 @@ func TestWallpaperPanelPixels(t *testing.T) {
 						var cells []core.Node
 						for i, bg := range panels {
 							cells = append(cells, core.View{TestID: fmt.Sprintf("contrast-%d-%g-%s", b, opacity, wallpaperContrastRoles[i]),
-								Style: core.Style{Width: core.Pt(126), Height: core.Pt(64), FlexShrink: 0, Background: bg, Position: core.Relative},
+								Style: core.Style{Width: core.Pt(126), Height: core.Pt(64), FlexShrink: core.NoShrink, Background: bg, Position: core.Relative},
 								Children: []core.Node{
 									core.View{Style: core.Style{Position: core.Absolute, Left: core.Pt(4), Top: core.Pt(4), Width: core.Pt(4), Height: core.Pt(4), Background: ink}},
 									core.Text{Content: "Aa 0123", Style: core.Style{Margin: core.Edges{Top: 20, Left: 8}, FontSize: 13, Color: ink}},
 								}})
 						}
 						fill := core.Style{Position: core.Absolute, Left: core.Pt(0), Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0)}
-						rows = append(rows, core.View{Style: core.Style{Width: core.Pt(882), Height: core.Pt(64), FlexShrink: 0, Position: core.Relative}, Children: []core.Node{
+						rows = append(rows, core.View{Style: core.Style{Width: core.Pt(882), Height: core.Pt(64), FlexShrink: core.NoShrink, Position: core.Relative}, Children: []core.Node{
 							core.Image{Source: core.ImageSource{Pixels: picture}, ResizeMode: core.Cover, Style: fill},
 							core.View{Style: fill.Merge(core.Style{Background: wallpaperVeil(dark, opacity)})},
 							core.View{Style: core.Style{Direction: core.Row}, Children: cells},

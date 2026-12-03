@@ -51,7 +51,7 @@ func (b DraftChangeBar) Render(cx *core.Scope) core.Node {
 		actions = append(actions, ui.IconButton{Icon: lucide.X, Label: apptext.T("关闭"), Size: 24, TestID: "draft-change-dismiss", OnPress: b.OnDismiss})
 		children := []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: append([]core.Node{
-				core.Text{Content: title, Style: core.Style{FontSize: 12, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{Content: title, Style: core.Style{FontSize: 12, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 			}, actions...)},
 		}
 		if !change.Applied {

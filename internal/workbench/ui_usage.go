@@ -156,7 +156,7 @@ func usageBarRow(colors ui.Colors, name, sub string, total, max int, right, cost
 	}
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, MinHeight: core.Pt(34),
 		Padding: core.Symmetric(2, 2)}, Children: []core.Node{
-		core.View{Style: core.Style{Width: core.Pt(190), FlexShrink: 0, Gap: 1}, Children: []core.Node{
+		core.View{Style: core.Style{Width: core.Pt(190), FlexShrink: core.NoShrink, Gap: 1}, Children: []core.Node{
 			core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
 				Style: core.Style{FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
 			core.Show{When: func() bool { return sub != "" && sub != name }, Then: func(*core.Scope) core.Node {

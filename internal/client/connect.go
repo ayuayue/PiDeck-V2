@@ -49,7 +49,7 @@ func (a *mobileApp) connectView(cx *core.Scope) core.Node {
 					PlaceholderColor: colors.Faint(), CaretColor: colors.Text(), SelectionColor: colors.Now().Selection}
 			},
 		}
-		row := []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{input}}}
+		row := []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{input}}}
 		if extra != nil {
 			row = append(row, extra)
 		}
@@ -70,7 +70,7 @@ func (a *mobileApp) connectView(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Direction: core.Row, Gap: 6, Padding: core.Symmetric(8, 9), CornerRadius: 8,
 				Background: ui.Alpha(colors.Danger(), 0.08)}, Children: []core.Node{
 				ui.Icon(lucide.TriangleAlert, 13, colors.Danger),
-				core.Text{ContentFunc: a.err.Get, MaxLines: 4, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5, LineHeight: 17},
+				core.Text{ContentFunc: a.err.Get, MaxLines: 4, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5, LineHeight: 17},
 					StyleFunc: ui.Colored(colors.Danger)},
 			}}
 		}},
@@ -105,7 +105,7 @@ func (a *mobileApp) connectView(cx *core.Scope) core.Node {
 		core.Text{Content: apptext.T("在电脑端打开 设置 → 远程，启用后扫码或复制连接链接；局域网、Tailscale、EasyTier 或中继任选其一。"),
 			Style: core.Style{FontSize: 11, LineHeight: 17, TextAlign: core.TextAlignCenter}, StyleFunc: ui.Colored(colors.Faint)},
 	}}
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0),
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0),
 		PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Right: core.EnvSafeArea, Left: core.EnvSafeArea, Bottom: core.EnvKeyboard}},
 		Children: []core.Node{core.Scroll{Style: ui.FillRest, Behavior: core.ScrollBehavior{KeyboardDismissMode: core.KeyboardDismissOnDrag}, Children: []core.Node{
 			// A form taller than the phone must scroll from the top: a
@@ -137,7 +137,7 @@ func (a *mobileApp) recentList() core.Node {
 				},
 				Children: []core.Node{
 					ui.Icon(lucide.Laptop, 15, colors.Muted),
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 						core.Text{Content: r.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 							Style: core.Style{FontSize: 13}, StyleFunc: ui.Colored(colors.Text)},
 						core.Text{Content: host, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
@@ -608,13 +608,13 @@ func (a *mobileApp) pageStale() bool {
 // or a browser page older than the desktop it talks to.
 func (a *mobileApp) appNotice(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
-	return core.View{Style: core.Style{FlexShrink: 0}, Children: []core.Node{
+	return core.View{Style: core.Style{FlexShrink: core.NoShrink}, Children: []core.Node{
 		core.Show{When: func() bool { return a.err.Get() != "" }, Then: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Direction: core.Row, Gap: 6, Padding: core.Symmetric(8, 14)},
 				StyleFunc: func() core.Style { return core.Style{Background: ui.Alpha(colors.Danger(), 0.07)} },
 				Children: []core.Node{
 					ui.Icon(lucide.TriangleAlert, 12, colors.Danger),
-					core.Text{ContentFunc: a.err.Get, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11},
+					core.Text{ContentFunc: a.err.Get, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11},
 						StyleFunc: ui.Colored(colors.Danger)},
 				}}
 		}},
@@ -627,7 +627,7 @@ func (a *mobileApp) appNotice(cx *core.Scope) core.Node {
 					ui.Icon(lucide.RefreshCw, 12, colors.Accent),
 					core.Text{ContentFunc: func() string {
 						return apptext.T("这个页面是 %s，电脑上是 %s；刷新后一起用新版本", appinfo.Version, a.desktopVersion.Get())
-					}, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11},
+					}, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11},
 						StyleFunc: ui.Colored(colors.Text)},
 					ui.Button{Text: apptext.T("刷新页面"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
 						TestID: "mobile-reload", OnPress: func() { webReload() }},

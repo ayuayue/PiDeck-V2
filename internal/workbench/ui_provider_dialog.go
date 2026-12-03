@@ -68,9 +68,9 @@ func (a *app) providerManagerContent(cx *core.Scope) core.Node {
 	}
 	for i := range tabs {
 		tab := &tabs[i]
-		tab.Content = core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+		tab.Content = core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 			ui.Icon(tab.Icon, viewkit.PanelDetailIconSize, ui.Inherited),
-			core.Text{Content: tab.Label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0)}},
+			core.Text{Content: tab.Label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}},
 		}}
 	}
 	children := []core.Node{
@@ -84,7 +84,7 @@ func (a *app) providerManagerContent(cx *core.Scope) core.Node {
 		children = append(children, a.providerModelEditorHeader(cx))
 	}
 	children = append(children, scroll, core.Show{When: func() bool { return h.problem.Get() != "" }, Then: func(cx *core.Scope) core.Node {
-		return core.Scroll{TestID: "provider-error-scroll", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0)}, StyleFunc: func() core.Style {
+		return core.Scroll{TestID: "provider-error-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)}, StyleFunc: func() core.Style {
 			line := viewkit.PanelLineHeight * core.Points(max(1, cx.Env().FontScale()))
 			return core.Style{MinHeight: core.Pt(line), MaxHeight: core.Pt(3 * line)}
 		}, Children: []core.Node{core.View{Style: core.Style{MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
@@ -125,7 +125,7 @@ func (a *app) providerModelEditorHeader(cx *core.Scope) core.Node {
 	}
 	return core.View{TestID: "provider-model-editor-header", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: viewkit.PanelGap, MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 		viewkit.WrappingButton(ui.Button{Text: apptext.T("返回模型列表"), Icon: lucide.ArrowLeft, Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: backID, Disabled: h.busy.Get, OnPress: onBack}),
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 2}, Children: labels},
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 2}, Children: labels},
 	}}
 }
 
@@ -154,7 +154,7 @@ func (a *app) providerConnectionPanel(cx *core.Scope) core.Node {
 		providerFormField("API Key", "可填密钥、环境变量名，或以 ! 开头的命令；留空时沿用 pi 的登录凭据。", input("API Key", "provider-key", a.providerKeySig, true)),
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 			ui.Button{Text: apptext.T("测试连接"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "provider-test", OnPress: a.testProvider, Disabled: h.loading.Get, Busy: h.testBusy.Get},
-			core.Text{ContentFunc: a.providerTest.Get, TestID: "provider-test-result", Style: core.Style{FontSize: 11, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{ContentFunc: a.providerTest.Get, TestID: "provider-test-result", Style: core.Style{FontSize: 11, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 		}},
 		ui.Checkbox{Text: apptext.T("显示高级连接选项"), TestID: "provider-advanced", Checked: h.advanced.Get, OnChange: h.advanced.Set},
 		core.Show{When: h.advanced.Get, Then: func(cx *core.Scope) core.Node {

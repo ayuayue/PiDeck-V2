@@ -29,7 +29,7 @@ func (a *app) projectRemoveDialog() core.Node {
 			OnOpenChange: func(on bool, _ base.Reason) { a.projectRemoveOpen.Set(on) }, Style: core.Style{Width: a.dialogWidth()},
 			Children: []core.Node{
 				ui.Text(apptext.T("选中的项目会从侧栏移除，项目文件和会话仍保留。"), 12, ui.Regular, colors.Muted),
-				core.List{TestID: "project-remove-list", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}},
+				core.List{TestID: "project-remove-list", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}},
 					StyleFunc: func() core.Style {
 						return core.Style{Height: dialogBodyHeight(cx, min(core.Points(max(1, len(projects.Get())))*44, viewkit.DialogListMaxHeight))}
 					}, Count: func() int { return len(projects.Get()) }, EstimatedSize: 44,
@@ -58,8 +58,8 @@ func (a *app) projectRemoveDialog() core.Node {
 												delete(next, key)
 											}
 											selected.Set(next)
-										}, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
-										Children: []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+										}, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+										Children: []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 											core.Text{Content: ws.label(), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 												Style: core.Style{FontSize: 12.5, LineHeight: 18, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 											core.Text{Content: detail, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,

@@ -49,8 +49,8 @@ func (a *app) lookThemeSettings() core.Node {
 					return id == s.ID || (s.ID == "system" && (id == "light" || id == "dark"))
 				}, Disabled: func() bool { return s.Error != "" },
 				OnChange: func(bool) { a.setLook(s.ID, a.lookAppearanceMode()); a.bumpSettings() },
-				Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(38), Padding: core.All(4), Gap: 8},
-				Children: []core.Node{themePreview(s), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+				Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(38), Padding: core.All(4), Gap: 8},
+				Children: []core.Node{themePreview(s), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 					core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
 					core.Text{Content: note, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: 10}, StyleFunc: ui.Colored(colors.Muted)},
 				}}},
@@ -62,7 +62,7 @@ func (a *app) lookThemeSettings() core.Node {
 					OnPress: func() { a.deleteTheme(s) }})
 			}
 			choices = append(choices, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter,
-				Width: core.Pt(260), MaxWidth: core.Pct(100), FlexShrink: 1, MinWidth: core.Pt(0), Gap: 4}, Children: children})
+				Width: core.Pt(260), MaxWidth: core.Pct(100), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: children})
 		}
 		fixed := func() bool {
 			spec := a.themeSpec(a.theme.Get())

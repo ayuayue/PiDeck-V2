@@ -44,7 +44,7 @@ func (a *app) processRows(s *session, t func() turn, node func() processNode) co
 					Key:   func(i int) any { return rows.Get()[i].id },
 					Gap:   4, EstimatedSize: max(a.processSizes().MinHeight,
 						a.readingRowLine()*core.Points(max(1, cx.Env().FontScale()))+2*a.processSizes().PadV),
-					Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 0},
+					Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.NoShrink},
 					Row: func(cx *core.Scope, row core.ListRow) core.Node {
 						return core.Each(func() []processGroupRow {
 							list, i := rows.Get(), row.Index()

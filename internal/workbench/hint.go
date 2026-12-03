@@ -28,7 +28,7 @@ func hint(label string, n core.Node) core.Node {
 func hintOf(label func() string, n core.Node) core.Node {
 	return base.Tooltip{
 		Trigger: n,
-		Style:   core.Style{FlexShrink: 0},
+		Style:   core.Style{FlexShrink: core.NoShrink},
 		Delay:   250 * time.Millisecond,
 		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
 			return hintCard(cx, label)

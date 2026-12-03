@@ -183,7 +183,7 @@ func (a *app) workspaceBlock(w func() *workspace, rows *[]projectDragRowRef) cor
 				return lucide.Folder()
 			}, 14, colors.Muted),
 			core.Text{ContentFunc: func() string { return w().label() }, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium},
+				Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium},
 				StyleFunc: ui.Colored(colors.Text)},
 			core.Show{When: func() bool { return w().Target.remote() }, Then: func(*core.Scope) core.Node {
 				return core.View{StyleFunc: func() core.Style {
@@ -271,7 +271,7 @@ func (a *app) projectNewSessionButton(w func() *workspace) core.Node {
 		OnPress: func(core.PressEvent) { a.newProjectSession(w()) },
 		Role:    core.RoleButton, Label: apptext.T("在此新建会话"), TestID: "project-new-session",
 		StyleFunc: func() core.Style {
-			return core.Style{Width: core.Pt(viewkit.PanelActionSize), Height: core.Pt(viewkit.PanelActionSize), CornerRadius: 5, FlexShrink: 0,
+			return core.Style{Width: core.Pt(viewkit.PanelActionSize), Height: core.Pt(viewkit.PanelActionSize), CornerRadius: 5, FlexShrink: core.NoShrink,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Transition: viewkit.PressMotion, FocusVisible: ui.FocusRing(a.cx, -2),
 				Hover: &core.Style{Background: colors.Pressed()}, Active: &core.Style{Background: colors.Pressed()}}
 		}, Children: []core.Node{ui.IconOf(lucide.Plus, 11, colors.Faint)}}

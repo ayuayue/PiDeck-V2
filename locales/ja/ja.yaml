@@ -59,7 +59,7 @@ github.com/nsgo-dev/nsgo/base/locales:
   emojiCategorySymbols: "記号"
   emojiCategoryFlags: "旗"
 
-github.com/nsgo-dev/nsgo/base/diagram/locales:
+github.com/nsgo-dev/nsgo-diagram/locales:
   diagram: "図"
   described: "{title}：{description}"
 
@@ -70,7 +70,7 @@ github.com/nsgo-dev/nsgo/base/textview/locales:
   alertWarning: "警告"
   alertCaution: "注意"
 
-github.com/nsgo-dev/nsgo/base/formula/locales:
+github.com/nsgo-dev/nsgo-formula/locales:
   formula: "数式"
   fraction: "分子 {numerator}、分母 {denominator}"
   dividedBy: "{numerator} を {denominator} で割ったもの"

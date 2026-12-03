@@ -56,9 +56,9 @@ func (a *app) sessionManagerLocked() bool {
 
 func (a *app) sessionManagerContent(cx *core.Scope, agentName func(string) string) core.Node {
 	m, colors := a.sessionManager, ui.ColorsOf(cx)
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Gap: 10}, Children: []core.Node{
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Gap: 10}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Wrap: core.Wrap, Gap: 8}, Children: []core.Node{
-			ui.Select[string]{Label: apptext.T("项目"), TestID: "session-manager-project", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(160)},
+			ui.Select[string]{Label: apptext.T("项目"), TestID: "session-manager-project", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(160)},
 				OptionsFunc: func() []ui.Option[string] {
 					var out []ui.Option[string]
 					for _, ws := range a.workspaces.Get() {
@@ -103,7 +103,7 @@ func (a *app) sessionManagerContent(cx *core.Scope, agentName func(string) strin
 				Label: apptext.T("搜索会话"), Placeholder: apptext.T("搜索会话名称或 ID…"), TestID: "session-manager-query", AutoFocus: true,
 				Disabled: a.sessionManagerLocked,
 				StyleFunc: func() core.Style {
-					return panelFieldStyle(colors).Merge(core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(180)})
+					return panelFieldStyle(colors).Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(180)})
 				}},
 			ui.Select[string]{Value: m.agent.Get, OnChange: a.setSessionManagerAgent, Label: apptext.T("筛选 Agent"),
 				TestID: "session-manager-agent", Disabled: a.sessionManagerLocked, Style: core.Style{Width: core.Pt(176)},
@@ -148,14 +148,14 @@ func (a *app) sessionManagerList(cx *core.Scope, agentName func(string) string) 
 		body = core.View{TestID: "session-manager-empty", Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8},
 			Children: []core.Node{ui.Icon(lucide.MessagesSquare, 24, colors.Faint), ui.Text(text, 12.5, ui.Regular, colors.Muted)}}
 	} else {
-		body = core.Scroll{TestID: "session-manager-list", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+		body = core.Scroll{TestID: "session-manager-list", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 			core.Each(func() []*session { return pageRows }, func(s *session) string { return s.ID },
 				func(cx *core.Scope, s func() *session, _ func() int) core.Node {
 					return a.managedSessionRow(cx, s, agentName)
 				}),
 		}}
 	}
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Gap: 6}, Children: []core.Node{
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Gap: 6}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(0, 8)}, Children: []core.Node{
 			ui.Checkbox{Text: apptext.T("选择本页"), TestID: "session-manager-select-page", Disabled: func() bool { return a.sessionManagerLocked() || len(pageRows) == 0 },
 				Checked: func() bool {
@@ -213,7 +213,7 @@ func (a *app) sessionManagerActions(cx *core.Scope) core.Node {
 		archiveText, archiveID, archiveIcon = apptext.T("还原"), "session-manager-restore", lucide.ArchiveRestore
 	}
 	var note core.Node = core.Text{ContentFunc: m.message.Get, MaxLines: 2,
-		Style: core.Style{FontSize: 11, LineHeight: 16, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}
+		Style: core.Style{FontSize: 11, LineHeight: 16, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}
 	if m.busy.Get() {
 		note = core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 			viewkit.ActivityIndicator(viewkit.PanelMicroSize, m.message.Get, "session-manager-progress", a.reduceEffects.Get),

@@ -109,7 +109,7 @@ func (b *diagProcessBrowser) view(cx *core.Scope) core.Node {
 					b.query.Set(v)
 					b.page.Set(1)
 				},
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}},
 			ui.Button{Text: apptext.T("刷新"), TestID: "diag-process-refresh", Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: b.a.diagRefresh},
 		}},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
@@ -177,7 +177,7 @@ func (b *diagProcessBrowser) row(cx *core.Scope, p func() procInfo) core.Node {
 			ui.Checkbox{LabelFunc: func() string { return apptext.T("选择 %s", p().Name) }, TestID: "diag-process-select-" + id,
 				Checked: func() bool { return b.selected.Get()[diagProcessKey(p())] }, Disabled: func() bool { return !p().CanStop },
 				OnChange: func(on bool) { b.selectRows([]procInfo{p()}, on) }},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 				core.Text{ContentFunc: func() string { return p().Name }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 12.5, LineHeight: 18}, StyleFunc: ui.Colored(colors.Text)},
 				core.Text{ContentFunc: func() string {

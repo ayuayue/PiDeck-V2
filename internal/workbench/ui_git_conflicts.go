@@ -31,7 +31,7 @@ func (a *app) gitConflictsDialog() core.Node {
 			return core.Style{Width: a.dialogWidth(), MaxHeight: dialogHeight(a.cx, 560)}
 		},
 		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
-			return a.scrollStashFor("gitConflictsDialog:1").Bind(cx, core.Scroll{TestID: "git-conflicts-list", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+			return a.scrollStashFor("gitConflictsDialog:1").Bind(cx, core.Scroll{TestID: "git-conflicts-list", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 				core.View{Style: core.Style{Gap: 2, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: a.gitConflictRows(cx)}}})
 		})},
 		Footer: []core.Node{
@@ -66,10 +66,10 @@ func (a *app) gitConflictRows(cx *core.Scope) []core.Node {
 			Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(40),
 				Padding: core.Symmetric(4, 6)},
 			Children: []core.Node{
-				core.View{Style: core.Style{Width: core.Pt(16), Height: core.Pt(16), CornerRadius: 4, FlexShrink: 0,
+				core.View{Style: core.Style{Width: core.Pt(16), Height: core.Pt(16), CornerRadius: 4, FlexShrink: core.NoShrink,
 					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Background: ui.Alpha(colors.Danger(), 0.13)},
 					Children: []core.Node{ui.Text("U", 9, ui.Semibold, colors.Danger)}},
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
 					core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
 						Style: core.Style{FontSize: 11.5, LineHeight: 15}, StyleFunc: ui.Colored(colors.Text)},
 					core.Show{When: func() bool { return dir != "" }, Then: func(*core.Scope) core.Node {
@@ -78,7 +78,7 @@ func (a *app) gitConflictRows(cx *core.Scope) []core.Node {
 					}},
 				}},
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6,
-					FlexShrink: 1, MaxWidth: core.Pct(100)}, Children: []core.Node{
+					FlexShrink: core.Shrink(1), MaxWidth: core.Pct(100)}, Children: []core.Node{
 					ui.IconButton{Icon: lucide.FileDiff, Label: apptext.T("查看差异"), Tint: colors.Muted, Size: 26, IconSize: 14,
 						TestID: fmt.Sprintf("git-diff-%d", i), Selected: func() bool { return a.gitConflictDiffPath.Get() == f.Path },
 						Tooltip: func() string {

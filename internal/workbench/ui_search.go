@@ -32,7 +32,7 @@ func (a *app) searchDialog() core.Node {
 			StyleFunc: func() core.Style {
 				return core.Style{Width: a.dialogWidth(viewkit.DialogEditorWidth), Height: dialogHeight(cx, viewkit.DialogEditorHeight)}
 			},
-			Children: []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Gap: 8}, Children: []core.Node{
+			Children: []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Gap: 8}, Children: []core.Node{
 				a.searchBar(colors),
 				core.Text{Content: apptext.T("范围：最近 %d 个 JSONL 会话及 ACP 归档，每会话最多 %d KB 正文；较早会话或后续正文可能未包含，请在会话内查找。", searchFileLimit, searchTextLimit>>10),
 					TestID: "search-index-scope", Style: core.Style{FontSize: 11, LineHeight: 16}, StyleFunc: ui.Colored(colors.Muted)},
@@ -59,7 +59,7 @@ func (a *app) searchDialog() core.Node {
 					}
 					hits := result.visible(a.searchScope.Get())
 					if len(hits) == 0 {
-						return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8},
+						return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8},
 							Children: []core.Node{
 								ui.Icon(lucide.SearchX, 22, colors.Faint),
 								ui.Text(apptext.T("没有匹配的会话"), 12, ui.Regular, colors.Muted),
@@ -80,11 +80,11 @@ func (a *app) searchDialog() core.Node {
 							}
 							cx.Post(func() { rowRefs[pick].Reveal(core.RevealOptions{Vertical: core.ScrollAlignNearest}) })
 						})
-						return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Gap: 4}, Children: []core.Node{
+						return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Gap: 4}, Children: []core.Node{
 							core.Text{Content: apptext.T("找到 %d 个会话 · %d 处匹配", len(hits), total),
 								Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5, Padding: core.Edges{Left: 2}},
 								StyleFunc: ui.Colored(colors.Faint)},
-							scroll.Bind(cx, core.Scroll{TestID: "search-results", Style: ui.FillRest.Merge(core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}), Children: []core.Node{
+							scroll.Bind(cx, core.Scroll{TestID: "search-results", Style: ui.FillRest.Merge(core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}), Children: []core.Node{
 								core.Dynamic(func(cx *core.Scope) core.Node {
 									end := min(window.Get(), len(hits))
 									rows := make([]core.Node, 0, end+1)
@@ -112,7 +112,7 @@ func (a *app) searchDialog() core.Node {
 											},
 											Children: []core.Node{
 												ui.Icon(lucide.MessageSquare, 13, colors.Faint),
-												core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+												core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 													core.Text{Content: hit.Title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 														Style: core.Style{FontSize: 12.5, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 													core.Text{Content: meta, MaxLines: 1, Style: core.Style{FontSize: 9.5}, StyleFunc: ui.Colored(colors.Faint)},

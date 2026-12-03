@@ -37,14 +37,14 @@ func (a *app) turnPrompt(s *session, t func() turn) core.Node {
 				for _, file := range files {
 					nodes = append(nodes, core.View{TestID: "chat-prompt-file", Label: file.Name,
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0),
-							FlexShrink: 1, Padding: core.Symmetric(6, 8), CornerRadius: 8, BorderWidth: 1},
+							FlexShrink: core.Shrink(1), Padding: core.Symmetric(6, 8), CornerRadius: 8, BorderWidth: 1},
 						StyleFunc: func() core.Style { return core.Style{Background: colors.Inset(), BorderColor: colors.Line()} },
 						Children: []core.Node{
 							ui.Icon(lucide.FileText, 12, colors.Muted),
 							core.Text{Content: file.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-								Style: core.Style{FontSize: a.readingDetailFont(), MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+								Style: core.Style{FontSize: a.readingDetailFont(), MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 							core.Text{Content: viewkit.FileSize(int64(len(file.Text))),
-								Style: core.Style{FontSize: a.readingDetailFont(), FlexShrink: 0}, StyleFunc: ui.Colored(colors.Faint)},
+								Style: core.Style{FontSize: a.readingDetailFont(), FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Faint)},
 						}})
 				}
 				return core.View{Style: core.Style{MinWidth: core.Pt(0), Gap: 8}, Children: nodes}

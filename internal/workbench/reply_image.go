@@ -129,7 +129,7 @@ func (a *app) replyImageDialog(request *core.Signal[*replyImageRequest]) core.No
 			PopupStyleFunc: ui.Filled(colors.Background),
 			Children: []core.Node{
 				core.View{Ref: &viewport, TestID: "reply-image-viewport", OnLayout: func(core.Bounds) { capture() },
-					Style:     core.Style{Overflow: core.Hidden, Position: core.Relative, FlexShrink: 0},
+					Style:     core.Style{Overflow: core.Hidden, Position: core.Relative, FlexShrink: core.NoShrink},
 					StyleFunc: func() core.Style { return core.Style{Height: core.Pt(height.Get()), Background: colors.Background()} },
 					Children: []core.Node{
 						core.View{TestID: "reply-image-document", OnLayout: func(b core.Bounds) {

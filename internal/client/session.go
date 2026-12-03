@@ -66,7 +66,7 @@ func (a *mobileApp) mobileSessionRowDepth(cx *core.Scope, s remotewire.Session, 
 			// The dot's room is kept whether or not it is painted, so every
 			// title in the rail starts on one line.
 			core.View{TestID: "mobile-session-status:" + s.ID, StyleFunc: func() core.Style {
-				st := core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3, FlexShrink: 0}
+				st := core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3, FlexShrink: core.NoShrink}
 				if tone, live := remoteStatusColor(s.Status, colors); live {
 					if s.Ask != nil {
 						tone = colors.Warn()
@@ -75,7 +75,7 @@ func (a *mobileApp) mobileSessionRowDepth(cx *core.Scope, s remotewire.Session, 
 				}
 				return st
 			}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
 				core.Text{Content: s.Title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 13, LineHeight: 18}, StyleFunc: ui.Colored(colors.Text)},
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5}, Children: []core.Node{
@@ -131,7 +131,7 @@ func (a *mobileApp) pressIcon(icon func() *core.SVG, label string, size, iconSiz
 	size = max(size, 44)
 	return ui.Press{
 		OnPress: press, Disabled: disabled, Scale: 0.88, Role: core.RoleButton, Label: label, TestID: testID,
-		Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: 0, AlignItems: core.AlignCenter,
+		Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter,
 			JustifyContent: core.JustifyCenter, CornerRadius: 8},
 		StyleFunc: func() core.Style {
 			return core.Style{Transition: viewkit.PressMotion, Hover: &core.Style{Background: colors.Hover()},
@@ -183,7 +183,7 @@ func (a *mobileApp) railMoreRow(label, testID string, press func()) core.Node {
 		Children: []core.Node{
 			ui.Icon(lucide.Clock, 12, colors.Faint),
 			core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Faint)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Faint)},
 		}}
 }
 

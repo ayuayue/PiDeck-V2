@@ -276,11 +276,11 @@ func (a *app) mcpDialog() core.Node {
 				TestID:          "mcp-dialog",
 				NoCloseOnEscape: busy, NoCloseOnBackdropPress: busy,
 				StyleFunc: func() core.Style { return core.Style{Width: a.dialogWidth()} },
-				Children: []core.Node{core.Scroll{TestID: "mcp-form-scroll", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)},
+				Children: []core.Node{core.Scroll{TestID: "mcp-form-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 					Children: []core.Node{form.Place()}}},
 				Footer: []core.Node{core.View{Style: core.Style{Gap: 8, Width: core.Pct(100), MinWidth: core.Pt(0)}, Children: []core.Node{
 					core.Show{When: func() bool { return a.mcpAddErr.Get() != "" }, Then: func(*core.Scope) core.Node {
-						return core.Scroll{TestID: "mcp-error-scroll", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
+						return core.Scroll{TestID: "mcp-error-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
 							StyleFunc: func() core.Style {
 								return core.Style{MaxHeight: core.Pt(3 * viewkit.PanelLineHeight * core.Points(max(1, cx.Env().FontScale())))}
 							}, Children: []core.Node{core.View{Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset}, MinWidth: core.Pt(0)}, Children: []core.Node{

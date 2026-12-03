@@ -17,7 +17,7 @@ func pluginFileActionApp(cx *core.Scope, st *store) *app {
 		plugins:        core.NewSignalFunc(cx, []plugin(nil), nil),
 		themes:         core.NewSignalFunc(cx, []themeSpec(nil), nil),
 		pluginArchive:  core.NewSignalFunc(cx, pluginArchiveSnapshot{}, nil),
-		theme:          core.NewSignal(cx, "system"), boundKeys: map[string]bool{}}
+		theme:          core.NewSignal(cx, "system"), boundKeys: map[string]func(){}}
 }
 
 func TestPluginFileChangePublishesInventoryBeforeAcceptingNextChange(t *testing.T) {

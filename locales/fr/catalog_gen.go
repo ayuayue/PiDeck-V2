@@ -3,8 +3,8 @@
 package fr
 
 import (
-	diagramlocales "github.com/nsgo-dev/nsgo/base/diagram/locales"
-	formulalocales "github.com/nsgo-dev/nsgo/base/formula/locales"
+	nsgodiagramlocales "github.com/nsgo-dev/nsgo-diagram/locales"
+	nsgoformulalocales "github.com/nsgo-dev/nsgo-formula/locales"
 	baselocales "github.com/nsgo-dev/nsgo/base/locales"
 	terminallocales "github.com/nsgo-dev/nsgo/base/terminal/locales"
 	textviewlocales "github.com/nsgo-dev/nsgo/base/textview/locales"
@@ -25,7 +25,7 @@ var Catalog = i18n.NewCatalog("fr")
 
 // The messages this package supplies to others.
 func init() {
-	diagramlocales.Supply("fr", diagramlocales.Translation{
+	nsgodiagramlocales.Supply("fr", nsgodiagramlocales.Translation{
 		Texts: map[string]string{
 			"diagram": "Diagramme",
 		},
@@ -33,7 +33,7 @@ func init() {
 			return title + " : " + description
 		},
 	})
-	formulalocales.Supply("fr", formulalocales.Translation{
+	nsgoformulalocales.Supply("fr", nsgoformulalocales.Translation{
 		Texts: map[string]string{
 			"formula":              "Formule",
 			"accentHat":            "chapeau",

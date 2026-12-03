@@ -45,7 +45,7 @@ func (a *app) railNewSession() {
 // a hairline, as PiDeck keeps them.
 func (a *app) rail() core.Node {
 	return core.View{Style: ui.FillRest, Children: []core.Node{
-		core.Scroll{TestID: "rail-header-scroll", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+		core.Scroll{TestID: "rail-header-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 			core.View{Style: core.Style{Padding: core.Edges{Top: 12, Right: viewkit.PanelInset, Bottom: 8, Left: 12}, Gap: 8}, Children: []core.Node{
 				a.brand(),
 				core.View{Style: core.Style{Gap: 2}, Children: []core.Node{a.newSessionButton(), a.searchField(), a.railMore()}},
@@ -124,7 +124,7 @@ func (a *app) piSessionRow(s *session) core.Node {
 			},
 			Children: []core.Node{
 				ui.Icon(lucide.Clock, 12, colors.Faint),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 					core.Text{ContentFunc: func() string { return s.title.Get() }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 						Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: 19}, StyleFunc: ui.Colored(colors.Text)},
 					core.Text{ContentFunc: func() string { return shorten(filepath.Base(s.WS), 34) }, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
@@ -171,8 +171,8 @@ func (a *app) newSessionButton() core.Node {
 		Children: []core.Node{
 			ui.Icon(lucide.CirclePlus, 15, colors.Muted),
 			core.Text{Content: apptext.T("新建会话"), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
-			core.Text{Content: modKey() + "N", Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Faint)},
+				Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+			core.Text{Content: modKey() + "N", Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Faint)},
 		},
 	}
 }
@@ -193,8 +193,8 @@ func (a *app) searchField() core.Node {
 		Children: []core.Node{
 			ui.Icon(lucide.Search, 15, colors.Muted),
 			core.Text{Content: apptext.T("搜索会话"), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
-			core.Text{Content: modKey() + "F", Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Faint)},
+				Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: modKey() + "F", Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Faint)},
 		},
 	}
 }

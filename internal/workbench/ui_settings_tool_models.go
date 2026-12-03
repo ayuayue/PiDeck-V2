@@ -124,8 +124,8 @@ func (a *app) toolModelSelect(cx *core.Scope, tool string, choice func() toolMod
 			}
 			return nil
 		}, Disabled: func() bool { return choice().Provider == "" },
-		OnChange: func(model *string) {
-			if model != nil {
+		OnChange: func(change base.SelectChange) {
+			if model := change.Value; model != nil {
 				a.setToolModel(tool, a.cfg.ToolModels[tool].Provider, *model)
 			}
 		},
@@ -140,7 +140,7 @@ func (a *app) toolModelSelect(cx *core.Scope, tool string, choice func() toolMod
 			return core.Style{Background: colors.Surface(), BorderColor: colors.Line(), FocusVisible: ui.FocusRing(cx, 2)}
 		},
 		Trigger: core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.All(8)}, Children: []core.Node{
-			core.Text{ContentFunc: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
+			core.Text{ContentFunc: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
 			ui.Icon(lucide.ChevronDown, 12, colors.Muted),
 		}},
 		Tooltip: core.Text{ContentFunc: func() string { return choice().Model }},

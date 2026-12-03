@@ -37,13 +37,13 @@ func (a *app) providerQuotaNode(s *session) core.Node {
 			v := q.view.Get()
 			colors := ui.ColorsOf(cx)
 			text := func(value, testID string) core.Node {
-				return core.Text{Content: value, TestID: testID, Style: core.Style{FontSize: 11, LineHeight: 17, MinWidth: core.Pt(0), FlexShrink: 1},
+				return core.Text{Content: value, TestID: testID, Style: core.Style{FontSize: 11, LineHeight: 17, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)},
 					StyleFunc: ui.Colored(colors.Muted)}
 			}
 			children := []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 					core.Text{Content: apptext.T("账户额度 · %s", id), TestID: "usage-account-provider", MaxLines: 1,
-						Style: core.Style{FontSize: 12, FontWeight: ui.Semibold, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+						Style: core.Style{FontSize: 12, FontWeight: ui.Semibold, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 					ui.Button{Text: apptext.T("刷新"), TestID: "usage-account-refresh", Size: ui.SizeSmall, Variant: ui.ButtonGhost,
 						Disabled: func() bool { return q.view.Get().Busy }, OnPress: func() { a.refreshProviderQuota(id, true) }},
 				}},

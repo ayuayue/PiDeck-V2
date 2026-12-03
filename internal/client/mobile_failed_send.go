@@ -70,7 +70,7 @@ func (a *mobileApp) failedSendBar(cx *core.Scope) core.Node {
 		return core.View{TestID: "mobile-failed-send", Style: core.Style{Gap: 4, Padding: core.All(viewkit.PanelGap)},
 			Children: []core.Node{
 				ui.Text(apptext.T("发送失败，内容可取回"), viewkit.PanelCaptionSize, ui.Medium, colors.Text),
-				core.Scroll{Style: core.Style{MaxHeight: core.Pt(100), FlexShrink: 1}, Children: []core.Node{core.Text{
+				core.Scroll{Style: core.Style{MaxHeight: core.Pt(100), FlexShrink: core.Shrink(1)}, Children: []core.Node{core.Text{
 					Content: strings.Join(preview, "\n"), Selectable: core.SelectableOn,
 					Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, Padding: core.Edges{Right: viewkit.PanelInset}}, StyleFunc: ui.Colored(colors.Muted)}}},
 				ui.Text(apptext.T("取回内容会追加到当前草稿，已有输入和附件会保留。"), viewkit.PanelMicroSize, ui.Regular, colors.Muted),

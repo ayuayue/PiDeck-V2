@@ -85,7 +85,7 @@ func (a *app) sharedBrowserComposer() core.Node {
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(6, 10), Background: colors.Surface()}, Children: []core.Node{
 			core.Input{Value: s.draft.Get, OnChange: s.draft.Set, OnSubmit: func(string) { send() }, Disabled: disabled,
 				TestID: "browser-agent-prompt", Label: apptext.T("给共享会话发消息"), Placeholder: apptext.T("给共享会话发消息"),
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(30), Padding: core.Symmetric(0, 8),
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(30), Padding: core.Symmetric(0, 8),
 					Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: ui.RadiusControl, Color: colors.Text()}},
 			ui.Button{Text: apptext.T("发送"), Size: ui.SizeSmall, TestID: "browser-agent-send", Disabled: func() bool {
 				return disabled() || a.browser.nav.Get().Loading || (strings.TrimSpace(s.draft.Get()) == "" && len(s.images.Get()) == 0)

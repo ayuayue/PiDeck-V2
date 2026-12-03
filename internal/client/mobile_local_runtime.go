@@ -191,7 +191,7 @@ func (a *mobileApp) localRuntimePage(cx *core.Scope) core.Node {
 					return viewkit.ActivityIndicator(viewkit.PanelDetailIconSize, func() string { return apptext.T("进行中") }, "mobile-runtime-progress", nil)
 				}},
 				core.Text{TestID: "mobile-runtime-status", ContentFunc: func() string { return a.local.state.Get().Status },
-					Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 1}},
+					Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}},
 			}},
 			core.Text{TestID: "mobile-runtime-error", ContentFunc: func() string {
 				if value := a.local.state.Get().Error; value != "" {

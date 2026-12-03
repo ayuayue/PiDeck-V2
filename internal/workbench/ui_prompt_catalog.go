@@ -23,7 +23,7 @@ func (a *app) promptStoreDialog() core.Node {
 	},
 		Title: apptext.T("提示词市场"), TestID: "prompt-store",
 		StyleFunc: func() core.Style { return core.Style{Width: a.dialogWidth(viewkit.DialogWideWidth)} },
-		Children: []core.Node{core.View{Style: core.Style{Gap: 12, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+		Children: []core.Node{core.View{Style: core.Style{Gap: 12, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 			ui.Tabs[string]{Variant: ui.TabsUnderline, Value: v.source.Get, OnChange: a.loadPromptCatalog, Label: apptext.T("提示词来源"),
 				Options: []ui.Option[string]{
 					{Value: "official", Label: apptext.T("官方模板"), TestID: "prompt-source-official"},
@@ -34,7 +34,7 @@ func (a *app) promptStoreDialog() core.Node {
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 				resourceSearch(a.cx, "prompt-store-query", apptext.T("搜索标题、正文或分类"), v.query.Get, func(q string) { v.query.Set(q); v.window.Set(60) }, nil),
 				ui.Select[string]{Value: v.category.Get, OnChange: func(cat string) { v.category.Set(cat); v.window.Set(60) },
-					Label: apptext.T("提示词分类"), TestID: "prompt-store-category", Style: core.Style{Width: core.Pt(148), FlexShrink: 0, Height: core.Pt(viewkit.PanelFieldHeight)},
+					Label: apptext.T("提示词分类"), TestID: "prompt-store-category", Style: core.Style{Width: core.Pt(148), FlexShrink: core.NoShrink, Height: core.Pt(viewkit.PanelFieldHeight)},
 					OptionsFunc: func() []ui.Option[string] {
 						seen := map[string]bool{}
 						for _, p := range a.resourceBrowser().promptItems.Get() {

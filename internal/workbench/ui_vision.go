@@ -228,7 +228,7 @@ func (a *app) visionDialog() core.Node {
 				Title:        apptext.T("描述图片"),
 				TestID:       "vision-dialog",
 				Style:        core.Style{Width: a.dialogWidth(viewkit.DialogEditorWidth)},
-				Children: []core.Node{a.scrollStashFor("visionDialog:2").Bind(cx, core.Scroll{Style: core.Style{MinHeight: core.Pt(0), FlexShrink: 1},
+				Children: []core.Node{a.scrollStashFor("visionDialog:2").Bind(cx, core.Scroll{Style: core.Style{MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)},
 					StyleFunc: func() core.Style { return core.Style{MaxHeight: dialogBodyHeight(cx, viewkit.DialogManagerBodyHeight)} },
 					Children: []core.Node{
 						core.View{Style: core.Style{Gap: 12, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: body}}})},

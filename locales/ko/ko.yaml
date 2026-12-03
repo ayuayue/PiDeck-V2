@@ -58,7 +58,7 @@ github.com/nsgo-dev/nsgo/base/locales:
   emojiCategoryObjects: "물건"
   emojiCategorySymbols: "기호"
   emojiCategoryFlags: "깃발"
-github.com/nsgo-dev/nsgo/base/diagram/locales:
+github.com/nsgo-dev/nsgo-diagram/locales:
   diagram: "다이어그램"
   described: "{title}: {description}"
 github.com/nsgo-dev/nsgo/base/textview/locales:
@@ -67,7 +67,7 @@ github.com/nsgo-dev/nsgo/base/textview/locales:
   alertImportant: "중요"
   alertWarning: "경고"
   alertCaution: "주의"
-github.com/nsgo-dev/nsgo/base/formula/locales:
+github.com/nsgo-dev/nsgo-formula/locales:
   formula: "수식"
   fraction: "{denominator}분의 {numerator}"
   dividedBy: "{numerator} 나누기 {denominator}"

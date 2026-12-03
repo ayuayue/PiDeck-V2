@@ -44,10 +44,10 @@ func (a *app) diffPane() core.Node {
 					OnPress: func() { a.openBlame(title) }},
 			}, actions...)
 		}
-		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			Children: []core.Node{
 				a.paneHeader(title, a.gitDiffSub.Get(), actions...),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
 					Children: []core.Node{core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), BorderWidth: 1,
 						BorderColor: colors.Border(), CornerRadius: 8, Overflow: core.Hidden}, Children: []core.Node{a.diffBody()}}}},
 			}}

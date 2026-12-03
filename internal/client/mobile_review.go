@@ -447,15 +447,15 @@ func (a *mobileApp) reviewRow(colors ui.Colors, item remotewire.ReviewItem) core
 				Padding: core.Symmetric(5, 4), CornerRadius: 8, Active: &core.Style{Background: colors.Pressed()}}
 		}, Children: []core.Node{
 			ui.Icon(a.reviewIcon(item), 14, func() core.Color { return a.reviewColor(colors, item) }),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5}, Children: []core.Node{
 					ui.Text("#"+fmt.Sprint(item.Number), 11, ui.Medium, colors.Faint),
 					core.Text{Content: item.Title, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
+						Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 				}},
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5}, Children: append([]core.Node{
 					core.Text{Content: meta, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 10.5}, StyleFunc: ui.Colored(colors.Faint)},
+						Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 10.5}, StyleFunc: ui.Colored(colors.Faint)},
 				}, marks...)},
 			}},
 			ui.Icon(lucide.ChevronRight, 13, colors.Faint),

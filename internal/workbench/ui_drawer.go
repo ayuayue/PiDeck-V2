@@ -19,29 +19,29 @@ import (
 func (a *app) drawerPanel() core.Node {
 	colors := ui.ColorsOf(a.cx)
 	label := func(text string) core.Node {
-		return ui.Tooltip{Text: text, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)},
+		return ui.Tooltip{Text: text, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)},
 			Trigger: core.Text{Content: text, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0)}}}
+				Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}}}
 	}
 	gitLabel := core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-		Gap: 4, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: []core.Node{
+		Gap: 4, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: []core.Node{
 		label("Git"),
 		core.Dynamic(func(*core.Scope) core.Node {
 			n := len(a.git.state.Get().Files)
 			if n == 0 {
 				return nil
 			}
-			return ui.Tooltip{Text: fmt.Sprint(n), Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)},
+			return ui.Tooltip{Text: fmt.Sprint(n), Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)},
 				Trigger: core.View{Style: core.Style{MinHeight: core.Pt(20), MaxWidth: core.Pct(100), Padding: core.Symmetric(0, 6),
 					CornerRadius: 6, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Background: colors.Inset()},
 					Children: []core.Node{core.Text{Content: fmt.Sprint(n), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FontSize: viewkit.PanelMicroSize, FontWeight: ui.Medium, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}}}}
+						Style: core.Style{FontSize: viewkit.PanelMicroSize, FontWeight: ui.Medium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}}}}
 		}),
 	}}
 	return core.View{Style: core.Style{Padding: core.All(viewkit.PanelInset), Gap: viewkit.PanelGap, Width: core.Pct(100),
-		FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+		FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4}, Children: []core.Node{
-			ui.Tabs[string]{Variant: ui.TabsUnderline, Size: ui.SizeDefault, Equal: true, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+			ui.Tabs[string]{Variant: ui.TabsUnderline, Size: ui.SizeDefault, Equal: true, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				TabStyle: core.Style{MinWidth: core.Pt(0), Padding: core.Symmetric(8, 6)},
 				Label:    apptext.T("会话面板"), TestID: "drawer-tabs", Value: a.drawerTab.Get,
 				Options: []ui.Option[string]{

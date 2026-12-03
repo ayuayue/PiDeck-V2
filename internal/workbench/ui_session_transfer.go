@@ -73,7 +73,7 @@ func (a *app) sessionTransferBanner() core.Node {
 		children := []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 				ui.IconOf(lucide.FolderInput, 14, colors.Muted),
-				core.Text{Content: transferTitle(s), Style: core.Style{FontSize: viewkit.PanelCaptionSize, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{Content: transferTitle(s), Style: core.Style{FontSize: viewkit.PanelCaptionSize, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 				ui.Button{Text: apptext.T("查看详情"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "session-transfer-details", OnPress: func() { a.transferOpen.Set(true) }},
 				ui.Button{Text: apptext.T("关闭"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "session-transfer-hide", OnPress: func() { s := a.transfer.GetUntracked(); s.Visible = false; a.transfer.Set(s) }},
 			}},
@@ -142,7 +142,7 @@ func (a *app) sessionTransferFooter() core.Node {
 			footer = append(footer, ui.Button{Text: apptext.T("从目录导入会话"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "session-transfer-import-directory", OnPress: a.pickSessionDirectory})
 		}
 		footer = append(footer, ui.Button{Text: apptext.T("关闭"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: func() { a.transferOpen.Set(false) }})
-		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: footer}
+		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: footer}
 	})
 }
 

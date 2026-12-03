@@ -117,7 +117,7 @@ func (a *app) translationDialog() core.Node {
 			},
 			Title: apptext.T("翻译文本…"), Description: apptext.T("选中文字或整条回复，翻译成目标语言"), TestID: "translate-dialog",
 			Style: core.Style{Width: a.dialogWidth(viewkit.DialogEditorWidth)},
-			Children: []core.Node{core.View{Style: core.Style{Gap: 10, MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+			Children: []core.Node{core.View{Style: core.Style{Gap: 10, MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 				core.Show{When: missingModel, Then: func(*core.Scope) core.Node {
 					return core.View{Style: core.Style{Gap: 6, AlignItems: core.AlignStart}, Children: []core.Node{
 						core.Text{Content: apptext.T("请在设置的模型页面选择翻译模型。"), Style: core.Style{FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
@@ -139,7 +139,7 @@ func (a *app) translationDialog() core.Node {
 					Style: panelFieldStyle(colors).Merge(core.Style{Height: core.Pt(150), Padding: core.All(8)})},
 				core.Show{When: d.busy.Get, Then: func(*core.Scope) core.Node { return ui.Spinner{Size: 15} }},
 				core.Show{When: func() bool { return d.output.Get() != "" }, Then: func(*core.Scope) core.Node {
-					return core.Scroll{Style: core.Style{MaxHeight: core.Pt(280), MinHeight: core.Pt(80), FlexShrink: 1}, Children: []core.Node{
+					return core.Scroll{Style: core.Style{MaxHeight: core.Pt(280), MinHeight: core.Pt(80), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 						core.Text{ContentFunc: d.output.Get, Selectable: core.SelectableOn, Style: core.Style{FontSize: 13, LineHeight: 20, Padding: core.Edges{Right: viewkit.PanelInset}}, StyleFunc: ui.Colored(colors.Text)},
 					}}
 				}},

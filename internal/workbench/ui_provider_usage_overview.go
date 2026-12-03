@@ -53,7 +53,7 @@ func (a *app) providerQuotaCard(p providerInfo) core.Node {
 		status := quotaStatus(v)
 		nodes := []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
-				core.Text{Content: p.ID, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelTextSize, FontWeight: ui.Semibold, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{Content: p.ID, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelTextSize, FontWeight: ui.Semibold, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 				ui.IconButton{Icon: lucide.RefreshCw, Label: apptext.T("刷新"), Size: viewkit.PanelActionSize, IconSize: viewkit.PanelDetailIconSize, TestID: "provider-quota-refresh-" + p.ID, Disabled: func() bool { return q.view.Get().Busy }, OnPress: func() { a.refreshProviderQuota(p.ID, true) }},
 			}},
 			core.Show{When: func() bool { return v.Result.Summary != "" }, Then: func(cx *core.Scope) core.Node {

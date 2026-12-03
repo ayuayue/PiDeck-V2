@@ -198,7 +198,7 @@ func (a *app) reviewChecks(colors ui.Colors, d *reviewDetail) core.Node {
 		row := []core.Node{
 			ui.Icon(reviewCheckIcon(check.State), 12, tintOf),
 			core.Text{Content: check.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
 		}
 		if check.URL != "" {
 			row = append(row, a.pressIcon(lucide.ExternalLink, "打开检查", 24, 12, nil,
@@ -232,7 +232,7 @@ func (a *app) reviewFiles(colors ui.Colors, d *reviewDetail) core.Node {
 	for _, f := range shown {
 		rows = append(rows, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 			core.Text{Content: f.Path, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11},
+				Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11},
 				StyleFunc: ui.Colored(colors.Muted)},
 			ui.Text("+"+strconv.Itoa(f.Adds), 10.5, ui.Medium, colors.Up),
 			ui.Text("-"+strconv.Itoa(f.Deletes), 10.5, ui.Medium, colors.Danger),
@@ -312,7 +312,7 @@ func (a *app) reviewCommentBox(colors ui.Colors) core.Node {
 				}
 				return apptext.T("写一条评论，回车换行，发出去会直接贴到 GitHub。")
 			}, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 10.5}, StyleFunc: ui.Colored(colors.Faint)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 10.5}, StyleFunc: ui.Colored(colors.Faint)},
 			ui.Button{Text: apptext.T("发表评论"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "review-comment-send",
 				Busy: func() bool { st := a.review.state.Get(); return st.Writing && st.WriteAction == reviewActComment },
 				Disabled: func() bool {

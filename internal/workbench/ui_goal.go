@@ -58,7 +58,7 @@ func (a *app) goalStrip(s *session) core.Node {
 					return core.Style{Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(cx, -2)}
 				}, Children: []core.Node{
 					core.Text{TestID: "goal-summary", Content: strings.TrimSpace(strings.SplitN(s.goalText, "\n", 2)[0]), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Muted)},
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Muted)},
 					ui.Icon(chevron, viewkit.PanelDetailIconSize, colors.Faint),
 				}},
 		}

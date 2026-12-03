@@ -167,10 +167,10 @@ func (a *mobileApp) gitSheet() core.Node {
 					markColor = colors.Faint
 				}
 				row := []core.Node{
-					core.View{Style: core.Style{Width: core.Pt(18), AlignItems: core.AlignCenter, FlexShrink: 0}, Children: []core.Node{
+					core.View{Style: core.Style{Width: core.Pt(18), AlignItems: core.AlignCenter, FlexShrink: core.NoShrink}, Children: []core.Node{
 						ui.Text(file.Mark, 11, ui.Semibold, markColor)}},
 					core.Text{Content: file.Path, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-						Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11.5},
+						Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11.5},
 						StyleFunc: ui.Colored(colors.Text)},
 				}
 				if file.Staged {
@@ -203,7 +203,7 @@ func (a *mobileApp) gitSheet() core.Node {
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7, MinHeight: core.Pt(38),
 							Padding: core.Symmetric(3, 6)}, Children: []core.Node{
 							ui.Icon(lucide.GitCommitHorizontal, 12, colors.Faint),
-							core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+							core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 								core.Text{Content: commit.Subject, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 									Style: core.Style{FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
 								core.Text{Content: commit.Short + " · " + commit.Author + " · " + commit.When, MaxLines: 1,
@@ -245,7 +245,7 @@ func (a *mobileApp) gitSheet() core.Node {
 			core.Show{When: func() bool { return a.gitSending.Get() || (st.IsRepo && a.gitBusy.Get()) }, Then: func(*core.Scope) core.Node {
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 					viewkit.ActivityIndicator(viewkit.PanelDetailIconSize, progress, "mobile-git-progress", nil),
-					core.Text{ContentFunc: progress, Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0), FlexShrink: 1},
+					core.Text{ContentFunc: progress, Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)},
 						StyleFunc: ui.Colored(colors.Muted)},
 				}}
 			}},
@@ -393,7 +393,7 @@ func (a *mobileApp) gitBranchesSheet() core.Node {
 			row := []core.Node{
 				ui.Icon(lucide.GitBranch, 13, colors.Muted),
 				core.Text{Content: branch, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-					Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 12},
+					Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 12},
 					StyleFunc: ui.Colored(colors.Text)},
 			}
 			if branch == st.Branch {

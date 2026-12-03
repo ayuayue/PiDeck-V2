@@ -37,15 +37,15 @@ func (a *app) subagentComposerBar(s *session) core.Node {
 			Children: []core.Node{
 				base.Button{TestID: "composer-delegation-toggle", Label: apptext.T("子代理与工作流"), Expanded: open,
 					OnPress: func(core.PressEvent) { a.togglePanel(s, panelDelegations, active > 0) },
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0),
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 						MinHeight: core.Pt(28), CornerRadius: ui.RadiusControl},
 					StyleFunc: func() core.Style { return core.Style{FocusVisible: ui.FocusRing(cx, 2)} }, Children: []core.Node{
 						ui.Icon(lucide.Bot, 13, colors.Muted),
 						core.Text{Content: apptext.T("子代理与工作流"), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-							Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 1, FontSize: 11.5, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
+							Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), FontSize: 11.5, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 						ui.Text(apptext.T("当前会话"), 10.5, ui.Regular, colors.Muted),
 						core.Text{Content: apptext.T("%d 进行中 · 共 %d 项", active, len(entries)), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-							Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 1, FontSize: 10.5}, StyleFunc: ui.Colored(colors.Muted)},
+							Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), FontSize: 10.5}, StyleFunc: ui.Colored(colors.Muted)},
 						ui.IconOf(disclosure(open), 11, colors.Faint),
 					}},
 				ui.Button{Text: apptext.T("查看全部"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "composer-delegation-all",
@@ -54,7 +54,7 @@ func (a *app) subagentComposerBar(s *session) core.Node {
 		parts = append(parts, core.Show{When: open, Then: func(*core.Scope) core.Node {
 			return core.List{TestID: "composer-delegation-list", EstimatedSize: 28,
 				Style: core.Style{Height: core.Pt(core.Points(min(len(entries), composerDelegationLimit) * 28)), MinWidth: core.Pt(0),
-					FlexShrink: 0, Padding: core.Edges{Right: scrollbarGutter}},
+					FlexShrink: core.NoShrink, Padding: core.Edges{Right: scrollbarGutter}},
 				Count: func() int { return len(entries) }, Key: func(i int) any { return entries[i].CallID },
 				Row: func(cx *core.Scope, row core.ListRow) core.Node {
 					return core.Dynamic(func(cx *core.Scope) core.Node {
@@ -89,7 +89,7 @@ func (a *app) delegationSummaryRow(cx *core.Scope, s *session, d delegation, tes
 		}, Children: []core.Node{
 			ui.Icon(icon, 12, ink),
 			core.Text{Content: firstNonEmpty(d.Detail, d.Name), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
 			ui.Text(apptext.T(d.state), 10.5, ui.Medium, ink),
 			ui.Icon(lucide.ArrowUpRight, 11, colors.Faint),
 		}}
@@ -105,7 +105,7 @@ func (a *app) composerParentContext(s *session) core.Node {
 			return nil
 		}
 		colors := ui.ColorsOf(cx)
-		return core.View{TestID: "composer-subagent-context", Style: core.Style{Gap: 2, MinWidth: core.Pt(0), FlexShrink: 0,
+		return core.View{TestID: "composer-subagent-context", Style: core.Style{Gap: 2, MinWidth: core.Pt(0), FlexShrink: core.NoShrink,
 			Padding: core.Edges{Top: 6, Left: chatSidePadding, Right: chatSidePadding, Bottom: 6}}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 5, MinWidth: core.Pt(0)}, Children: []core.Node{
 				base.Button{TestID: "composer-subagent-parent", LabelFunc: func() string { return apptext.T("父会话 · %s", parent.title.Get()) },
@@ -114,19 +114,19 @@ func (a *app) composerParentContext(s *session) core.Node {
 							a.selectSession(parent)
 						}
 					},
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, MinWidth: core.Pt(0), FlexGrow: 1, FlexShrink: 1,
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, MinWidth: core.Pt(0), FlexGrow: 1, FlexShrink: core.Shrink(1),
 						MinHeight: core.Pt(26), CornerRadius: ui.RadiusControl},
 					StyleFunc: func() core.Style { return core.Style{FocusVisible: ui.FocusRing(cx, 2)} }, Children: []core.Node{
 						ui.Icon(lucide.CornerUpLeft, 12, colors.Muted),
 						core.Text{ContentFunc: func() string { return apptext.T("父会话 · %s", parent.title.Get()) }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-							Style: core.Style{FontSize: 11.5, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+							Style: core.Style{FontSize: 11.5, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 					}},
 				core.Text{ContentFunc: func() string { return apptext.T(sessionDelegationState(s)) }, Role: core.RoleStatus, TestID: "composer-subagent-status",
-					Style: core.Style{FontSize: 10.5, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Muted)},
+					Style: core.Style{FontSize: 10.5, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Muted)},
 			}},
 			core.Show{When: func() bool { return subagentTask(s) != "" }, Then: func(*core.Scope) core.Node {
 				return core.Text{ContentFunc: func() string { return subagentTask(s) }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)}
+					Style: core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)}
 			}},
 		}}
 	})

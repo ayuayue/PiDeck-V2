@@ -122,7 +122,7 @@ func (a *app) feedbackDialog() core.Node {
 					return core.Style{Width: a.dialogWidth(), MaxHeight: dialogHeight(cx, 620)}
 				},
 				Children: []core.Node{a.scrollStashFor("feedbackDialog:body").Bind(cx, core.Scroll{
-					TestID: "feedback-body", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)},
+					TestID: "feedback-body", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 					Children: []core.Node{core.View{Style: core.Style{Gap: 12, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 						core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
 							ui.Text(apptext.T("问题描述"), 10.5, ui.Medium, colors.Muted), input.Place(),

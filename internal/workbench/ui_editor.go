@@ -20,7 +20,7 @@ import (
 // editorPane is the editor in the right-hand file split.
 func (a *app) editorPane() core.Node {
 	colors := ui.ColorsOf(a.cx)
-	return core.View{TestID: "editor-pane", Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0),
+	return core.View{TestID: "editor-pane", Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0),
 		Background: colors.Background()}, Children: []core.Node{
 		a.editorTabBar(),
 		a.editorBody(),
@@ -33,11 +33,11 @@ func (a *app) editorTabBar() core.Node {
 	colors := ui.ColorsOf(a.cx)
 	return core.View{StyleFunc: func() core.Style {
 		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, Height: core.Pt(38),
-			Padding: core.Symmetric(0, 8), FlexShrink: 0, Background: colors.Inset(),
+			Padding: core.Symmetric(0, 8), FlexShrink: core.NoShrink, Background: colors.Inset(),
 			Borders: core.Edges{Bottom: 1}, BorderColors: core.EdgeColors{Bottom: colors.Line()}}
 	}, Children: []core.Node{
 		core.Scroll{Horizontal: true, HideIndicator: true,
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 3}, Children: []core.Node{
 					core.Each(a.editor.files.Get, func(f *editorFile) string { return f.Key },
 						func(cx *core.Scope, f func() *editorFile, _ func() int) core.Node {
@@ -76,10 +76,10 @@ func (a *app) editorTab(f func() *editorFile) core.Node {
 		Children: []core.Node{
 			ui.Icon(lucide.FileCode, 12, colors.Faint),
 			core.Text{ContentFunc: func() string { return file().Name }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 			core.Show{When: func() bool { return file().Dirty.Get() }, Then: func(*core.Scope) core.Node {
 				return core.View{Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3,
-					Background: colors.Accent(), FlexShrink: 0}}
+					Background: colors.Accent(), FlexShrink: core.NoShrink}}
 			}},
 			core.View{OnPress: func(core.PressEvent) { a.closeEditorFile(file()) }, Role: core.RoleButton, Label: apptext.T("关闭文件"),
 				StyleFunc: func() core.Style {
@@ -158,7 +158,7 @@ func (a *app) editorBody() core.Node {
 					}},
 				}}
 		}
-		return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Background: colors.Background()},
+		return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: colors.Background()},
 			Children: []core.Node{editor.Editor{
 				Ref:      f.ref,
 				Value:    f.Text.Get,
@@ -178,7 +178,7 @@ func (a *app) editorBody() core.Node {
 				SoftWrap:   a.editorWrap.Get(),
 				StylesFunc: editorStyles(cx),
 				TestID:     "editor",
-				Style:      core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:      core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			}}}
 	})
 }
@@ -189,7 +189,7 @@ func (a *app) editorStatus() core.Node {
 	colors := ui.ColorsOf(a.cx)
 	return core.View{StyleFunc: func() core.Style {
 		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Height: core.Pt(24),
-			Padding: core.Symmetric(0, 10), FlexShrink: 0, Background: colors.Inset(),
+			Padding: core.Symmetric(0, 10), FlexShrink: core.NoShrink, Background: colors.Inset(),
 			Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Line()}}
 	}, Children: []core.Node{
 		core.Dynamic(func(*core.Scope) core.Node {
@@ -198,7 +198,7 @@ func (a *app) editorStatus() core.Node {
 				return core.Text{Content: "", Style: core.Style{FlexGrow: 1}}
 			}
 			return core.Text{Content: shortPath(f.Path, 70), MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Faint)}
+				Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Faint)}
 		}),
 		core.Dynamic(func(*core.Scope) core.Node {
 			f := a.editor.activeFile()
@@ -210,7 +210,7 @@ func (a *app) editorStatus() core.Node {
 			if f.Dirty.Get() {
 				state, color = "未保存", colors.Accent()
 			}
-			return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: 0}, Children: []core.Node{
+			return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink}, Children: []core.Node{
 				ui.Text(f.Lang, 9.5, ui.Regular, colors.Faint),
 				core.View{Style: core.Style{Width: core.Pt(4), Height: core.Pt(4), CornerRadius: 2, Background: color}},
 				core.Text{Content: state, Style: core.Style{FontSize: 9.5}, StyleFunc: ui.Colored(colors.Faint)},
@@ -235,6 +235,7 @@ func (a *app) fileMenuItems(root string, node fileNode) []core.Node {
 			a.menuRow(a.cx, lucide.FolderOpen, "在文件管理器中打开", "", false, func() {
 				a.openFolder(localTarget, node.Path)
 			}),
+			a.copyFileItem(node.Path),
 			a.menuRow(a.cx, lucide.Copy, "复制路径", "", false, func() {
 				a.copyText(a.files.relative(node.Path), "路径")
 			}),
@@ -262,6 +263,7 @@ func (a *app) fileMenuItems(root string, node fileNode) []core.Node {
 		a.menuRow(a.cx, lucide.FolderOpen, "在文件管理器中显示", "", false, func() {
 			a.revealFilePath(localTarget, node.Path)
 		}),
+		a.copyFileItem(node.Path),
 		a.menuRow(a.cx, lucide.Copy, "复制相对路径", "", false, func() {
 			a.copyText(a.files.relative(node.Path), "路径")
 		}),

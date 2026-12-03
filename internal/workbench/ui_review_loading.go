@@ -63,7 +63,7 @@ func (a *app) reviewTransition(cx *core.Scope, body core.Node, forward bool) cor
 			offset.Set(0)
 		}
 	})
-	return core.View{TestID: "review-page-content", Style: core.Style{FlexGrow: 1, FlexShrink: 1,
+	return core.View{TestID: "review-page-content", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1),
 		MinHeight: core.Pt(0), MinWidth: core.Pt(0), Animated: &core.AnimatedStyle{Opacity: opacity, TranslateX: offset}},
 		Children: []core.Node{body}}
 }
@@ -101,7 +101,7 @@ func (a *app) reviewFeedback(cx *core.Scope) core.Node {
 				mark = ui.Spinner{Size: 12, Label: text}
 			}
 			children := []core.Node{mark,
-				core.Text{Content: text, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11, LineHeight: 16},
+				core.Text{Content: text, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11, LineHeight: 16},
 					StyleFunc: ui.Colored(tint)},
 			}
 			if retry != nil {

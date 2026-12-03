@@ -66,7 +66,7 @@ func (a *app) taskFormBody(presets *core.Resource[[]acpPreset], agents *core.Res
 					return st
 				},
 				Children: []core.Node{core.Text{Content: apptext.T(label), MaxLines: 1,
-					Style:     core.Style{FontSize: 10.5, FontWeight: ui.Medium, FlexShrink: 1, MinWidth: core.Pt(0)},
+					Style:     core.Style{FontSize: 10.5, FontWeight: ui.Medium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 					StyleFunc: ui.Colored(colors.Text)}}}
 		}
 		var projectChips []core.Node
@@ -126,7 +126,7 @@ func (a *app) taskFormBody(presets *core.Resource[[]acpPreset], agents *core.Res
 			},
 			TestID: "task-form",
 			Style:  core.Style{Width: a.dialogWidth(viewkit.DialogEditorWidth)},
-			Children: []core.Node{core.Scroll{TestID: "task-form-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+			Children: []core.Node{core.Scroll{TestID: "task-form-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 				core.View{Style: core.Style{Gap: 12, Padding: core.Edges{Right: scrollbarGutter, Bottom: 4}}, Children: []core.Node{
 					core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 10}, Children: []core.Node{
 						core.View{Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(160), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{

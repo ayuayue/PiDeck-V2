@@ -89,7 +89,7 @@ func (a *app) tasksPane() core.Node {
 				Style: ui.FillRest.Merge(core.Style{FlexBasis: core.Pct(0), Gap: 12, Padding: core.All(viewkit.PanelInset)}), Children: []core.Node{
 					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Wrap: core.Wrap, Gap: 12}, Children: []core.Node{
 						core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 4}, Children: filters},
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(180)}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(180)}, Children: []core.Node{
 							a.managementSearch(cx, "task-search", "搜索任务…", query.Get, query.Set),
 						}},
 					}},
@@ -102,11 +102,11 @@ func (a *app) tasksPane() core.Node {
 						}, Children: []core.Node{
 							managementPanel(cx, "task-catalog", ui.FillRest.Merge(core.Style{Padding: core.Edges{Top: 12, Bottom: 12}}), list),
 							core.View{StyleFunc: func() core.Style {
-								st := core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), FlexShrink: 1}
+								st := core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}
 								if wide.Get() {
 									st.Width = core.Pct(38)
 								} else {
-									st.Height, st.MinHeight, st.FlexShrink = core.Pct(45), core.Pt(140), 0
+									st.Height, st.MinHeight, st.FlexShrink = core.Pct(45), core.Pt(140), core.NoShrink
 								}
 								return st
 							}, Children: []core.Node{managementPanel(cx, "task-history-panel", ui.FillRest, a.taskManagementHistory())}},
@@ -129,7 +129,7 @@ func (a *app) taskManagementCard(cx *core.Scope, t *scheduledTask, presets *core
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
 			ui.Icon(lucide.CalendarClock, viewkit.PanelIconSize, colors.Accent),
 			ui.Press{TestID: "task-select-" + t.ID, Label: t.Name, OnPress: func() { a.editTask(t.ID) },
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				Children: []core.Node{core.Text{Content: t.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: viewkit.PanelTextSize, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)}}},
 			ui.Switch{Checked: func() bool { return t.Enabled }, Label: apptext.T("启用定时任务"), TestID: "task-enabled-" + t.ID,
@@ -146,7 +146,7 @@ func (a *app) taskManagementCard(cx *core.Scope, t *scheduledTask, presets *core
 			Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Wrap: core.Wrap, MinWidth: core.Pt(0)}, Children: []core.Node{
 			core.Text{Content: a.taskScheduleText(t), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: viewkit.PanelCaptionSize, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(100)}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FontSize: viewkit.PanelCaptionSize, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(100)}, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Button{Text: apptext.T("运行"), Icon: lucide.Play, Variant: ui.ButtonTinted, Size: ui.SizeSmall, TestID: "task-run-" + t.ID,
 				Disabled: func() bool { return t.LastStatus == taskRunning }, OnPress: func() { a.runTaskNow(t.ID) }},
 			ui.IconButton{Icon: lucide.SquarePen, Label: apptext.T("编辑"), Tint: colors.Accent, TestID: "task-edit-" + t.ID,
@@ -205,7 +205,7 @@ func (a *app) taskManagementHistory() core.Node {
 		return core.View{Style: ui.FillRest, Children: []core.Node{
 			core.View{StyleFunc: func() core.Style {
 				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.All(viewkit.PanelInset),
-					Borders: core.Edges{Bottom: 1}, BorderColor: colors.Line(), FlexShrink: 0}
+					Borders: core.Edges{Bottom: 1}, BorderColor: colors.Line(), FlexShrink: core.NoShrink}
 			}, Children: []core.Node{ui.Icon(lucide.Clock, viewkit.PanelIconSize, colors.Accent),
 				ui.Text(apptext.T("运行历史"), viewkit.PanelTextSize, ui.Semibold, colors.Text)}},
 			core.Scroll{TestID: "task-run-history", Style: ui.FillRest, Children: []core.Node{

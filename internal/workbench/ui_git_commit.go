@@ -31,7 +31,7 @@ func (a *app) gitCommitBox(cx *core.Scope) core.Node {
 	changed := func() int { return len(a.git.state.Get().Files) }
 	amend := a.git.amend.Get
 	conflicted := func() bool { return len(a.git.state.Get().conflicts()) > 0 }
-	return core.View{Style: core.Style{Gap: viewkit.PanelGap, FlexShrink: 0, Padding: core.Edges{Top: viewkit.PanelGap}, Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Line()}}, Children: []core.Node{
+	return core.View{Style: core.Style{Gap: viewkit.PanelGap, FlexShrink: core.NoShrink, Padding: core.Edges{Top: viewkit.PanelGap}, Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Line()}}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(viewkit.PanelControlSize)}, Children: []core.Node{
 			gitSectionTitle(colors, apptext.T("提交")),
 			// Nothing staged means nothing to commit: the count would
@@ -61,7 +61,7 @@ func (a *app) gitCommitBox(cx *core.Scope) core.Node {
 		core.Dynamic(func(*core.Scope) core.Node { return a.recentMessageMenu(a.cx) }),
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 			ui.Checkbox{Checked: amend, OnChange: a.git.amend.Set, Text: apptext.T("修订上次提交"), Label: apptext.T("修订上次提交"),
-				Hint: apptext.T("把这次改动并入上一次提交，不新增提交"), Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}},
+				Hint: apptext.T("把这次改动并入上一次提交，不新增提交"), Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}},
 			ui.Button{Text: apptext.T("全部提交"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "git-commit-all",
 				OnPress:  func() { a.gitCommit(true, false) },
 				Disabled: func() bool { return busy() || conflicted() || msgEmpty() || changed() == 0 }},
@@ -96,7 +96,7 @@ func (a *app) recentMessageMenu(cx *core.Scope) core.Node {
 		items = append(items, base.MenuItem{
 			Label: subject, TestID: "git-msg-recent-item", OnSelect: func() { a.git.msg.Set(subject) },
 			Children: []core.Node{core.Text{Content: subject, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style:     core.Style{FontSize: viewkit.PanelTextSize, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+				Style:     core.Style{FontSize: viewkit.PanelTextSize, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				StyleFunc: ui.Colored(colors.Text)}},
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Height: core.Pt(viewkit.PanelRowHeight),
 				Padding: core.Symmetric(0, 8), CornerRadius: 6},
@@ -111,16 +111,16 @@ func (a *app) recentMessageMenu(cx *core.Scope) core.Node {
 		Label: apptext.T("用最近的提交说明"), TestID: "git-msg-recent",
 		Placement: core.PlaceBottom, Align: core.AlignStart, Offset: 4, Margin: 8,
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Height: core.Pt(viewkit.PanelControlSize),
-			MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Padding: core.Symmetric(0, 5), CornerRadius: 6, FlexShrink: 1},
+			MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Padding: core.Symmetric(0, 5), CornerRadius: 6, FlexShrink: core.Shrink(1)},
 		StyleFunc: func() core.Style {
 			return core.Style{Transition: viewkit.PressMotion, Hover: &core.Style{Background: colors.Hover()},
 				Active: &core.Style{Background: colors.Pressed()}, FocusVisible: ui.FocusRing(a.cx, 2)}
 		},
-		Trigger: core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+		Trigger: core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 			Children: []core.Node{
 				ui.Icon(lucide.Clock, viewkit.PanelDetailIconSize, colors.Muted),
 				core.Text{Content: subjects[0], MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style:     core.Style{FontSize: viewkit.PanelCaptionSize, FlexShrink: 1, MinWidth: core.Pt(0)},
+					Style:     core.Style{FontSize: viewkit.PanelCaptionSize, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 					StyleFunc: ui.Colored(colors.Muted)},
 				ui.Icon(lucide.ChevronDown, 12, colors.Faint),
 			}},

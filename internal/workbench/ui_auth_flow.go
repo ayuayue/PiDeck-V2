@@ -27,7 +27,7 @@ func (a *app) authFlowDialog() core.Node {
 			StyleFunc: func() core.Style {
 				return core.Style{Width: a.dialogWidth(), MaxWidth: core.Pt(640), MaxHeight: dialogHeight(cx, 660)}
 			},
-			Children: []core.Node{core.Scroll{TestID: "auth-flow-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+			Children: []core.Node{core.Scroll{TestID: "auth-flow-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 				core.View{Style: core.Style{Gap: 12, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 					core.Dynamic(func(*core.Scope) core.Node {
 						view := a.authUI.Flow.Get()

@@ -83,7 +83,7 @@ func resourceBodyPreview(cx *core.Scope, body string) core.Node {
 	if len(runes) > 6000 {
 		body = string(runes[:6000]) + "…"
 	}
-	return core.Text{Content: body, Selectable: core.SelectableOn, Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, MaxWidth: core.Pt(680), FlexShrink: 1, MinWidth: core.Pt(0)},
+	return core.Text{Content: body, Selectable: core.SelectableOn, Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, MaxWidth: core.Pt(680), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 		StyleFunc: ui.Colored(ui.ColorsOf(cx).Text)}
 }
 

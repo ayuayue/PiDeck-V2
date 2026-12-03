@@ -24,7 +24,7 @@ func (a *app) managedSessionRow(cx *core.Scope, sess func() *session, agentName 
 		ui.Checkbox{LabelFunc: func() string { return apptext.T("选择会话：%s", s.title.Get()) }, TestID: "managed-select-" + s.ID,
 			Checked: func() bool { return m.selected.Get()[s.ID] }, Disabled: a.sessionManagerLocked,
 			OnChange: func(on bool) { a.toggleManagedSession(s.ID, on) }},
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
 			core.Text{ContentFunc: s.title.Get, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 				Style: core.Style{FontSize: 13, LineHeight: 18, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Wrap: core.Wrap, Gap: 8}, Children: []core.Node{

@@ -55,11 +55,11 @@ func sheetFrame(cx *core.Scope, s sheetSpec) core.Node {
 	}
 	colors := ui.ColorsOf(cx)
 	return core.Show{When: s.open, Then: func(cx *core.Scope) core.Node {
-		return core.View{TestID: s.testID, Style: core.Style{Direction: core.Column, Width: core.Pt(paneWidth(cx)), FlexShrink: 0,
+		return core.View{TestID: s.testID, Style: core.Style{Direction: core.Column, Width: core.Pt(paneWidth(cx)), FlexShrink: core.NoShrink,
 			MinHeight: core.Pt(0), Background: colors.Surface(), Borders: core.Edges{Left: 1},
 			BorderColors: core.EdgeColors{Left: colors.Line()}}, Children: []core.Node{
 			paneHead(cx, s.testID, s.title, s.close),
-			core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0),
+			core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0),
 				Padding: core.Symmetric(8, 12), Gap: 6}, Children: s.body},
 			paneFooter(cx, s.footer),
 		}}
@@ -73,7 +73,7 @@ func paneHead(cx *core.Scope, testID, title string, close func()) core.Node {
 		Padding: core.Symmetric(6, 12), Borders: core.Edges{Bottom: 1},
 		BorderColors: core.EdgeColors{Bottom: colors.Line()}}, Children: []core.Node{
 		core.Text{Content: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-			Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, FontWeight: ui.Semibold},
+			Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: ui.Semibold},
 			StyleFunc: ui.Colored(colors.Text)},
 		core.View{OnPress: func(core.PressEvent) { close() }, Role: core.RoleButton, Label: apptext.T("关闭"),
 			TestID: testID + "-pane-close",

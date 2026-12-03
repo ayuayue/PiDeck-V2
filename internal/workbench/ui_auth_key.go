@@ -56,7 +56,7 @@ func (a *app) authKeyField() core.Node {
 					return ui.Input{Value: a.authKeyText.Get, OnChange: func(value string) { a.authKeyText.Set(value); a.authUI.Error.Set("") },
 						Masked: !a.authUI.ShowKey.Get(), Disabled: a.authUI.Busy.Get, MaxLength: 16384,
 						Placeholder: apptext.T("粘贴供应商提供的 API Key"), Label: apptext.T("API Key"), TestID: "auth-key-input",
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, OnSubmit: func(string) { a.saveAuthKey() }}
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, OnSubmit: func(string) { a.saveAuthKey() }}
 				}),
 				authActionButton(ui.Button{TextFunc: func() string {
 					if a.authUI.ShowKey.Get() {

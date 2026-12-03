@@ -321,7 +321,7 @@ func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.N
 			Title:        apptext.T("生成图片"),
 			TestID:       "image-dialog",
 			Style:        core.Style{Width: a.dialogWidth(viewkit.DialogEditorWidth)},
-			Children: []core.Node{a.scrollStashFor("imageDialog:1").Bind(cx, core.Scroll{TestID: "image-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: 1},
+			Children: []core.Node{a.scrollStashFor("imageDialog:1").Bind(cx, core.Scroll{TestID: "image-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)},
 				StyleFunc: func() core.Style { return core.Style{MaxHeight: dialogBodyHeight(cx, viewkit.DialogManagerBodyHeight)} },
 				Children: []core.Node{
 					core.View{Style: core.Style{Gap: 12, Padding: core.Edges{Right: scrollbarGutter, Bottom: 8}}, Children: body}}})},

@@ -17,7 +17,7 @@ func (a *app) transcriptImageTile(img remotewire.Image) core.Node {
 		return preview
 	}
 	return core.View{Role: core.RoleButton, Label: apptext.T("查看图片"), TestID: "transcript-image-tile",
-		Style: core.Style{FlexShrink: 0}, OnPress: func(core.PressEvent) {
+		Style: core.Style{FlexShrink: core.NoShrink}, OnPress: func(core.PressEvent) {
 			a.transcriptImage.Set(img)
 			a.openPane(paneTranscriptImage)
 		}, Children: []core.Node{preview}}
@@ -31,7 +31,7 @@ func (a *app) transcriptImagePane() core.Node {
 		if len(img.Data) == 0 {
 			return core.View{Style: ui.FillRest}
 		}
-		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			Children: []core.Node{
 				a.paneHeader(firstNonEmpty(img.Name, apptext.T("图片")), "图片预览",
 					ui.Button{Text: apptext.T("另存图片…"), Icon: lucide.Download, Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
@@ -43,7 +43,7 @@ func (a *app) transcriptImagePane() core.Node {
 									}
 								})
 						}}),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
 					Children: []core.Node{core.Image{Source: core.ImageSource{Data: img.Data}, ResizeMode: core.Contain,
 						Label: apptext.T("图片"), TestID: "transcript-image-picture", Style: ui.FillRest}}},
 			}}

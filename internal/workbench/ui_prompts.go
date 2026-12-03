@@ -22,7 +22,7 @@ func (a *app) promptDialog() core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
 		promptSearch := core.NewHolder(cx, func(*core.Scope) core.Node {
-			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 				core.Input{Value: a.promptQuery.Get, OnChange: func(v string) { a.promptWindow.Set(80); a.promptQuery.Set(v) }, Placeholder: apptext.T("搜索标题、正文或标签…"),
 					Label: apptext.T("搜索提示词"), TestID: "prompt-search", AutoFocus: true,
 					Style: core.Style{Height: core.Pt(32), Padding: core.Symmetric(0, 9), CornerRadius: 7, BorderWidth: 1, FontSize: 12},
@@ -58,7 +58,7 @@ func (a *app) promptDialog() core.Node {
 					},
 					Children: []core.Node{
 						core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-							Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12},
+							Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12},
 							StyleFunc: ui.Colored(colors.Text)},
 						ui.Text(fmt.Sprint(count), 10, ui.Regular, colors.Faint),
 					},
@@ -94,10 +94,10 @@ func (a *app) promptDialog() core.Node {
 					},
 					Children: []core.Node{
 						ui.Icon(lucide.ScrollText, 13, colors.Faint),
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
 							core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 								core.Text{Content: item.Title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-									Style:     core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5, FontWeight: ui.Medium},
+									Style:     core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, FontWeight: ui.Medium},
 									StyleFunc: ui.Colored(colors.Text)},
 								ui.Text(item.Category, 9.5, ui.Regular, colors.Faint),
 							}},
@@ -127,16 +127,16 @@ func (a *app) promptDialog() core.Node {
 				Title:        apptext.T("提示词库"),
 				TestID:       "prompt-library",
 				Style:        core.Style{Width: a.dialogWidth(viewkit.DialogWideWidth)},
-				Children: []core.Node{core.View{Style: core.Style{Direction: core.Row, FlexShrink: 1, MinHeight: core.Pt(0), Gap: 10},
+				Children: []core.Node{core.View{Style: core.Style{Direction: core.Row, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Gap: 10},
 					StyleFunc: func() core.Style { return core.Style{Height: dialogBodyHeight(cx, viewkit.DialogManagerBodyHeight)} },
 					Children: []core.Node{
 						core.View{StyleFunc: func() core.Style {
-							return core.Style{Width: core.Pt(156), FlexShrink: 0, Padding: core.Symmetric(6, 2), Gap: 1,
+							return core.Style{Width: core.Pt(156), FlexShrink: core.NoShrink, Padding: core.Symmetric(6, 2), Gap: 1,
 								Background: colors.Inset(), CornerRadius: 8}
 						}, Children: []core.Node{a.scrollStashFor("promptDialog:1").Bind(cx, core.Scroll{Style: ui.FillRest, Children: []core.Node{
 							core.View{Style: core.Style{Gap: 1, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: cats},
 						}})}},
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 6}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 6}, Children: []core.Node{
 							core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 								promptSearch.Place(),
 								hintOf(func() string { return apptext.T("保存当前草稿为提示词") }, ui.IconButton{Icon: lucide.BookmarkPlus, Label: apptext.T("保存当前草稿为提示词"), Size: 32, IconSize: 14,

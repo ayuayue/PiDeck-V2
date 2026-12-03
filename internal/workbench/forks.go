@@ -151,7 +151,7 @@ func (a *app) forkTreeDialog() core.Node {
 				toggle,
 				ui.Icon(lucide.GitBranch, 11, colors.Faint),
 				core.Text{Content: node.Title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12},
+					Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12},
 					StyleFunc: ui.Colored(colors.Text)},
 			}
 			if node.Current {

@@ -64,7 +64,7 @@ func (a *app) diagRuntimeGroup() core.Node {
 					diagFigure("已运行", duration(m.Uptime), colors.Text, colors.Faint),
 				}},
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 						ui.Progress{Value: func() float32 { return share }, Label: apptext.T("堆占用"), TestID: "diag-heap"},
 					}},
 					ui.Button{Text: apptext.T("释放内存"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
@@ -78,7 +78,7 @@ func (a *app) diagRuntimeGroup() core.Node {
 // diagFigure is one number of the runtime row: what it is above, its value
 // below.
 func diagFigure(label, value string, valueColor, labelColor func() core.Color) core.Node {
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 		ui.Text(apptext.T(label), 9.5, ui.Regular, labelColor),
 		ui.Text(value, 13, ui.Semibold, valueColor),
 	}}

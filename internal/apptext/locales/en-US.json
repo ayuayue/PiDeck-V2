@@ -1,4 +1,10 @@
 {
+  "复制文件": "Copy file",
+  "复制文件失败": "Could not copy file",
+  "无效的快捷键": "Invalid shortcut",
+  "无效的快捷键：%s": "Invalid shortcut: %s",
+  "无效的快捷键格式。示例：ctrl+k ctrl+c。": "Invalid shortcut format. Example: ctrl+k ctrl+c.",
+  "连续快捷键用空格分隔，例如 ctrl+k ctrl+c；按 Escape 取消。": "Separate shortcut strokes with spaces, such as ctrl+k ctrl+c; press Escape to cancel.",
   "切换 Agent · %s": "Switch agent · %s",
   "切换会打开关联会话，并将最近对话放入草稿。": "Switching opens a linked session and adds recent conversation to your draft.",
   "以下是来自上一会话的背景记录。请根据记录后的请求继续。": "The following is background from the previous session. Continue with the request after it.",

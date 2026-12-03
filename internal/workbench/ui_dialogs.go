@@ -82,14 +82,14 @@ func (a *app) confirmDialog() core.Node {
 				return core.Style{Width: a.dialogWidth(viewkit.DialogCompactWidth), MaxHeight: dialogHeight(cx, 600)}
 			},
 			Children: []core.Node{
-				core.Scroll{TestID: "confirm-body-scroll", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.Scroll{TestID: "confirm-body-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)}, Children: []core.Node{
 					core.View{Style: core.Style{Gap: viewkit.PanelGap, MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 						core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
 							core.View{TestID: "confirm-tone", StyleFunc: func() core.Style {
-								return core.Style{Width: core.Pt(30), Height: core.Pt(30), CornerRadius: 8, FlexShrink: 0,
+								return core.Style{Width: core.Pt(30), Height: core.Pt(30), CornerRadius: 8, FlexShrink: core.NoShrink,
 									Background: ui.Alpha(tone, 0.10), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
 							}, Children: []core.Node{ui.Icon(icon, 15, tint)}},
-							core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+							core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 								core.Text{ContentFunc: func() string { return a.confirmHead.Get() },
 									Style: core.Style{FontSize: 14, FontWeight: ui.Semibold, LineHeight: 20}, StyleFunc: ui.Colored(colors.Text)},
 								core.Show{When: func() bool { return !a.confirmPrimary }, Then: func(*core.Scope) core.Node {

@@ -51,7 +51,7 @@ func (a *app) acpBadge(s *session) core.Node {
 			}
 			if label != "" {
 				children = append(children, core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Text)})
+					Style: core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Text)})
 			}
 			children = append(children, ui.Icon(lucide.ChevronDown, 9.5, colors.Faint))
 			accessibleLabel := label
@@ -62,7 +62,7 @@ func (a *app) acpBadge(s *session) core.Node {
 			}
 			chip := core.View{OnPress: func(core.PressEvent) { s.acpModeOpen.Update(func(v bool) bool { return !v }) },
 				Role: core.RoleButton, Label: accessibleLabel, TestID: "acp-mode-badge",
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(26), FlexShrink: 0,
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(26), FlexShrink: core.NoShrink,
 					Padding: core.Symmetric(0, 8), CornerRadius: 7, Background: colors.Inset(),
 					Hover: &core.Style{Background: colors.Hover()}},
 				Children: children}
@@ -171,10 +171,10 @@ func (a *app) acpAgentPanel(cx *core.Scope, s *session, preset *acpPreset) core.
 	param := func(label, value string) core.Node {
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 8, Padding: core.Symmetric(2, 8)},
 			Children: []core.Node{
-				core.Text{Content: label, Style: core.Style{FontSize: 10.5, Width: core.Pt(64), FlexShrink: 0},
+				core.Text{Content: label, Style: core.Style{FontSize: 10.5, Width: core.Pt(64), FlexShrink: core.NoShrink},
 					StyleFunc: ui.Colored(colors.Faint)},
 				core.Text{Content: value, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle, Selectable: core.SelectableOn,
-					Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10.5, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+					Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10.5, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 					StyleFunc: ui.Colored(colors.Muted)},
 			}}
 	}
@@ -230,7 +230,7 @@ func (a *app) acpSwitchRow(cx *core.Scope, s *session, option acpConfigOption, d
 	}
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(30),
 		Padding: core.Symmetric(2, 8)}, Children: []core.Node{
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: title},
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: title},
 		ui.Switch{Checked: func() bool { return option.CurrentValue.truthy() },
 			OnChange: func(on bool) { a.chooseACPOption(s, option.ID, acpBoolValue(on)) },
 			Label:    label, Size: ui.SizeSmall, Disabled: func() bool { return disabled },
@@ -312,7 +312,7 @@ func (a *app) acpDialog() core.Node {
 				TestID:       "acp-dialog",
 				Style:        core.Style{Width: a.dialogWidth()},
 				Children: []core.Node{core.Scroll{TestID: "acp-choices-scroll",
-					Style: core.Style{MinHeight: core.Pt(0), FlexShrink: 1},
+					Style: core.Style{MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)},
 					StyleFunc: func() core.Style {
 						return core.Style{MaxHeight: dialogBodyHeight(cx, viewkit.DialogManagerBodyHeight)}
 					},

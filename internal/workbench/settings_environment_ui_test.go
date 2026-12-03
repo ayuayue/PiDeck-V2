@@ -49,7 +49,7 @@ func settingsEnvironmentFixture(t *testing.T, dark bool, language string) (*nsgo
 		}
 		return core.View{Style: ui.FillRest.Merge(core.Style{FontFamily: cx.Theme().Sans, Padding: core.All(20)}),
 			StyleFunc: ui.Filled(ui.ColorsOf(cx).Background), Children: []core.Node{
-				core.View{Style: core.Style{Width: core.Pt(420), MaxWidth: core.Pct(100), FlexGrow: 1, FlexShrink: 1},
+				core.View{Style: core.Style{Width: core.Pt(420), MaxWidth: core.Pct(100), FlexGrow: 1, FlexShrink: core.Shrink(1)},
 					Children: []core.Node{built.settingsEnv()}},
 			}}
 	}, nsgotest.Size(960, 640), nsgotest.Environment(core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop}))

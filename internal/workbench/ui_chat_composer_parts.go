@@ -34,7 +34,7 @@ func (a *app) composerAccessory(s *session) chat.View {
 				parts = append(parts, chip)
 			}
 			return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, MinWidth: core.Pt(0),
-				FlexShrink: 1, Overflow: core.Hidden}, Children: parts}
+				FlexShrink: core.Shrink(1), Overflow: core.Hidden}, Children: parts}
 		})
 	}
 }
@@ -56,7 +56,7 @@ func (a *app) composerModelControls(s *session) chat.View {
 				controls = append(controls, a.modelMenu(s, s.modelOpen), a.effortPicker(s))
 			}
 			return core.View{TestID: "composer-model-controls",
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: controls}
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: controls}
 		})
 	}
 }
@@ -189,7 +189,7 @@ func (a *app) composerFooter(s *session) chat.View {
 		colors := ui.ColorsOf(cx)
 		progress := core.NewMemo(cx, func() string { return a.composerProgressLabel(s) })
 		project := base.Tooltip{Trigger: a.projectMenu(s, s.projectOpen),
-			Style: core.Style{MinWidth: core.Pt(0), MaxWidth: core.Pt(220), FlexShrink: 1}, Delay: 250 * time.Millisecond,
+			Style: core.Style{MinWidth: core.Pt(0), MaxWidth: core.Pt(220), FlexShrink: core.Shrink(1)}, Delay: 250 * time.Millisecond,
 			Children: []core.Node{hintCard(cx, func() string {
 				if !s.loaded.Get() || len(s.turns.Get()) > 0 {
 					return apptext.T("会话目录已固定；切换目录请新建会话。")
@@ -197,7 +197,7 @@ func (a *app) composerFooter(s *session) chat.View {
 				return apptext.T("项目 · 点一下换")
 			})}}
 		return core.View{TestID: "composer-footer", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 4, MinWidth: core.Pt(0),
-			FlexGrow: 1, FlexShrink: 1, Width: core.Pct(100)}, Children: []core.Node{
+			FlexGrow: 1, FlexShrink: core.Shrink(1), Width: core.Pct(100)}, Children: []core.Node{
 			core.Show{When: func() bool { return s.readySig.Get() }, Then: func(*core.Scope) core.Node {
 				return core.View{TestID: "pi-ready", Label: apptext.T("pi 就绪"),
 					StyleFunc: func() core.Style {
@@ -206,13 +206,13 @@ func (a *app) composerFooter(s *session) chat.View {
 			}},
 			core.Show{When: func() bool { return progress.Get() != "" }, Then: func(*core.Scope) core.Node {
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5,
-					MinWidth: core.Pt(0), FlexShrink: 1}, Children: []core.Node{
+					MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 					viewkit.ActivityIndicator(viewkit.PanelMicroSize, progress.Get, "composer-operation-progress", a.reduceEffects.Get),
 					core.Text{ContentFunc: progress.Get, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FontSize: viewkit.PanelMicroSize, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+						Style: core.Style{FontSize: viewkit.PanelMicroSize, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 				}}
 			}},
-			core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 1, MaxWidth: core.Pct(45)}, Children: []core.Node{project}},
+			core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), MaxWidth: core.Pct(45)}, Children: []core.Node{project}},
 			a.composerBranchPicker(s),
 			a.composerBackendPicker(s),
 			a.personaChip(s),
@@ -221,7 +221,7 @@ func (a *app) composerFooter(s *session) chat.View {
 				return notice != "" && notice != progress.Get()
 			}, Then: func(cx *core.Scope) core.Node {
 				return core.Text{ContentFunc: func() string { return shorten(s.notice.Get(), 40) }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 10}, StyleFunc: ui.Colored(colors.Faint)}
+					Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 10}, StyleFunc: ui.Colored(colors.Faint)}
 			}},
 			core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}},
 			a.composerMetricsNode(s),
@@ -265,7 +265,7 @@ func (a *app) pastedTextStrip(s *session) core.Node {
 			idx, file := i, f
 			chips = append(chips, core.View{TestID: "paste-file-chip",
 				StyleFunc: func() core.Style {
-					return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Height: core.Pt(26), FlexShrink: 0,
+					return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Height: core.Pt(26), FlexShrink: core.NoShrink,
 						Padding: core.Edges{Left: 8, Right: 2}, CornerRadius: 8, BorderWidth: 1, BorderColor: colors.Line(),
 						Background: colors.Inset()}
 				},
@@ -273,7 +273,7 @@ func (a *app) pastedTextStrip(s *session) core.Node {
 					ui.Icon(lucide.FileText, 12, colors.Muted),
 					core.Text{Content: file.Name + " · " + viewkit.FileSize(int64(file.Bytes)), MaxLines: 1,
 						EllipsizeMode: core.EllipsizeTail,
-						Style:         core.Style{FontSize: 11, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+						Style:         core.Style{FontSize: 11, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 					hintOf(func() string { return apptext.T("移除") }, a.pressIcon(lucide.X, apptext.T("移除"), 20, 10, nil,
 						func() { a.dropPastedText(s, idx) }, "paste-file-remove")),
 				}})
@@ -286,7 +286,7 @@ func (a *app) pastedTextStrip(s *session) core.Node {
 // corner control takes it back out of the composer.
 func (a *app) attachmentTile(cx *core.Scope, img remotewire.Image, remove func()) core.Node {
 	colors := ui.ColorsOf(cx)
-	return core.View{Style: core.Style{Width: core.Pt(64), Height: core.Pt(64), FlexShrink: 0}, Children: []core.Node{
+	return core.View{Style: core.Style{Width: core.Pt(64), Height: core.Pt(64), FlexShrink: core.NoShrink}, Children: []core.Node{
 		core.View{OnPress: func(core.PressEvent) { a.attachPreview.Set(img) },
 			Role: core.RoleButton, Label: apptext.T("查看图片"), TestID: "attach-image",
 			StyleFunc: func() core.Style {

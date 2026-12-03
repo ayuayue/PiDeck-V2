@@ -47,7 +47,7 @@ func (c composerChip) node() core.Node {
 		}
 		if c.Label != nil {
 			children = append(children, core.Text{ContentFunc: c.Label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Text)})
+				Style: core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Text)})
 		}
 		if c.Caret {
 			children = append(children, ui.Icon(lucide.ChevronDown, 9.5, colors.Faint))
@@ -64,7 +64,7 @@ func (c composerChip) node() core.Node {
 			},
 			Role: core.RoleButton, Label: label, TestID: c.TestID, Disabled: c.Disabled,
 			StyleFunc: func() core.Style {
-				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(26), FlexShrink: 0,
+				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(26), FlexShrink: core.NoShrink,
 					Padding: core.Symmetric(0, 7), CornerRadius: 7, Transition: viewkit.PressMotion,
 					Hover:        &core.Style{Background: colors.Hover()},
 					FocusVisible: ui.FocusRing(cx, 2)}
@@ -83,7 +83,7 @@ func composerRow(cx *core.Scope, icon func() *core.SVG, title, detail string, ch
 	if icon != nil {
 		children = append(children, ui.Icon(icon, 13, colors.Muted))
 	}
-	body := core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+	body := core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 		core.Text{Content: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 	}}
 	if detail != "" {
@@ -308,7 +308,7 @@ func (a *app) composerModeChip(s *session) core.Node {
 		}
 		return hintOf(func() string { return hint }, core.View{
 			TestID: "agent-mode-chip",
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, Height: core.Pt(26), FlexShrink: 0,
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, Height: core.Pt(26), FlexShrink: core.NoShrink,
 				Padding: core.Edges{Left: 2, Right: 2}, CornerRadius: 7, Background: ui.Alpha(colors.Accent(), 0.13),
 				BorderWidth: 1, BorderColor: ui.Alpha(colors.Accent(), 0.34)},
 			Children: []core.Node{
@@ -325,7 +325,7 @@ func (a *app) composerModeChip(s *session) core.Node {
 							return ui.Icon(icon, 12, ui.ColorsOf(cx).Accent)
 						}),
 						core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-							Style:     core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: 1, FontWeight: ui.Medium},
+							Style:     core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), FontWeight: ui.Medium},
 							StyleFunc: ui.Colored(colors.Text)},
 					}},
 				core.View{OnPress: func(core.PressEvent) { a.setAgentMode(s, modeNormal) },

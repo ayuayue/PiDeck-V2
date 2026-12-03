@@ -166,7 +166,7 @@ func chatTextFixture(t *testing.T, message, kind string) *nsgotest.App {
 			content = a.turnPrompt(s, func() turn { return turn{ID: "long-prompt", Prompt: message, Status: chat.Running} })
 		}
 		return core.Scroll{TestID: "text-scroll", Style: ui.FillRest, Children: []core.Node{
-			core.View{TestID: "text-column", Style: core.Style{Width: core.Pct(100), Padding: core.All(16), FlexShrink: 0}, Children: []core.Node{content}},
+			core.View{TestID: "text-column", Style: core.Style{Width: core.Pct(100), Padding: core.All(16), FlexShrink: core.NoShrink}, Children: []core.Node{content}},
 		}}
 	}, nsgotest.Size(720, 640), nsgotest.Environment(core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop}))
 }

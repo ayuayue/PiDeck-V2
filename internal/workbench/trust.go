@@ -162,7 +162,7 @@ func (a *app) trustDialog() core.Node {
 			StyleFunc: func() core.Style {
 				return core.Style{Width: a.dialogWidth(420), MaxHeight: dialogHeight(cx, 520)}
 			},
-			Children: []core.Node{core.Scroll{TestID: "trust-dialog-body", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)},
+			Children: []core.Node{core.Scroll{TestID: "trust-dialog-body", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{core.View{Style: core.Style{Gap: 8, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 					core.Text{TestID: "trust-dialog-description", ContentFunc: func() string {
 						// The pending project is assigned before each opening.
@@ -197,7 +197,7 @@ func (a *app) trustBar(s *session) core.Node {
 		}
 		colors := ui.ColorsOf(cx)
 		return core.View{TestID: "trust-bar", StyleFunc: func() core.Style {
-			return core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0), FlexShrink: 0,
+			return core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0), FlexShrink: core.NoShrink,
 				Padding: core.Symmetric(4, 12), Margin: core.Edges{Bottom: 8}, CornerRadius: ui.RadiusControl,
 				// Match the reading paper, but keep it opaque: a scrolled
 				// reply must not show through the notice on a wallpaper.
@@ -206,7 +206,7 @@ func (a *app) trustBar(s *session) core.Node {
 			ui.Icon(lucide.ShieldAlert, 13, colors.Warn),
 			// Wrap the action before it squeezes the explanation into a narrow column.
 			core.Text{Content: apptext.T("这个项目还没有被信任，pi 会在里面读写文件。"), TestID: "trust-message",
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pct(50), MinWidth: core.Pt(0), FontSize: 12, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(50), MinWidth: core.Pt(0), FontSize: 12, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)},
 			viewkit.WrappingButton(ui.Button{Text: apptext.T("信任"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "trust-project",
 				OnPress: func() {
 					a.trustProject(ws)

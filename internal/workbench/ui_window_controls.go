@@ -75,7 +75,7 @@ func (a *app) windowControls() core.Node {
 		}
 	}
 	return core.View{TestID: "window-controls", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2,
-		FlexShrink: 0, Margin: core.Edges{Left: 4}}, Children: []core.Node{
+		FlexShrink: core.NoShrink, Margin: core.Edges{Left: 4}}, Children: []core.Node{
 		button(lucide.Minus, "最小化窗口", "window-minimize", false, func() { desktop.MinimizeWindow(cx) }),
 		core.Dynamic(func(*core.Scope) core.Node {
 			if maximized() {

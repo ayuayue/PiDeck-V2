@@ -1,5 +1,25 @@
 # NSGo upgrade
 
+## 2026-12-04 nightly upgrade
+
+PiDeck now pins NSGo to `v0.4.1-nightly.20261202.0.20261203163117-5547d53357c8` (`5547d53357c894191c2afd0cc219ab8ce5cc916d`). This is the current development nightly used by the application, not a stable `v0.4.1` release.
+
+The upstream math and diagram renderers were extracted from the core module, so the matching `github.com/nsgo-dev/nsgo-formula` and `github.com/nsgo-dev/nsgo-diagram` revisions are pinned alongside NSGo. Markdown rendering now installs their `textview.Plugin` implementations; the mobile/Web build keeps formula rendering while retaining the existing diagram size decision. Locale catalog namespaces and generated catalogs were updated for the two extracted modules.
+
+The layout migration replaces numeric `Style.FlexShrink` values with `core.NoShrink` and `core.Shrink(1)`, and updates the newer `SelectChange` and `CollapsiblePanel` APIs. The generated TSX runtime is now the upstream MoeJS runtime through the NSGo dependency graph.
+
+PiDeck also uses three desktop capabilities from this nightly:
+
+* Settings keybindings accept continuous sequences such as `ctrl+k ctrl+c`. Exact and prefix conflicts are rejected, Escape and timeout cancel a pending sequence, and reapplying settings removes obsolete sequence listeners. Existing one-stroke defaults remain unchanged.
+* Local file rows expose absolute paths through native copy-only drag. Local file menus can put an absolute file on the system file clipboard; the result is reported asynchronously and remote/history rows are not exposed as local files.
+* Close-to-tray only hides the main window while a visible tray exists. If the tray is unavailable, closing follows the normal quit/unsaved-file guard instead of hiding an unreachable window.
+
+Other upstream capabilities were reviewed but not forced into PiDeck where there is no corresponding product behavior or signal to bind (for example multi-thumb sliders, reactive editor language functions, battery events, and camera/microphone controls). This keeps the upgrade focused and avoids adding configuration or platform behavior without an application owner.
+
+Targeted validation covers Markdown/viewkit rendering, keybinding normalization/conflicts/router removal, native file clipboard and drag paths, tray close behavior, apptext catalogs, and the affected desktop packages. Full cross-platform release builds remain a CI/release concern.
+
+## Previous upgrade
+
 PiDeck V2 was upgraded from the pseudo-version:
 
 ```text

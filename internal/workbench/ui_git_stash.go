@@ -91,12 +91,12 @@ func (a *app) gitStashDialog() core.Node {
 				Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(40),
 					Padding: core.Symmetric(4, 6)}, Children: []core.Node{
 					ui.Icon(lucide.Archive, 12, colors.Muted),
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 						core.Text{Content: item.Ref, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10.5}, StyleFunc: ui.Colored(colors.Faint)},
 						core.Text{Content: item.Subject, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 							Style: core.Style{FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
 					}},
-					core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 6, FlexShrink: 1, MaxWidth: core.Pct(100)}, Children: []core.Node{
+					core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 6, FlexShrink: core.Shrink(1), MaxWidth: core.Pct(100)}, Children: []core.Node{
 						ui.Button{Text: apptext.T("弹出"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
 							TestID: fmt.Sprintf("git-stash-pop-%d", idx), Disabled: func() bool { return a.git.busy.Get() != "" },
 							OnPress: func() { a.gitStashAction(req, "pop", item.Ref) }},
@@ -129,7 +129,7 @@ func (a *app) gitStashDialog() core.Node {
 				return core.Style{Width: a.dialogWidth(), MaxHeight: dialogHeight(cx, 560)}
 			},
 			Children: []core.Node{a.scrollStashFor("gitStashDialog:1").Bind(cx, core.Scroll{
-				TestID: "git-stash-list", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)},
+				TestID: "git-stash-list", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{core.View{Style: core.Style{Gap: 8, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 					core.Text{Content: apptext.T("弹出会恢复并从列表移除；应用保留条目；删除只移除条目。"),
 						Style: core.Style{FontSize: 10.5, LineHeight: 16}, StyleFunc: ui.Colored(colors.Faint)},

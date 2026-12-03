@@ -25,7 +25,7 @@ func (a *app) settingsKeys() core.Node {
 		return core.View{Style: ui.FillRest, Children: []core.Node{
 			core.View{Style: core.Style{Gap: 8, Padding: core.Edges{Top: 6, Bottom: 12, Right: viewkit.PanelInset}}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
-					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(260), MinWidth: core.Pt(0),
+					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(260), MinWidth: core.Pt(0),
 						Height: core.Pt(viewkit.PanelControlSize), Padding: core.Symmetric(0, 8), CornerRadius: 6},
 						StyleFunc: func() core.Style {
 							return core.Style{Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder()}
@@ -34,7 +34,7 @@ func (a *app) settingsKeys() core.Node {
 							ui.Icon(lucide.Search, 13, colors.Muted),
 							core.Input{Ref: searchRef, Value: query.Get, OnChange: query.Set, Role: core.RoleSearchField,
 								Placeholder: apptext.T("搜索命令或快捷键"), Label: apptext.T("搜索命令或快捷键"), TestID: "keys-search",
-								Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelLineHeight), FontSize: viewkit.PanelTextSize},
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(viewkit.PanelLineHeight), FontSize: viewkit.PanelTextSize},
 								StyleFunc: func() core.Style {
 									return core.Style{Color: colors.Text(), PlaceholderColor: colors.Muted(), CaretColor: colors.Text(), SelectionColor: colors.Now().Selection, FocusVisible: ui.FocusRing(cx, 2)}
 								}},
@@ -50,7 +50,7 @@ func (a *app) settingsKeys() core.Node {
 							a.askConfirmPrimary(apptext.T("恢复所有默认快捷键？"), apptext.T("这会清除所有自定义键位和取消绑定的设置，包括当前筛选之外的命令。"), apptext.T("全部恢复默认"), a.resetKeybindings)
 						}},
 				}},
-				core.Text{Content: apptext.T("mod 在 macOS 上是 Command，在其他平台上是 Ctrl。示例：mod+shift+g、ctrl+tab、f5。"),
+				core.Text{Content: apptext.T("mod 在 macOS 上是 Command，在其他平台上是 Ctrl。示例：mod+shift+g、ctrl+tab、f5。") + "\n" + apptext.T("连续快捷键用空格分隔，例如 ctrl+k ctrl+c；按 Escape 取消。"),
 					Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)},
 			}},
 			core.Dynamic(func(cx *core.Scope) core.Node {
@@ -135,12 +135,16 @@ func (a *app) settingsKeyRow(command appCommand) core.Node {
 		}
 		commit := func() {
 			value := strings.TrimSpace(draft.GetUntracked())
+			if value != "" && normalizeKey(value) == "" {
+				failure.Set(apptext.T("无效的快捷键格式。示例：ctrl+k ctrl+c。"))
+				return
+			}
 			if normalizeKey(value) == a.effectiveKey(command.ID) {
 				draft.Set(a.effectiveKey(command.ID))
 				failure.Set("")
 				return
 			}
-			if other := a.keymap[normalizeKey(value)]; value != "" && other != "" && other != command.ID {
+			if other := keybindingConflict(a.keymap, normalizeKey(value), command.ID); value != "" && other != "" {
 				label := other
 				for _, candidate := range a.commandList() {
 					if candidate.ID == other {
@@ -166,8 +170,8 @@ func (a *app) settingsKeyRow(command appCommand) core.Node {
 				}
 				return core.Style{Color: colors.Text(), Background: colors.Field(), BorderColor: border, PlaceholderColor: colors.Muted(), CaretColor: colors.Text(), SelectionColor: colors.Now().Selection, FocusVisible: ui.FocusRing(cx, 2)}
 			}}
-		control := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 8, Width: core.Pt(312), MaxWidth: core.Pct(100), FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
+		control := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 8, Width: core.Pt(312), MaxWidth: core.Pct(100), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
 				field,
 				core.Show{When: func() bool { return failure.Get() != "" }, Then: func(*core.Scope) core.Node {
 					return core.Text{ContentFunc: failure.Get, TestID: "key-error-" + command.ID,

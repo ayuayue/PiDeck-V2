@@ -56,7 +56,7 @@ func (b *diagBrowser) managementView(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	actionRow := func(title string, description func() string, control core.Node) core.Node {
 		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(14, 2)}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(260), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(260), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
 				ui.Text(title, 12.5, ui.Semibold, colors.Text),
 				core.Text{ContentFunc: description, Style: core.Style{FontSize: 11.5, LineHeight: 17}, StyleFunc: ui.Colored(colors.Muted)},
 			}},
@@ -92,7 +92,7 @@ func (b *diagBrowser) managementView(cx *core.Scope) core.Node {
 				} else if b.notice.Get() != "" {
 					tone = colors.Up()
 				}
-				return core.Style{FontSize: 12, LineHeight: 18, Color: tone, MinWidth: core.Pt(0), FlexShrink: 1}
+				return core.Style{FontSize: 12, LineHeight: 18, Color: tone, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}
 			}},
 		}},
 		core.Scroll{TestID: "diag-log-management-actions", Style: ui.FillRest, Children: []core.Node{

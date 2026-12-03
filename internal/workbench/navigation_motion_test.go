@@ -176,7 +176,7 @@ func TestTabRevealIgnoresSupersededSelection(t *testing.T) {
 		built = &app{cx: cx, activeID: core.NewSignal(cx, "0"), activePane: core.NewSignal(cx, ""), reduceEffects: core.NewSignal(cx, false)}
 		var tabs []core.Node
 		for i := 0; i < 12; i++ {
-			tabs = append(tabs, core.View{Ref: built.tabRef(fmt.Sprint(i)), Style: core.Style{Width: core.Pt(120), Height: core.Pt(30), FlexShrink: 0}})
+			tabs = append(tabs, core.View{Ref: built.tabRef(fmt.Sprint(i)), Style: core.Style{Width: core.Pt(120), Height: core.Pt(30), FlexShrink: core.NoShrink}})
 		}
 		return core.Scroll{Horizontal: true, TestID: "motion-strip", Style: core.Style{Width: core.Pt(240), Height: core.Pt(40)},
 			Children: []core.Node{core.View{Style: core.Style{Direction: core.Row}, Children: tabs}}}

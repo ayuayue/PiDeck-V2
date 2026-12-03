@@ -168,7 +168,7 @@ func (a *mobileApp) transcriptList() core.Node {
 			core.Show{When: a.findOpen.Get, Then: func(cx *core.Scope) core.Node { return a.findBar(cx, matches.Get, selected, move) }},
 			navigation,
 			core.List{Ref: a.scroll, TestID: "mobile-transcript-list", Alignment: core.ListAlignEnd,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Padding: core.Edges{Top: 14, Bottom: 20, Left: 14, Right: 14}},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Edges{Top: 14, Bottom: 20, Left: 14, Right: 14}},
 				Gap:   12, EstimatedSize: 56, ScrollEventThrottle: 120 * time.Millisecond,
 				OnScroll: func(e core.ScrollEvent) {
 					a.atBottom.Set(e.Offset.Y+e.Size.Height >= e.ContentSize.Height-90)
@@ -223,6 +223,6 @@ func truncatedTranscriptRow(colors ui.Colors) core.Node {
 		Padding: core.Symmetric(6, 10), CornerRadius: ui.RadiusControl, Background: colors.Inset()}, Children: []core.Node{
 		ui.Icon(lucide.Scissors, 12, colors.Faint),
 		core.Text{Content: apptext.T("有一条消息太长，只带了前面一部分。"), MaxLines: 2,
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Faint)},
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Faint)},
 	}}
 }

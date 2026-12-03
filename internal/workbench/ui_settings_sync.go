@@ -240,7 +240,7 @@ func (a *app) settingsSyncDialog() core.Node {
 							return apptext.T("进行中")
 						}
 						return form.status.Get()
-					}, Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+					}, Style: core.Style{FontSize: 12, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 				}},
 			}, Footer: []core.Node{
 				ui.Button{Text: apptext.T("关闭"), Variant: ui.ButtonGhost, TestID: "sync-close", Disabled: form.busy.Get, OnPress: a.closeSettingsSync},

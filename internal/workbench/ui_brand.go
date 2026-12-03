@@ -12,7 +12,7 @@ import (
 )
 
 func logoMark(style string, custom brandImage, size core.Points, testID string) core.Node {
-	frame := core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: 0}
+	frame := core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: core.NoShrink}
 	if style == logoStyleCustom {
 		if custom.svg != nil {
 			return core.SVGView{SVG: custom.svg, Label: apptext.T("自定义 Logo"), TestID: testID, Style: frame}
@@ -72,15 +72,15 @@ func (a *app) brand() core.Node {
 			return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 9,
 				MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: []core.Node{
 				a.brandMark(30, "rail-brand-logo"),
-				core.View{Style: core.Style{Gap: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.View{Style: core.Style{Gap: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)}, Children: []core.Node{
 						core.Text{ContentFunc: func() string {
 							_ = a.brandNameRev.Get()
 							return resolveBrandName(a.cfg.AppDisplayName)
 						}, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 							TestID: "rail-brand-name", Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 15, FontWeight: ui.Bold,
-								LetterSpacing: 0.4, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Text)},
-						core.View{Style: core.Style{Padding: core.Symmetric(1, 5), CornerRadius: 4, FlexShrink: 0,
+								LetterSpacing: 0.4, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Text)},
+						core.View{Style: core.Style{Padding: core.Symmetric(1, 5), CornerRadius: 4, FlexShrink: core.NoShrink,
 							BorderWidth: 1, BorderColor: colors.Border()}, Children: []core.Node{
 							core.Text{Content: "v" + brandVersion(), TestID: "rail-brand-version",
 								Style: core.Style{FontSize: 10, FontWeight: ui.Regular}, StyleFunc: ui.Colored(colors.Faint)},
@@ -88,14 +88,14 @@ func (a *app) brand() core.Node {
 						a.updateCountBadge("brand-update-count"),
 					}},
 					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, MinWidth: core.Pt(0)}, Children: []core.Node{
-						core.View{Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), FlexShrink: 0, CornerRadius: 3, Background: tone}},
+						core.View{Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), FlexShrink: core.NoShrink, CornerRadius: 3, Background: tone}},
 						core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-							Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10.5, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+							Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10.5, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 					}},
 				}},
 			}}
 		}),
-		Children: []core.Node{core.Scroll{TestID: "brand-info-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: 1},
+		Children: []core.Node{core.Scroll{TestID: "brand-info-scroll", Style: core.Style{MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)},
 			StyleFunc: func() core.Style {
 				return core.Style{MaxHeight: core.Pt(min(640, max(0, a.cx.Env().Window().Height-120)))}
 			}, Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node { return a.brandInfo(cx) })}}},
@@ -183,7 +183,7 @@ func (a *app) brandingGroup(colors ui.Colors) core.Node {
 		core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(6, 2)}, Children: []core.Node{
 			a.brandMark(28, "brand-preview"),
 			core.Text{ContentFunc: func() string { _ = a.brandNameRev.Get(); return resolveBrandName(a.cfg.AppDisplayName) },
-				MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: 12, FontFamily: viewkit.MonoFont(), MinWidth: core.Pt(0), FlexShrink: 1, FlexGrow: 1}, StyleFunc: ui.Colored(colors.Text)},
+				MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: 12, FontFamily: viewkit.MonoFont(), MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), FlexGrow: 1}, StyleFunc: ui.Colored(colors.Text)},
 			ui.Button{Text: apptext.T("恢复默认品牌"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "brand-reset", OnPress: a.resetBrand},
 		}},
 	)

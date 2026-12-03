@@ -61,7 +61,7 @@ func (a *app) fileSearchDialog() core.Node {
 						Children: []core.Node{
 							ui.Icon(lucide.FileText, 12, colors.Muted),
 							core.Text{Content: hit.File, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-								Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11},
+								Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11},
 								StyleFunc: ui.Colored(colors.Muted)},
 							core.Text{Content: fmt.Sprintf("%d", counts[hit.File]), Style: core.Style{FontSize: 9.5},
 								StyleFunc: ui.Colored(colors.Faint)},
@@ -87,7 +87,7 @@ func (a *app) fileSearchDialog() core.Node {
 						core.Text{Content: fmt.Sprintf("%d", hit.Line), Style: core.Style{Width: core.Pt(42 * core.Points(max(1, cx.Env().FontScale()))), TextAlign: core.TextAlignEnd,
 							FontFamily: viewkit.MonoFont(), FontSize: 10}, StyleFunc: ui.Colored(colors.Faint)},
 						core.Text{Content: hit.Text, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-							Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11},
+							Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11},
 							StyleFunc: ui.Colored(colors.Text)},
 					}})
 			}
@@ -123,14 +123,14 @@ func (a *app) fileSearchDialog() core.Node {
 				StyleFunc: func() core.Style {
 					return core.Style{Width: a.dialogWidth(), MaxHeight: dialogHeight(cx, 620)}
 				},
-				Children: []core.Node{core.View{Style: core.Style{Gap: 8, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+				Children: []core.Node{core.View{Style: core.Style{Gap: 8, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 						core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{input.Place()}},
 						ui.Button{Text: apptext.T("搜索"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "file-search-go",
 							OnPress: a.runFileSearch},
 					}},
 					a.scrollStashFor("fileSearchDialog:1").Bind(cx, core.Scroll{TestID: "file-search-results",
-						Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+						Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 							core.View{Style: core.Style{Gap: 6, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: body},
 						}}),
 				}}},

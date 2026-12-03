@@ -3,8 +3,8 @@
 package ja
 
 import (
-	diagramlocales "github.com/nsgo-dev/nsgo/base/diagram/locales"
-	formulalocales "github.com/nsgo-dev/nsgo/base/formula/locales"
+	nsgodiagramlocales "github.com/nsgo-dev/nsgo-diagram/locales"
+	nsgoformulalocales "github.com/nsgo-dev/nsgo-formula/locales"
 	baselocales "github.com/nsgo-dev/nsgo/base/locales"
 	terminallocales "github.com/nsgo-dev/nsgo/base/terminal/locales"
 	textviewlocales "github.com/nsgo-dev/nsgo/base/textview/locales"
@@ -25,7 +25,7 @@ var Catalog = i18n.NewCatalog("ja")
 
 // The messages this package supplies to others.
 func init() {
-	diagramlocales.Supply("ja", diagramlocales.Translation{
+	nsgodiagramlocales.Supply("ja", nsgodiagramlocales.Translation{
 		Texts: map[string]string{
 			"diagram": "図",
 		},
@@ -33,7 +33,7 @@ func init() {
 			return title + "：" + description
 		},
 	})
-	formulalocales.Supply("ja", formulalocales.Translation{
+	nsgoformulalocales.Supply("ja", nsgoformulalocales.Translation{
 		Texts: map[string]string{
 			"formula":              "数式",
 			"accentHat":            "ハット",

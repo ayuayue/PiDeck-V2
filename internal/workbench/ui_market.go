@@ -50,7 +50,7 @@ func (a *app) pluginMarketDialog() core.Node {
 			}
 			row := []core.Node{
 				ui.Icon(lucide.Bot, 14, colors.Muted),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: texts},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: texts},
 			}
 			if entry.External {
 				row = append(row, ui.Button{Text: apptext.T("打开项目"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "market-project-" + entry.ID, OnPress: func() { a.cx.OpenURL(entry.URL, nil) }})
@@ -106,7 +106,7 @@ func (a *app) pluginMarketDialog() core.Node {
 				}},
 				ui.Text(apptext.T("PiDeck 条目可安装声明式清单；其他运行时仅打开项目。内置示例可离线安装。"), 11, ui.Regular, colors.Muted),
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 						core.Input{Value: a.marketURL.Get, OnChange: a.marketURL.Set, Placeholder: "https://…/plugins.json",
 							Label: apptext.T("索引链接"), TestID: "market-url", AutoFocus: true,
 							OnSubmit: func(string) { a.loadPluginIndex() },

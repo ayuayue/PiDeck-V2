@@ -53,7 +53,7 @@ func (a *app) authMethodsDialog() core.Node {
 				}, Searchable: true, SearchPlaceholder: apptext.T("搜索供应商"), Empty: apptext.T("没有匹配的供应商"),
 					Placeholder: apptext.T("选择供应商"), Label: apptext.T("供应商"), TestID: "auth-methods-provider", Disabled: a.authUI.Busy.Get,
 					Style: core.Style{Width: core.Pct(100)}},
-				core.Scroll{TestID: "auth-methods-body", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+				core.Scroll{TestID: "auth-methods-body", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 					core.View{Style: core.Style{Gap: 12, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 						core.Dynamic(func(*core.Scope) core.Node {
 							provider, found := matchingAuthProvider(a.authMethods.Get(), selected.Get())

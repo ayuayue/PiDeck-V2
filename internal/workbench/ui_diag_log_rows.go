@@ -37,11 +37,11 @@ func (a *app) diagLogRow(cx *core.Scope, ev diagEvent) core.Node {
 		return st
 	}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
-			core.Text{Content: ev.Time.Local().Format("01-02 15:04:05"), Style: core.Style{FontSize: 10.5, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: ev.Time.Local().Format("01-02 15:04:05"), Style: core.Style{FontSize: 10.5, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Badge{Text: diagLevelLabel(ev.Level), Variant: variant},
-			core.Text{Content: diagCategoryLabel(ev.Category), Style: core.Style{FontSize: 10.5, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: diagCategoryLabel(ev.Category), Style: core.Style{FontSize: 10.5, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Muted)},
 			core.Text{Content: title, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12, LineHeight: 17, FontWeight: weight}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12, LineHeight: 17, FontWeight: weight}, StyleFunc: ui.Colored(colors.Text)},
 			ui.Button{TextFunc: func() string {
 				if expanded.Get() {
 					return apptext.T("收起")
@@ -54,7 +54,7 @@ func (a *app) diagLogRow(cx *core.Scope, ev diagEvent) core.Node {
 		}},
 		core.Show{When: func() bool { return preview != "" && !expanded.Get() }, Then: func(cx *core.Scope) core.Node {
 			return core.Text{TestID: "diag-log-preview-" + ev.ID, Content: preview, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: 11.5, LineHeight: 16, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}
+				Style: core.Style{FontSize: 11.5, LineHeight: 16, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}
 		}},
 		core.Show{When: expanded.Get, Then: func(cx *core.Scope) core.Node {
 			return core.View{TestID: "diag-log-details-" + ev.ID, Style: core.Style{Gap: 4, Padding: core.Edges{Top: 4, Bottom: 4}}, Children: []core.Node{

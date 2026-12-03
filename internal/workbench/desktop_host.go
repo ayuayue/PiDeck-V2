@@ -103,7 +103,7 @@ func (a *app) attachMainWindow() {
 	}
 	a.mainHooked = true
 	w.OnClosing(a.cx, func(c *core.WindowClosing) {
-		if a.quitting || !a.cfg.CloseToTray {
+		if a.quitting || !a.cfg.CloseToTray || a.tray == nil || !a.tray.Visible() {
 			return
 		}
 		c.Cancel()

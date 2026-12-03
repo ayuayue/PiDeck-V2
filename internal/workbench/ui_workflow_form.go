@@ -188,7 +188,7 @@ func (a *app) workflowForm(cx *core.Scope, project func() string, draft *workflo
 				picker("workflow-summary", workflowStepLabel("summary"), summary),
 			}},
 		}},
-		core.View{Style: core.Style{Gap: 6, Padding: core.All(viewkit.PanelInset), FlexShrink: 0}, Children: []core.Node{
+		core.View{Style: core.Style{Gap: 6, Padding: core.All(viewkit.PanelInset), FlexShrink: core.NoShrink}, Children: []core.Node{
 			core.Dynamic(func(*core.Scope) core.Node {
 				message := firstNonEmpty(page.startErr.Get(), validation())
 				if err := profiles.Err(); message == "" && err != nil {

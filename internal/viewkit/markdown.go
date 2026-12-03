@@ -134,8 +134,7 @@ func MarkdownLive(search *textview.Search, text func() string, streaming func() 
 			Selectable:           true,
 			Highlighter:          hl,
 			OpenLinks:            true,
-			RenderMath:           renderMath,
-			RenderDiagram:        renderDiagram,
+			Plugins:              markdownPlugins(),
 			NoCodeBlockScrollbar: true,
 			CodeBlockActions:     []textview.CodeAction{{ID: textview.CopyAction, Label: apptext.T("复制")}},
 			RenderCodeBlockAction: func(cx *core.Scope, action textview.CodeBlockAction) core.Node {

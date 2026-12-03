@@ -410,7 +410,7 @@ func (a *app) agentDialog() core.Node {
 					},
 					Children: []core.Node{
 						ui.Icon(icon, 15, colors.Muted),
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 							core.Text{Content: apptext.T(agent.Name), Style: core.Style{FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 							core.Text{Content: apptext.T(agent.Description), MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
 								Style: core.Style{FontSize: 10.5, LineHeight: 15}, StyleFunc: ui.Colored(colors.Muted)},
@@ -481,7 +481,7 @@ func (a *app) agentDialog() core.Node {
 				TestID:       "agent-dialog",
 				Style:        core.Style{Width: a.dialogWidth()},
 				Children: []core.Node{core.Scroll{TestID: "agent-choices-scroll",
-					Style: core.Style{MinHeight: core.Pt(0), FlexShrink: 1},
+					Style: core.Style{MinHeight: core.Pt(0), FlexShrink: core.Shrink(1)},
 					StyleFunc: func() core.Style {
 						return core.Style{MaxHeight: dialogBodyHeight(cx, viewkit.DialogManagerBodyHeight)}
 					},

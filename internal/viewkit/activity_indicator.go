@@ -20,7 +20,7 @@ func ActivityIndicator(size core.Points, label func() string, testID string, red
 		colors := ui.ColorsOf(cx)
 		indicator := base.Progress{
 			LabelFunc: label, TestID: testID, Indeterminate: func() bool { return true },
-			Style:      core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: 0},
+			Style:      core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: core.NoShrink},
 			TrackStyle: core.Style{Display: core.DisplayNone},
 		}
 		if cx.Env().ReduceMotion() || (reduce != nil && reduce()) {

@@ -127,7 +127,7 @@ func (a *app) composerMetricsNode(s *session) core.Node {
 		Role:    core.RoleButton, Label: apptext.T("输入框指标"), TestID: "composer-metrics",
 		StyleFunc: func() core.Style {
 			colors := ui.ColorsOf(a.cx)
-			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7, FlexShrink: 1, MinWidth: core.Pt(0),
+			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 				Height: core.Pt(20), Padding: core.Symmetric(0, 6), CornerRadius: 6,
 				Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(a.cx, 2)}
 		},
@@ -138,10 +138,10 @@ func (a *app) composerMetricsNode(s *session) core.Node {
 				for i, group := range a.composerMetricGroups(s) {
 					if i > 0 {
 						children = append(children, core.View{Style: core.Style{Width: core.Pt(1), Height: core.Pt(9),
-							FlexShrink: 0, Background: ui.Alpha(colors.Text(), 0.16)}})
+							FlexShrink: core.NoShrink, Background: ui.Alpha(colors.Text(), 0.16)}})
 					}
 					children = append(children, core.Text{Content: group, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style:     core.Style{FontSize: 10, FlexShrink: 1, MinWidth: core.Pt(0)},
+						Style:     core.Style{FontSize: 10, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 						StyleFunc: ui.Colored(colors.Faint)})
 				}
 				if len(children) == 0 {
@@ -150,7 +150,7 @@ func (a *app) composerMetricsNode(s *session) core.Node {
 						ui.Text(apptext.T("指标"), 10, ui.Regular, colors.Faint)}
 				}
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7,
-					FlexShrink: 1, MinWidth: core.Pt(0)}, Children: children}
+					FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: children}
 			}),
 			core.Show{When: s.busy, Then: func(*core.Scope) core.Node { return ui.Spinner{Size: 9} }},
 		},
@@ -229,7 +229,7 @@ func (a *app) composerMetricChips() core.Node {
 				OnChange: func(bool) { a.toggleComposerMetricGroup(m.ID) },
 				Style: core.Style{Width: core.Pt(220), MaxWidth: core.Pct(100), MinWidth: core.Pt(0),
 					AlignItems: core.AlignStart, Padding: core.Symmetric(5, 0)},
-				Children: []core.Node{core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 1, Gap: 2}, Children: []core.Node{
+				Children: []core.Node{core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), Gap: 2}, Children: []core.Node{
 					ui.Text(apptext.T(m.Label), 11.5, ui.Regular, colors.Text),
 					ui.Text(apptext.T(m.Note), 10.5, ui.Regular, colors.Muted),
 				}}},

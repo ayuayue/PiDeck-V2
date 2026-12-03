@@ -50,9 +50,9 @@ func (a *app) turnView(s *session, t func() turn, index func() int, selection *c
 			return len(tt.Steps) > 0 && !tt.running() && tt.Final != "" && !turnHasNestedAsk(tt)
 		}
 		showProcess := func() bool { return open() || (process() && !foldable()) }
-		return core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 0, Gap: 24}, Children: []core.Node{
+		return core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.NoShrink, Gap: 24}, Children: []core.Node{
 			a.turnPrompt(s, t),
-			core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 0, Gap: 16}, Children: []core.Node{
+			core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.NoShrink, Gap: 16}, Children: []core.Node{
 				core.Show{When: func() bool {
 					tt := t()
 					return !tt.System && (tt.Final != "" || tt.running() || tt.Err != "")
@@ -139,7 +139,7 @@ func (a *app) turnWorkingRow(s *session, cx *core.Scope, t func() turn, now func
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Height: core.Pt(22), Gap: 8}, Children: []core.Node{
 		viewkit.ActivityIndicator(11, activity.Get, "turn-activity-indicator", a.reduceEffects.Get),
 		core.Text{TestID: "turn-activity", ContentFunc: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-			Style: core.Style{FontSize: 13, FontWeight: ui.Medium, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+			Style: core.Style{FontSize: 13, FontWeight: ui.Medium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 	}}
 }
 
@@ -394,15 +394,15 @@ func (a *app) turnMeta(s *session, t func() turn, now func() time.Time) core.Nod
 				if len(row) > 0 {
 					model = append(model, core.Text{Content: "·", Style: faint, StyleFunc: ui.Colored(colors.Faint)})
 				}
-				model = append(model, ui.Tooltip{Text: tt.Model, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0)},
+				model = append(model, ui.Tooltip{Text: tt.Model, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 					Trigger: core.Text{TestID: "turn-model", Content: tt.Model, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 						Style: core.Style{FontSize: a.readingDetailFont(), LineHeight: a.readingDetailLine(), FontFamily: viewkit.MonoFont(),
-							FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Faint)}})
+							FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Faint)}})
 				row = append(row, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4,
-					FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: model})
+					FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100)}, Children: model})
 			}
 			return core.View{TestID: "turn-meta", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 4,
-				FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pct(100), Padding: core.Edges{Left: 4}}, Children: row}
+				FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100), Padding: core.Edges{Left: 4}}, Children: row}
 		},
 	}
 }

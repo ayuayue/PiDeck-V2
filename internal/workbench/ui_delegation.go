@@ -58,7 +58,7 @@ func (a *app) delegationOverviewRow(cx *core.Scope, s *session, d delegation) co
 		Children: []core.Node{
 			ui.Icon(icon, 13, ink),
 			core.Text{Content: firstNonEmpty(d.Detail, d.Name), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: 13, LineHeight: 18, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FontSize: 13, LineHeight: 18, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 			ui.Text(apptext.T(d.state), 10.5, ui.Medium, ink),
 			ui.Icon(lucide.ArrowUpRight, 12, colors.Muted),
 		}}
@@ -76,7 +76,7 @@ func (a *app) delegationPane() core.Node {
 		colors := ui.ColorsOf(cx)
 		// Keep the full history virtualized; results open only on demand.
 		entries := core.NewMemoFunc(cx, func() []delegation { return a.sessionDelegations(s) }, nil)
-		rows := core.List{TestID: "delegate-history-list", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0),
+		rows := core.List{TestID: "delegate-history-list", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0),
 			Padding: core.Edges{Right: scrollbarGutter}}, EstimatedSize: 37,
 			Count: func() int { return len(entries.Get()) }, Key: func(i int) any { return entries.Get()[i].CallID },
 			Empty: ui.Text(apptext.T("没有可识别的子代理或工作流记录。"), 12, ui.Regular, colors.Muted),
@@ -89,15 +89,15 @@ func (a *app) delegationPane() core.Node {
 					return a.delegationHistoryRow(cx, s, list[i])
 				})
 			}}
-		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
+		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
 			Children: []core.Node{
 				core.View{TestID: "delegate-history-heading", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
-					Height: core.Pt(48), MinWidth: core.Pt(0), FlexShrink: 0, Borders: core.Edges{Bottom: 1}, BorderColors: core.EdgeColors{Bottom: colors.Line()}}, Children: []core.Node{
+					Height: core.Pt(48), MinWidth: core.Pt(0), FlexShrink: core.NoShrink, Borders: core.Edges{Bottom: 1}, BorderColors: core.EdgeColors{Bottom: colors.Line()}}, Children: []core.Node{
 					ui.Icon(lucide.Bot, 14, colors.Muted),
 					ui.Text(apptext.T("子代理与工作流"), 13, ui.Semibold, colors.Text),
 					ui.Text(apptext.T("当前会话"), 11, ui.Regular, colors.Muted),
 					core.Text{ContentFunc: s.title.Get, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FontSize: 11, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+						Style: core.Style{FontSize: 11, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
 					ui.Tabular(core.Text{ContentFunc: func() string { return fmt.Sprint(len(entries.Get())) },
 						Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)}),
 				}},
@@ -117,13 +117,13 @@ func (a *app) delegationHistoryRow(cx *core.Scope, s *session, d delegation) cor
 				base.Button{TestID: "delegate-history-toggle-" + d.CallID, Label: firstNonEmpty(d.Detail, d.Name), Expanded: open,
 					OnPress: func(core.PressEvent) { s.toggleProc(key, false) },
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Height: core.Pt(36),
-						FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), CornerRadius: ui.RadiusSmall, Padding: core.Symmetric(0, 4)},
+						FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), CornerRadius: ui.RadiusSmall, Padding: core.Symmetric(0, 4)},
 					StyleFunc: func() core.Style {
 						return core.Style{Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(cx, 2)}
 					}, Children: []core.Node{
 						ui.IconOf(disclosure(open), 11, colors.Muted),
 						core.Text{Content: firstNonEmpty(d.Detail, d.Name), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-							Style: core.Style{FontSize: 12, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+							Style: core.Style{FontSize: 12, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 						ui.Text(apptext.T(d.Action), 10.5, ui.Regular, colors.Muted),
 						ui.Icon(icon, 11, ink),
 						ui.Text(apptext.T(d.state), 11, ui.Medium, ink),

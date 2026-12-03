@@ -50,12 +50,12 @@ func (a *app) queueRow(cx *core.Scope, s *session, msg func() queuedMessage, sou
 	if source == deliveryFollowUp {
 		kind, target, testID = apptext.T("本轮结束"), apptext.T("加入当前回合"), "queue-followup"
 	}
-	mode := core.Node(core.View{Style: core.Style{FlexShrink: 0, Padding: core.Symmetric(2, 5), CornerRadius: 5, Background: colors.Inset()},
+	mode := core.Node(core.View{Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Symmetric(2, 5), CornerRadius: 5, Background: colors.Inset()},
 		Children: []core.Node{ui.Text(kind, 9.5, ui.Medium, colors.Faint)}})
 	if backendOf(s) != "acp" {
 		mode = ui.Tooltip{Text: target, Trigger: base.Button{Label: target, TestID: "queue-switch", Disabled: busy,
 			OnPress: func(core.PressEvent) { a.editQueue(s, msg().ID, source, queueSwitch, editor) },
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: 0,
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink,
 				Padding: core.Symmetric(3, 5), CornerRadius: 5},
 			StyleFunc: func() core.Style {
 				return core.Style{Background: colors.Inset(), Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(cx, 2)}
@@ -65,7 +65,7 @@ func (a *app) queueRow(cx *core.Scope, s *session, msg func() queuedMessage, sou
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(26), MinWidth: core.Pt(0)}, Children: []core.Node{
 			mode,
 			core.Text{ContentFunc: func() string { return viewkit.FirstLine(msg().Text, 120) }, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
 			ui.IconButton{Icon: lucide.Undo2, Label: apptext.T("收回输入框"), Size: 24, IconSize: 12, Disabled: busy,
 				OnPress: func() { a.editQueue(s, msg().ID, source, queueRecall, editor) }, TestID: "queue-retract"},
 			ui.IconButton{Icon: lucide.Trash, Label: apptext.T("删除"), Size: 24, IconSize: 12, Disabled: busy,
@@ -89,7 +89,7 @@ func (a *app) queueImage(cx *core.Scope, image remotewire.Image, id string) core
 	colors := ui.ColorsOf(cx)
 	return base.Button{Label: apptext.T("查看图片"), TestID: id,
 		OnPress: func(core.PressEvent) { a.attachPreview.Set(image) },
-		Style:   core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, CornerRadius: 6, Overflow: core.Hidden},
+		Style:   core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, CornerRadius: 6, Overflow: core.Hidden},
 		StyleFunc: func() core.Style {
 			return core.Style{BorderWidth: 1, BorderColor: colors.Border(), Background: colors.Inset(),
 				Hover: &core.Style{BorderColor: colors.Accent()}, FocusVisible: ui.FocusRing(cx, 2)}

@@ -152,7 +152,7 @@ func (a *app) sessionGroupNode(ws *workspace, group *railSessionGroup, tree rail
 			}, 11, colors.Faint),
 			ui.Icon(lucide.Folder, 12, colors.Muted),
 			core.Text{Content: group.name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: 11.5, FontWeight: ui.Medium, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FontSize: 11.5, FontWeight: ui.Medium, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 		}}
 	return core.View{Style: core.Style{Gap: 1}, Children: []core.Node{
 		base.ContextMenu{Trigger: trigger, PopupStyleFunc: func() core.Style { return a.menuCard(a.cx) }, Children: []core.Node{

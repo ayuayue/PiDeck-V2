@@ -62,7 +62,7 @@ func (a *app) gitTagsDialog() core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
 		tagInput := core.NewHolder(cx, func(*core.Scope) core.Node {
-			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pct(50), MinWidth: core.Pt(0)}, Children: []core.Node{
+			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(50), MinWidth: core.Pt(0)}, Children: []core.Node{
 				core.Input{Value: a.gitTagText.Get, OnChange: a.gitTagText.Set, Placeholder: "v1.0.0", Label: apptext.T("标签名"),
 					TestID: "git-tag-name", OnSubmit: func(string) { a.createGitTag() },
 					Style: core.Style{Padding: core.Symmetric(0, 8), CornerRadius: 6, FontSize: 11.5,
@@ -86,7 +86,7 @@ func (a *app) gitTagsDialog() core.Node {
 						Padding: core.Symmetric(3, 6)}, Children: []core.Node{
 						ui.Icon(lucide.Tag, 12, colors.Muted),
 						core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-							Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11.5},
+							Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 11.5},
 							StyleFunc: ui.Colored(colors.Text)},
 						core.View{OnPress: func(core.PressEvent) { a.copyText(name, "标签") }, Role: core.RoleButton, Label: apptext.T("复制标签") + " " + name,
 							StyleFunc: func() core.Style {
@@ -113,8 +113,8 @@ func (a *app) gitTagsDialog() core.Node {
 				StyleFunc: func() core.Style {
 					return core.Style{Width: a.dialogWidth(), MaxHeight: dialogHeight(cx, 560)}
 				},
-				Children: []core.Node{core.View{Style: core.Style{Gap: 8, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
-					a.scrollStashFor("gitTagsDialog:1").Bind(cx, core.Scroll{TestID: "git-tags-list", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+				Children: []core.Node{core.View{Style: core.Style{Gap: 8, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
+					a.scrollStashFor("gitTagsDialog:1").Bind(cx, core.Scroll{TestID: "git-tags-list", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 						core.View{Style: core.Style{Gap: 1, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: rows}}}),
 					core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 						tagInput.Place(),

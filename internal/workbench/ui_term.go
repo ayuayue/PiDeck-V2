@@ -172,7 +172,7 @@ func (a *app) terminalPanel() core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
 		return core.View{StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, MinHeight: core.Pt(0), FlexShrink: 1, Background: colors.Background(),
+			return core.Style{FlexGrow: 1, MinHeight: core.Pt(0), FlexShrink: core.Shrink(1), Background: colors.Background(),
 				Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Line()}}
 		}, Children: []core.Node{
 			a.terminalHeader(cx),
@@ -208,7 +208,7 @@ func (a *app) terminalHeader(cx *core.Scope) core.Node {
 			Children: []core.Node{
 				ui.Icon(lucide.SquareTerminal, 11.5, colors.Muted),
 				core.Text{ContentFunc: t.Title.Get, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
+					Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Text)},
 				core.Dynamic(func(*core.Scope) core.Node {
 					switch t.state.Get() {
 					case termExited:
@@ -233,11 +233,11 @@ func (a *app) terminalHeader(cx *core.Scope) core.Node {
 		}}
 	}
 	return core.View{StyleFunc: func() core.Style {
-		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, Height: core.Pt(33), FlexShrink: 0,
+		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, Height: core.Pt(33), FlexShrink: core.NoShrink,
 			Padding: core.Edges{Left: 6, Right: 6, Top: 3, Bottom: 3}, Background: colors.Inset(),
 			Borders: core.Edges{Bottom: 1}, BorderColors: core.EdgeColors{Bottom: colors.Line()}}
 	}, Children: []core.Node{
-		core.Scroll{Horizontal: true, HideIndicator: true, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+		core.Scroll{Horizontal: true, HideIndicator: true, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 			Children: []core.Node{base.Tabs{Label: apptext.T("终端"), TestID: "terminal-tabs",
 				OnLayout: selection.measureList, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 3}, Children: []core.Node{
 					selection.indicator("terminal-tab-selection", func() core.Style {
@@ -327,7 +327,7 @@ func (a *app) terminalFindBar(cx *core.Scope) core.Node {
 			StyleFunc: ui.Colored(colors.Faint)}
 	})
 	return core.View{StyleFunc: func() core.Style {
-		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(31), FlexShrink: 0,
+		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(31), FlexShrink: core.NoShrink,
 			Padding: core.Symmetric(0, 8), Background: colors.Raised(), Borders: core.Edges{Bottom: 1},
 			BorderColors: core.EdgeColors{Bottom: colors.Line()}}
 	}, Children: []core.Node{

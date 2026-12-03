@@ -178,7 +178,7 @@ func (b *diagBrowser) logView(cx *core.Scope) core.Node {
 	selectField := func(label, id string, value *core.Signal[string], opts []ui.Option[string]) core.Node {
 		return ui.Select[string]{Label: apptext.T(label), TestID: id, Value: value.Get, Options: opts,
 			Disabled: b.busy.Get, OnChange: func(v string) { value.Set(v); b.notice.Set(""); b.load(true) },
-			Style: core.Style{MinWidth: core.Pt(118), FlexGrow: 1, FlexShrink: 1}}
+			Style: core.Style{MinWidth: core.Pt(118), FlexGrow: 1, FlexShrink: core.Shrink(1)}}
 	}
 	return core.View{TestID: "diag-log-browser", Style: ui.FillRest.Merge(core.Style{Gap: 8}), Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 8}, Children: []core.Node{
@@ -194,7 +194,7 @@ func (b *diagBrowser) logView(cx *core.Scope) core.Node {
 						b.load(true)
 					}
 				}, Disabled: b.busy.Get,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pt(360)}},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pt(360)}},
 			ui.Button{Text: apptext.T("查询"), TestID: "diag-log-search", Variant: ui.ButtonSecondary, Size: ui.SizeSmall, Disabled: b.busy.Get, OnPress: func() { b.load(true) }},
 			ui.Button{TextFunc: func() string {
 				count := 0

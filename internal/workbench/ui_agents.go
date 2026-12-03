@@ -113,7 +113,7 @@ func (a *app) agentsPane() core.Node {
 					return core.Style{Direction: core.Column}
 				}, Children: []core.Node{
 					core.View{TestID: "agent-catalog", StyleFunc: func() core.Style {
-						st := core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), FlexShrink: 1, Gap: 12}
+						st := core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1), Gap: 12}
 						if wide.Get() {
 							st.Width = core.Pct(48)
 						} else {
@@ -165,7 +165,7 @@ func (a *app) agentManagementCard(cx *core.Scope, p agentPersona, source string,
 			Style:     core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 10, MinWidth: core.Pt(0)},
 			StyleFunc: func() core.Style { return core.Style{FocusVisible: ui.FocusRing(cx, -2), CornerRadius: 5} },
 			Children: []core.Node{ui.Icon(icon, viewkit.PanelIconSize, colors.Accent),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
 					core.Text{Content: apptext.T(p.Name), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 						Style: core.Style{FontSize: viewkit.PanelTextSize, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
 					core.Text{Content: apptext.T(p.Description), MaxLines: 2, EllipsizeMode: core.EllipsizeTail,

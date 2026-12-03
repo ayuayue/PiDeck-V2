@@ -139,7 +139,7 @@ func (a *app) gitConflictsRow(cx *core.Scope, count int) core.Node {
 		Children: []core.Node{
 			ui.Icon(lucide.TriangleAlert, viewkit.PanelDetailIconSize, colors.Danger),
 			core.Text{Content: apptext.T("%d 个文件有冲突", count), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: viewkit.PanelTextSize, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)},
+				Style: core.Style{FontSize: viewkit.PanelTextSize, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)},
 			ui.Text(apptext.T("解决…"), viewkit.PanelCaptionSize, ui.Medium, colors.Danger),
 		}}
 }
@@ -220,7 +220,7 @@ func (a *app) gitDirRow(cx *core.Scope, e gitChangeEntry) core.Node {
 				return lucide.FolderOpen()
 			}, viewkit.PanelDetailIconSize, colors.Muted),
 			core.Text{Content: e.Name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
 			gitCount(colors, func() string { return fmt.Sprint(e.Count) }),
 		},
 	}
@@ -268,11 +268,11 @@ func (a *app) gitFileRow(cx *core.Scope, f gitFile, staged bool, depth int) core
 		},
 		Children: []core.Node{
 			core.View{Style: core.Style{Width: core.Pt(16), Height: core.Pt(16), CornerRadius: 4, AlignItems: core.AlignCenter,
-				JustifyContent: core.JustifyCenter, Background: ui.Alpha(tone, 0.13), FlexShrink: 0},
+				JustifyContent: core.JustifyCenter, Background: ui.Alpha(tone, 0.13), FlexShrink: core.NoShrink},
 				Children: []core.Node{ui.Text(f.mark(), viewkit.PanelMicroSize, ui.Medium, func() core.Color { return tone })}},
 			core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 0, FlexShrink: 0}, Children: actions},
+				Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 0, FlexShrink: core.NoShrink}, Children: actions},
 		},
 	}
 	return base.ContextMenu{

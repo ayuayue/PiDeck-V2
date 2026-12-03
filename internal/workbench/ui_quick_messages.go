@@ -91,7 +91,7 @@ func (a *app) quickMessageRows(cx *core.Scope, s *session) core.Node {
 		insert := ui.Press{Label: text + " · " + apptext.T("插入草稿"), TestID: "quick-insert-" + text,
 			Tooltip: hintCard(cx, func() string { return text + " · " + apptext.T("插入草稿") }),
 			OnPress: func() { q.picker.Set(nil); a.insertShortcut(s, text) },
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(32), JustifyContent: core.JustifyCenter,
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(32), JustifyContent: core.JustifyCenter,
 				Padding: core.Symmetric(4, 8), CornerRadius: 6},
 			StyleFunc: func() core.Style {
 				return core.Style{Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(cx, 2)}

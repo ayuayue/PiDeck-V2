@@ -3,8 +3,8 @@
 package ko
 
 import (
-	diagramlocales "github.com/nsgo-dev/nsgo/base/diagram/locales"
-	formulalocales "github.com/nsgo-dev/nsgo/base/formula/locales"
+	nsgodiagramlocales "github.com/nsgo-dev/nsgo-diagram/locales"
+	nsgoformulalocales "github.com/nsgo-dev/nsgo-formula/locales"
 	baselocales "github.com/nsgo-dev/nsgo/base/locales"
 	terminallocales "github.com/nsgo-dev/nsgo/base/terminal/locales"
 	textviewlocales "github.com/nsgo-dev/nsgo/base/textview/locales"
@@ -25,7 +25,7 @@ var Catalog = i18n.NewCatalog("ko")
 
 // The messages this package supplies to others.
 func init() {
-	diagramlocales.Supply("ko", diagramlocales.Translation{
+	nsgodiagramlocales.Supply("ko", nsgodiagramlocales.Translation{
 		Texts: map[string]string{
 			"diagram": "다이어그램",
 		},
@@ -33,7 +33,7 @@ func init() {
 			return title + ": " + description
 		},
 	})
-	formulalocales.Supply("ko", formulalocales.Translation{
+	nsgoformulalocales.Supply("ko", nsgoformulalocales.Translation{
 		Texts: map[string]string{
 			"formula":              "수식",
 			"accentHat":            "햇",

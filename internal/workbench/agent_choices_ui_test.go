@@ -42,7 +42,7 @@ func agentChoicesUIFixture(t *testing.T, control string) (*nsgotest.App, *app) {
 		return core.View{Style: ui.FillRest.Merge(core.Style{Padding: core.All(16), Gap: 12}), Children: []core.Node{
 			node,
 			core.Input{Value: draft.Get, OnChange: draft.Set, TestID: "agent-test-draft", Label: "Draft",
-				Style: core.Style{Height: core.Pt(36), FlexShrink: 0, Background: ui.ColorsOf(cx).Field()}},
+				Style: core.Style{Height: core.Pt(36), FlexShrink: core.NoShrink, Background: ui.ColorsOf(cx).Field()}},
 		}}
 	}, nsgotest.Size(960, 740), nsgotest.Idiom(core.IdiomDesktop))
 	return screen, a

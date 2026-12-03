@@ -264,7 +264,7 @@ func (a *mobileApp) plusRow(icon func() *core.SVG, title, detail, testID string,
 		body = append(body, core.Text{Content: detail, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
 			Style: core.Style{FontSize: 10.5, LineHeight: 15}, StyleFunc: ui.Colored(colors.Faint)})
 	}
-	children = append(children, core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 0}, Children: body})
+	children = append(children, core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 0}, Children: body})
 	if checked {
 		children = append(children, ui.Icon(lucide.Check, 15, colors.Accent))
 	}

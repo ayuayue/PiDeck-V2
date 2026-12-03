@@ -263,13 +263,13 @@ func (a *app) paneView() core.Node {
 			maxWidth = core.Pct(float32(a.chatWidthPct()))
 		}
 		return core.View{TestID: p.TestID, StyleFunc: func() core.Style {
-			return core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0),
+			return core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0),
 				AlignItems: core.AlignCenter, Padding: padding,
 				Background: colors.Background()}
 		}, Children: []core.Node{
 			core.View{TestID: "pane-column", StyleFunc: func() core.Style {
 				return core.Style{Direction: core.Column, Width: core.Pct(100), MaxWidth: maxWidth,
-					FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0)}
+					FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)}
 			}, Children: []core.Node{p.Body()}},
 		}}
 	})
@@ -307,7 +307,7 @@ func (a *app) paneTab(def paneDef) core.Node {
 				return colors.Muted()
 			}),
 			core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 			core.View{TestID: "pane-tab-close-" + def.ID, OnPress: func(core.PressEvent) { a.closePane(def.ID) },
 				Role: core.RoleButton, Label: apptext.T("关闭标签页"),
 				StyleFunc: func() core.Style {
@@ -326,17 +326,17 @@ func (a *app) paneHeader(title, summary string, actions ...core.Node) core.Node 
 		colors := ui.ColorsOf(cx)
 		_ = a.langRev.Get()
 		return core.View{TestID: "pane-header", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(56),
-			Padding: core.Edges{Top: 6, Bottom: 6, Left: 20, Right: 16}, FlexShrink: 0,
+			Padding: core.Edges{Top: 6, Bottom: 6, Left: 20, Right: 16}, FlexShrink: core.NoShrink,
 			Borders: core.Edges{Bottom: 1}, BorderColors: core.EdgeColors{Bottom: colors.Line()}}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
-				ui.Tooltip{Text: apptext.T(title), Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0)}, Trigger: core.Text{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+				ui.Tooltip{Text: apptext.T(title), Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Trigger: core.Text{
 					Content: apptext.T(title), TestID: "pane-header-title", MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FontSize: 14, FontWeight: ui.Semibold, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}},
+					Style: core.Style{FontSize: 14, FontWeight: ui.Semibold, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}},
 				core.Text{Content: apptext.T(summary), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 11.5}, StyleFunc: ui.Colored(colors.Muted)},
 			}},
 			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd,
-				Gap: 6, FlexShrink: 1, MaxWidth: core.Pct(100)}, Children: actions},
+				Gap: 6, FlexShrink: core.Shrink(1), MaxWidth: core.Pct(100)}, Children: actions},
 		}}
 	})
 }

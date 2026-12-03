@@ -182,7 +182,7 @@ func (a *app) sessionHoverBody(cx *core.Scope, s *session, where string) core.No
 	title := core.Text{TestID: "session-hover-title", ContentFunc: func() string {
 		return firstNonEmpty(s.title.Get(), apptext.T("未命名会话"))
 	}, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-		Style:     core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, LineHeight: 18, FontWeight: ui.Semibold},
+		Style:     core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, LineHeight: 18, FontWeight: ui.Semibold},
 		StyleFunc: ui.Colored(colors.Text)}
 	return core.View{TestID: "session-hover-card-" + where, Style: core.Style{Gap: 6}, Children: []core.Node{
 		core.View{Style: core.Style{Gap: 4}, Children: []core.Node{title, a.sessionHoverStateRow(cx, s, colors)}},
@@ -196,7 +196,7 @@ func (a *app) sessionHoverBody(cx *core.Scope, s *session, where string) core.No
 			ui.Icon(lucide.Folder, 11, colors.Faint),
 			core.Text{TestID: "session-hover-dir", ContentFunc: func() string { return s.WS },
 				MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-				Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 10.5},
+				Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: viewkit.MonoFont(), FontSize: 10.5},
 				StyleFunc: ui.Colored(colors.Faint)},
 		}},
 	}}
@@ -228,7 +228,7 @@ func (a *app) sessionHoverMeta(colors ui.Colors, key, label string, value func()
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 		ui.Text(label, 10.5, ui.Regular, colors.Faint),
 		core.Text{TestID: "session-hover-" + key, ContentFunc: value, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
-			Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontFamily: face, FontSize: 10.5},
+			Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: face, FontSize: 10.5},
 			StyleFunc: ui.Colored(colors.Muted)},
 	}}
 }

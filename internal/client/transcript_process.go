@@ -208,11 +208,11 @@ func (a *mobileApp) thinkingRow(cx *core.Scope, m remotewire.Message, live, sele
 		// ones run off the start, as a marquee does.
 		header = append(header, core.Text{Content: tailLine(m.Text, liveThinkingRunes), MaxLines: 1,
 			EllipsizeMode: core.EllipsizeHead,
-			Style:         core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11},
+			Style:         core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11},
 			StyleFunc:     ui.Colored(colors.Faint)})
 	} else if !open() {
 		header = append(header, core.Text{Content: viewkit.FirstLine(m.Text, 80), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Faint)})
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Faint)})
 	} else {
 		header = append(header, core.View{Style: core.Style{FlexGrow: 1}})
 	}

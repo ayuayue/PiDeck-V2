@@ -172,7 +172,7 @@ func (a *app) noteBlock(s *session, step func() turnStep, status func() chat.Sta
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Gap: 7}, Children: []core.Node{
 				mark,
 				core.Text{Content: st.Note, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: a.readingRowFont(), FontWeight: ui.Medium},
+					Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: a.readingRowFont(), FontWeight: ui.Medium},
 					StyleFunc: ui.Colored(colors.Muted)},
 				ui.Text(statusLabel(state), 10, ui.Medium, ink),
 			}},

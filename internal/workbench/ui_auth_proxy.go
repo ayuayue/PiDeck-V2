@@ -53,7 +53,7 @@ func (a *app) authProxyGroup() core.Node {
 		field := func(value func() string, set func(string), label, placeholder, id string) core.Node {
 			return ui.Input{Value: value, OnChange: func(v string) { saveSeq++; set(v); failure.Set(""); saved.Set(false) }, OnSubmit: func(string) { save() }, OnBlur: save,
 				Disabled: a.authUI.Busy.Get, Label: apptext.T(label), Placeholder: placeholder, TestID: id,
-				Style: core.Style{Width: core.Pt(240), FlexShrink: 1, MinWidth: core.Pt(0)}}
+				Style: core.Style{Width: core.Pt(240), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}}
 		}
 		return setGroup("登录与 Agent 代理",
 			setRow("Agent 代理", "登录和之后启动的本机 Agent 共用此设置。留空继承启动环境的代理。", field(address.Get, address.Set, "Agent 代理", "http://127.0.0.1:7890", "auth-proxy-agent")),

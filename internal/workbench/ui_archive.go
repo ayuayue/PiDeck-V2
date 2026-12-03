@@ -66,7 +66,7 @@ func (a *app) archiveDialog() core.Node {
 					Padding: core.Symmetric(2, 6)},
 				Children: []core.Node{
 					ui.Icon(lucide.Archive, 12, colors.Faint),
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 0}, Children: []core.Node{
 						core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 							Style: core.Style{FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
 						core.Show{When: func() bool { return where != "" }, Then: func(*core.Scope) core.Node {

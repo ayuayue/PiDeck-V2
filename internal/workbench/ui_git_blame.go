@@ -45,7 +45,7 @@ func (a *app) blamePane() core.Node {
 					ui.Icon(lucide.GitCommitHorizontal, 11, colors.Faint),
 					core.Text{Content: b.short(), Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10}, StyleFunc: ui.Colored(colors.Muted)},
 					core.Text{Content: b.Subject, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5},
+						Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5},
 						StyleFunc: ui.Colored(colors.Text)},
 					core.Show{When: func() bool { return !b.When.IsZero() }, Then: func(*core.Scope) core.Node {
 						return core.Text{Content: b.When.Format("2006-01-02"), Style: core.Style{FontSize: 9.5},
@@ -71,10 +71,10 @@ func (a *app) blamePane() core.Node {
 			body = a.scrollStashFor("blamePane:1").Bind(cx, core.Scroll{Style: ui.FillRest, Children: []core.Node{
 				core.View{Style: core.Style{Gap: 1, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: rows}}})
 		}
-		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			Children: []core.Node{
 				a.paneHeader("追溯", a.gitBlamePath.Get()),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Symmetric(10, 0)},
 					Children: []core.Node{body}},
 			}}
 	})

@@ -91,14 +91,14 @@ func (a *app) replyShortcutPhrasesPane(cx *core.Scope, f *replyShortcutForm) cor
 	colors := ui.ColorsOf(cx)
 	return core.View{TestID: "shortcut-phrases-pane", Style: ui.FillRest.Merge(core.Style{Gap: 10}), Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
-			core.Text{Content: apptext.T("在输入框中快速插入或发送，每行一条。"), Style: core.Style{FlexGrow: 1, FlexShrink: 1, FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: apptext.T("在输入框中快速插入或发送，每行一条。"), Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
 			core.Text{ContentFunc: func() string { return fmt.Sprintf("%d / %d", len(shortcutLines(f.phrases.Get())), replyShortcutsLimit) }, TestID: "shortcut-phrases-count",
-				Style: core.Style{FontSize: 11, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FontSize: 11, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Muted)},
 		}},
 		core.Input{Ref: f.phraseRef, Value: f.phrases.Get, OnChange: f.phrases.Set, Multiline: true, Disabled: f.busy.Get,
 			Label: apptext.T("每行一条快捷短语"), TestID: "shortcut-phrases", Placeholder: apptext.T("每行一条快捷短语"),
 			StyleFunc: func() core.Style {
-				return panelFieldStyle(colors).Merge(core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(80), TextAlignVertical: core.TextAlignVerticalTop,
+				return panelFieldStyle(colors).Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(80), TextAlignVertical: core.TextAlignVerticalTop,
 					FontSize: a.composerFont(), LineHeight: a.composerLine(), Padding: core.All(12)})
 			}},
 		core.Text{Content: apptext.T("短语与规则各最多 30 条。发送按钮只发送自身文本，保留当前草稿和附件。"),
@@ -110,9 +110,9 @@ func (a *app) replyShortcutRulesPane(cx *core.Scope, f *replyShortcutForm) core.
 	colors := ui.ColorsOf(cx)
 	return core.View{TestID: "shortcut-rules-pane", Style: ui.FillRest.Merge(core.Style{Gap: 8}), Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-			core.Text{Content: apptext.T("最新回复结束后，按条件显示发送按钮。"), Style: core.Style{FlexGrow: 1, FlexShrink: 1, FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: apptext.T("最新回复结束后，按条件显示发送按钮。"), Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: 12}, StyleFunc: ui.Colored(colors.Muted)},
 			core.Text{ContentFunc: func() string { return fmt.Sprintf("%d / %d", len(f.rules.Get()), replyShortcutsLimit) }, TestID: "shortcut-rules-count",
-				Style: core.Style{FontSize: 11, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FontSize: 11, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Button{Text: apptext.T("添加规则"), Icon: lucide.Plus, TestID: "shortcut-rule-add", Size: ui.SizeSmall, Variant: ui.ButtonSecondary,
 				Disabled: func() bool { return f.busy.Get() || len(f.rules.Get()) >= replyShortcutsLimit }, OnPress: func() {
 					rule := a.makeReplyRuleForm(replyActionRule{Triggers: []replyActionTrigger{{Kind: "onStop"}}})
@@ -162,13 +162,13 @@ func (a *app) replyRuleEditor(cx *core.Scope, f *replyShortcutForm, r *replyRule
 						cx.Post(r.textRef.Focus)
 					}
 				},
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0),
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 					Padding: core.Symmetric(10, 6), CornerRadius: 6},
 				StyleFunc: func() core.Style {
 					return core.Style{Hover: &core.Style{Background: colors.Hover()}, FocusVisible: ui.FocusRing(cx, -2)}
 				},
 				Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
 						core.Text{ContentFunc: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: 13, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 						core.Text{ContentFunc: func() string {
 							when := apptext.T("每轮结束后")
@@ -210,7 +210,7 @@ func (a *app) replyRuleEditor(cx *core.Scope, f *replyShortcutForm, r *replyRule
 						f.editing.Set("")
 					}
 				}}),
-		}}}, Content: core.View{TestID: id + "-fields", Style: core.Style{Gap: 12, Padding: core.Edges{Left: 6, Right: 6, Bottom: 16, Top: 4}}, Children: []core.Node{
+		}}, base.CollapsiblePanel{TestID: id + "-fields", Style: core.Style{Gap: 12, Padding: core.Edges{Left: 6, Right: 6, Bottom: 16, Top: 4}}, Children: []core.Node{
 			core.View{Style: core.Style{Gap: 6}, Children: []core.Node{
 				ui.Text(apptext.T("按钮与发送文本"), 12, ui.Regular, colors.Muted),
 				core.Input{Ref: r.textRef, Value: r.text.Get, OnChange: r.text.Set, Disabled: f.busy.Get, Label: apptext.T("按钮与发送文本"), TestID: id + "-text",
@@ -219,7 +219,7 @@ func (a *app) replyRuleEditor(cx *core.Scope, f *replyShortcutForm, r *replyRule
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
 				ui.Text(apptext.T("何时显示"), 12, ui.Regular, colors.Muted),
 				ui.Select[string]{Value: r.when.Get, OnChange: func(v string) { r.conditionsEdited = true; r.when.Set(v) }, Disabled: f.busy.Get,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Label: apptext.T("何时显示"), TestID: id + "-when",
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Label: apptext.T("何时显示"), TestID: id + "-when",
 					Options: []ui.Option[string]{{Value: "onStop", Label: apptext.T("回复成功后")}, {Value: "onFailure", Label: apptext.T("回复失败后")}, {Value: "always", Label: apptext.T("每轮结束后")}}},
 			}},
 			core.View{Style: core.Style{Gap: 6}, Children: []core.Node{
@@ -231,9 +231,9 @@ func (a *app) replyRuleEditor(cx *core.Scope, f *replyShortcutForm, r *replyRule
 					}},
 			}},
 			core.View{Style: core.Style{Direction: core.Row, Gap: 12, AlignItems: core.AlignCenter}, Children: []core.Node{
-				core.Text{Content: apptext.T("要求会话有成功的文件修改"), Style: core.Style{FontSize: 12, FlexGrow: 1, FlexShrink: 1}, StyleFunc: ui.Colored(colors.Muted)},
+				core.Text{Content: apptext.T("要求会话有成功的文件修改"), Style: core.Style{FontSize: 12, FlexGrow: 1, FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 				ui.Switch{Checked: r.files.Get, OnChange: r.files.Set, Disabled: f.busy.Get, Size: ui.SizeSmall, TestID: id + "-files", Label: apptext.T("要求会话有成功的文件修改")},
 			}},
-		}},
+		}}},
 	}
 }

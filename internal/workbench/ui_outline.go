@@ -101,11 +101,11 @@ func (a *app) outlineDialog() core.Node {
 						Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()}}
 				},
 				Children: []core.Node{
-					core.Text{Content: fmt.Sprint(i + 1), MaxLines: 1, Style: core.Style{Width: core.Pt(28 * core.Points(max(1, cx.Env().FontScale()))), FlexShrink: 0, TextAlign: core.TextAlignEnd,
+					core.Text{Content: fmt.Sprint(i + 1), MaxLines: 1, Style: core.Style{Width: core.Pt(28 * core.Points(max(1, cx.Env().FontScale()))), FlexShrink: core.NoShrink, TextAlign: core.TextAlignEnd,
 						FontFamily: viewkit.MonoFont(), FontSize: 10}, StyleFunc: ui.Colored(colors.Faint)},
 					ui.Icon(lucide.MessageSquare, 11, colors.Faint),
 					core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12},
+						Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12},
 						StyleFunc: ui.Colored(colors.Text)},
 					core.Show{When: func() bool { return !t.Start.IsZero() }, Then: func(*core.Scope) core.Node {
 						return core.Text{Content: t.Start.Format("15:04"), Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5},
@@ -118,7 +118,7 @@ func (a *app) outlineDialog() core.Node {
 			body = core.Text{Content: apptext.T("这个会话还没有内容。"), Style: core.Style{FontSize: 11, Padding: core.All(8)},
 				StyleFunc: ui.Colored(colors.Faint)}
 		} else {
-			body = a.scrollStashFor("outlineDialog:1").Bind(cx, core.Scroll{TestID: "outline-list", Style: core.Style{FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+			body = a.scrollStashFor("outlineDialog:1").Bind(cx, core.Scroll{TestID: "outline-list", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 				core.View{Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 					core.List{Count: func() int { return len(rows) }, Key: func(i int) any { return turns[i].ID },
 						Viewport: core.ListViewportParent, Gap: 1, EstimatedSize: viewkit.PanelRowHeight * core.Points(max(1, cx.Env().FontScale())),

@@ -27,7 +27,7 @@ func (a *app) reviewPane() core.Node {
 		if !a.review.attachedTo(a.reviewWorkspace()) {
 			a.cx.Post(a.reviewAttach)
 		}
-		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
+		return core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
 			Children: []core.Node{
 				a.paneHeader(apptext.T("评审"), apptext.T("拉取请求与议题：查看、评论、合并，或交给会话评估。"), a.reviewHeaderActions(cx)),
 				a.reviewScopeRow(cx),
@@ -124,7 +124,7 @@ func (a *app) reviewScopeRow(cx *core.Scope) core.Node {
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Wrap: core.Wrap,
 		Padding: core.Edges{Left: 20, Right: 20, Top: 10, Bottom: 6}}, Children: []core.Node{
 		ui.Select[string]{Label: apptext.T("项目"), Placeholder: apptext.T("选择项目"), TestID: "review-project", Searchable: true,
-			Style: core.Style{Width: core.Pt(220), FlexShrink: 1, MinWidth: core.Pt(120)},
+			Style: core.Style{Width: core.Pt(220), FlexShrink: core.Shrink(1), MinWidth: core.Pt(120)},
 			OptionsFunc: func() []ui.Option[string] {
 				var options []ui.Option[string]
 				for _, ws := range a.projects() {
@@ -249,12 +249,12 @@ func (a *app) reviewRow(cx *core.Scope, item reviewItem) core.Node {
 				Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()}}
 		}, Children: []core.Node{
 			ui.IconOf(reviewIcon(row), 14, func() core.Color { return reviewStateColor(colors, row) }),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 					core.Text{Content: "#" + strconv.Itoa(row.Number), MaxLines: 1,
 						Style: core.Style{FontSize: 11.5, FontFamily: viewkit.MonoFont()}, StyleFunc: ui.Colored(colors.Faint)},
 					core.Text{Content: row.Title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
+						Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Text)},
 					core.Show{When: func() bool { return row.Draft }, Then: func(*core.Scope) core.Node {
 						return ui.Badge{Text: apptext.T("草稿"), Variant: ui.BadgeNeutral}
 					}},
@@ -270,7 +270,7 @@ func (a *app) reviewRow(cx *core.Scope, item reviewItem) core.Node {
 						}
 						return meta
 					}, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 10.5}, StyleFunc: ui.Colored(colors.Faint)},
+						Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 10.5}, StyleFunc: ui.Colored(colors.Faint)},
 					core.Text{Content: viewkit.WhenText(row.Updated, a.cx.Now()), MaxLines: 1,
 						Style: core.Style{FontSize: 10.5}, StyleFunc: ui.Colored(colors.Faint)},
 					reviewLabelChips(colors, row.Labels),
@@ -300,12 +300,12 @@ func (a *app) reviewRowMarks(colors ui.Colors, row reviewItem) core.Node {
 		marks = append(marks, ui.Icon(lucide.Eye, 12, colors.Warn))
 	}
 	if row.Kind == reviewPR && (row.Adds > 0 || row.Deletes > 0) {
-		marks = append(marks, core.View{Style: core.Style{Direction: core.Row, Gap: 3, FlexShrink: 0}, Children: []core.Node{
+		marks = append(marks, core.View{Style: core.Style{Direction: core.Row, Gap: 3, FlexShrink: core.NoShrink}, Children: []core.Node{
 			ui.Text("+"+strconv.Itoa(row.Adds), 10.5, ui.Medium, colors.Up),
 			ui.Text("-"+strconv.Itoa(row.Deletes), 10.5, ui.Medium, colors.Danger),
 		}})
 	}
-	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, FlexShrink: 0}, Children: marks}
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, FlexShrink: core.NoShrink}, Children: marks}
 }
 
 // reviewLabelChips draws as many labels as a row has room for.
@@ -324,7 +324,7 @@ func reviewLabelChips(colors ui.Colors, labels []string) core.Node {
 				Background: colors.Inset(), BorderWidth: 1, BorderColor: colors.Line()}
 		}, Children: []core.Node{ui.Text(l, 9, ui.Medium, colors.Muted)}})
 	}
-	return core.View{Style: core.Style{Direction: core.Row, Gap: 3, FlexShrink: 0}, Children: chips}
+	return core.View{Style: core.Style{Direction: core.Row, Gap: 3, FlexShrink: core.NoShrink}, Children: chips}
 }
 
 // reviewNotice is a page-sized explanation with one action.

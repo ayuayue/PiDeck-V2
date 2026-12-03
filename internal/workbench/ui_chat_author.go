@@ -43,17 +43,17 @@ func (a *app) chatAuthorHeader(cx *core.Scope, role, name string, mark core.Node
 	colors := ui.ColorsOf(cx)
 	avatarSize := a.chatAvatarSize()
 	avatar := core.View{TestID: "chat-" + role + "-avatar", Role: core.RoleImage, Label: name,
-		Style: core.Style{Width: core.Pt(avatarSize), Height: core.Pt(avatarSize), FlexShrink: 0,
+		Style: core.Style{Width: core.Pt(avatarSize), Height: core.Pt(avatarSize), FlexShrink: core.NoShrink,
 			CornerRadius: avatarSize / 3, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, BorderWidth: 1},
 		StyleFunc: func() core.Style { return core.Style{Background: colors.Surface(), BorderColor: colors.Border()} },
 		Children:  []core.Node{mark}}
 	author := core.Text{Content: name, TestID: "chat-" + role + "-author", MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 		Style: core.Style{FontSize: max(14, a.readingFont()-1), LineHeight: a.readingRowLine(), FontWeight: ui.Semibold,
-			MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Text)}
+			MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Text)}
 	labels := []core.Node{author}
 	if stamp != "" {
 		timestamp := ui.Tabular(core.Text{Content: stamp, TestID: "chat-" + role + "-time", MaxLines: 1,
-			Style:     core.Style{FontSize: a.readingDetailFont(), LineHeight: a.readingDetailLine(), FlexShrink: 0},
+			Style:     core.Style{FontSize: a.readingDetailFont(), LineHeight: a.readingDetailLine(), FlexShrink: core.NoShrink},
 			StyleFunc: ui.Colored(colors.Muted)})
 		if role == "prompt" {
 			labels = []core.Node{timestamp, author}
@@ -62,7 +62,7 @@ func (a *app) chatAuthorHeader(cx *core.Scope, role, name string, mark core.Node
 		}
 	}
 	info := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10,
-		MinWidth: core.Pt(0), FlexShrink: 1}, Children: labels}
+		MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, Children: labels}
 	children := []core.Node{avatar, info}
 	style := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, MinWidth: core.Pt(0), Width: core.Pct(100)}
 	if role == "prompt" {

@@ -164,7 +164,7 @@ func (a *app) askBody(s *session, ask *extensionAsk, state askUIState, batch boo
 	body = append(body, core.Text{Content: title, Style: core.Style{FontSize: 13, LineHeight: 19},
 		StyleFunc: ui.Colored(colors.Text)})
 	if msg := strings.TrimSpace(ask.Message); msg != "" && msg != title {
-		body = append(body, core.Scroll{TestID: "ask-message-scroll", Style: core.Style{MaxHeight: core.Pt(160), FlexShrink: 1}, Children: []core.Node{
+		body = append(body, core.Scroll{TestID: "ask-message-scroll", Style: core.Style{MaxHeight: core.Pt(160), FlexShrink: core.Shrink(1)}, Children: []core.Node{
 			core.Text{Content: msg, Selectable: core.SelectableOn, EllipsizeMode: core.EllipsizeClip,
 				Style: core.Style{FontSize: 11.5, LineHeight: 17, Padding: core.Edges{Right: viewkit.PanelInset}}, StyleFunc: ui.Colored(colors.Muted)},
 		}})
@@ -264,7 +264,7 @@ func (a *app) askOptionRow(s *session, ask *extensionAsk, on func(), opt askOpti
 				}
 				return core.View{Style: core.Style{Width: core.Pt(11), Height: core.Pt(11)}}
 			}(),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 				core.Text{Content: opt.Label, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 				func() core.Node {
@@ -344,7 +344,7 @@ func (a *app) askReview(s *session, ask *extensionAsk, state askUIState) core.No
 			}, Children: []core.Node{
 				ui.Text(fmt.Sprint(i+1), 10, ui.Medium, colors.Faint),
 				core.Text{Content: q.Question, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Muted)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11.5}, StyleFunc: ui.Colored(colors.Muted)},
 				core.Text{Content: viewkit.FirstLine(value, 40), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(tint)},
 			}})

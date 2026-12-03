@@ -27,7 +27,7 @@ func (a *app) modelBatchActions(provider providerInfo) core.Node {
 			}
 		}
 		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
-			core.Text{Content: apptext.T("%d 个模型", matching), TestID: "provider-model-count", Style: core.Style{FontSize: viewkit.PanelMicroSize, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(ui.ColorsOf(cx).Muted)},
+			core.Text{Content: apptext.T("%d 个模型", matching), TestID: "provider-model-count", Style: core.Style{FontSize: viewkit.PanelMicroSize, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(ui.ColorsOf(cx).Muted)},
 			viewkit.WrappingButton(ui.Button{Text: apptext.T("选择搜索结果"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-model-select-visible", Disabled: func() bool { return matching == 0 }, OnPress: func() {
 				for _, m := range provider.Models {
 					if query == "" || strings.Contains(strings.ToLower(m.ID+" "+m.Name), query) {

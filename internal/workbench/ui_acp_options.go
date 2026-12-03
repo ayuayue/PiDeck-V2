@@ -36,13 +36,13 @@ func acpOptionChip(cx *core.Scope, icon func() *core.SVG, label, testID string, 
 		Role:    core.RoleButton, Label: label, TestID: testID,
 		StyleFunc: func() core.Style {
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(26),
-				FlexShrink: 1, MinWidth: core.Pt(0), Padding: core.Symmetric(0, 7), CornerRadius: 7,
+				FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Padding: core.Symmetric(0, 7), CornerRadius: 7,
 				Transition: viewkit.PressMotion, Hover: &core.Style{Background: colors.Hover()}}
 		},
 		Children: []core.Node{
 			ui.Icon(icon, 12, colors.Muted),
 			core.Text{Content: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-				Style: core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: 1}, StyleFunc: ui.Colored(colors.Text)},
+				Style: core.Style{FontSize: 11.5, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Text)},
 			ui.Icon(lucide.ChevronDown, 9.5, colors.Faint),
 		},
 	})

@@ -187,7 +187,7 @@ func (a *app) composerStack(cx *core.Scope, s *session, width func() core.Length
 						return card
 					}
 					return core.Scroll{StyleFunc: func() core.Style {
-						return core.Style{MaxHeight: core.Pt(min(280, height()*0.32)), FlexShrink: 1}
+						return core.Style{MaxHeight: core.Pt(min(280, height()*0.32)), FlexShrink: core.Shrink(1)}
 					}, Children: []core.Node{core.View{Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{card}}}}
 				}},
 				core.Show{When: func() bool { return !asking() || keepEditor() }, Then: func(*core.Scope) core.Node {
@@ -202,7 +202,7 @@ func (a *app) composerStack(cx *core.Scope, s *session, width func() core.Length
 
 // transcript is the keyed list of turns, bounded to a window of the newest.
 func (a *app) transcript(s *session, selection *chatSelection, width func() core.Length) core.Node {
-	return core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 0, Width: core.Pct(100), AlignItems: core.AlignCenter}, Children: []core.Node{
+	return core.View{Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.NoShrink, Width: core.Pct(100), AlignItems: core.AlignCenter}, Children: []core.Node{
 		core.View{Selectable: true, Ref: &selection.area, OnTextSelection: selection.changed, TestID: "transcript-column",
 			OnMouseMove: selection.moved, OnMouseUp: selection.released,
 			Style:     core.Style{Width: core.Pct(100), MinWidth: core.Pt(0), Gap: 48},
@@ -282,7 +282,7 @@ func (a *app) transcript(s *session, selection *chatSelection, width func() core
 								Count: func() int { return len(visible.Get()) },
 								Key:   func(i int) any { return visible.Get()[i].ID },
 								Gap:   48, EstimatedSize: a.readingLine() * 12,
-								Style: core.Style{Width: core.Pct(100), MinWidth: core.Pt(0), FlexShrink: 0},
+								Style: core.Style{Width: core.Pct(100), MinWidth: core.Pt(0), FlexShrink: core.NoShrink},
 								Row: func(cx *core.Scope, row core.ListRow) core.Node {
 									// A recycled cell must replace its turn's scope; disclosure
 									// state stays on the session under the turn's stable ID.
