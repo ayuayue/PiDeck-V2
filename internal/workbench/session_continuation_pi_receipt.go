@@ -18,6 +18,17 @@ func continuationPiNativeReceipt(ctx context.Context, binding continuationNative
 	if err != nil {
 		return "", err
 	}
+	entryID, err := continuationPiReceiptEntry(branch, h)
+	if err != nil {
+		return "", err
+	}
+	if err := checkContinuationPiFile(ctx, binding.NativePath, before); err != nil {
+		return "", err
+	}
+	return entryID, nil
+}
+
+func continuationPiReceiptEntry(branch []continuationPiEntry, h continuationHandoff) (string, error) {
 	entryID := ""
 	for _, entry := range branch {
 		if entry.Type != "message" {
@@ -37,9 +48,6 @@ func continuationPiNativeReceipt(ctx context.Context, binding continuationNative
 	}
 	if entryID == "" {
 		return "", errors.New("pi history has no native user acknowledgement")
-	}
-	if err := checkContinuationPiFile(ctx, binding.NativePath, before); err != nil {
-		return "", err
 	}
 	return entryID, nil
 }

@@ -71,7 +71,18 @@ func (st *store) buildNativeSessionHandoff(ctx context.Context, sessionID string
 			}
 			continue
 		}
-		projected, err := reconcileContinuationPiContext(ctx, segment, saved, m.ContextBoundary)
+		var handoff *continuationHandoff
+		if segment.HandoffID != "" {
+			h, err := st.readSessionHandoff(sessionID, segment.HandoffID)
+			if err != nil {
+				return draft, empty, err
+			}
+			if h.TargetSegmentID != segment.ID || h.Phase != continuationCompleted {
+				return draft, empty, errContinuationConflict
+			}
+			handoff = &h
+		}
+		projected, err := reconcileContinuationPiContext(ctx, segment, saved, m.ContextBoundary, handoff)
 		if err != nil {
 			return draft, empty, fmt.Errorf("pi context segment %s: %w", segment.ID, err)
 		}
@@ -121,7 +132,7 @@ type continuationPiReconciledEntry struct {
 // Original messages and already committed display notes must still match.
 // Newly appended context notes can contribute model context without replacing
 // an older journal snapshot; full message changes still require synchronization.
-func reconcileContinuationPiContext(ctx context.Context, segment continuationSegment, saved []turn, boundary *continuationTurnRef) ([]continuationPiReconciledEntry, error) {
+func reconcileContinuationPiContext(ctx context.Context, segment continuationSegment, saved []turn, boundary *continuationTurnRef, handoff *continuationHandoff) ([]continuationPiReconciledEntry, error) {
 	branch, before, err := readContinuationPiBranch(ctx, segment.Binding)
 	if err != nil {
 		return nil, err
@@ -129,6 +140,12 @@ func reconcileContinuationPiContext(ctx context.Context, segment continuationSeg
 	fullDisplay, err := continuationPiDisplayHistory(ctx, branch)
 	if err != nil {
 		return nil, err
+	}
+	if handoff != nil {
+		fullDisplay, err = continuationPiHandoffTurns(*handoff, fullDisplay)
+		if err != nil {
+			return nil, err
+		}
 	}
 	savedIDs := make(map[string]bool, len(saved))
 	for _, t := range saved {
@@ -172,7 +189,11 @@ func reconcileContinuationPiContext(ctx context.Context, segment continuationSeg
 	first := -1
 	if boundary != nil && boundary.SegmentID == segment.ID {
 		var ok bool
-		first, ok = indices[boundary.TurnID]
+		boundaryID := boundary.TurnID
+		if handoff != nil && boundaryID == handoff.Request.TurnID {
+			boundaryID = handoff.NativeTurnID
+		}
+		first, ok = indices[boundaryID]
 		if !ok {
 			return nil, errors.New("pi logical context boundary has no native entry")
 		}

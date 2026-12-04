@@ -14,13 +14,14 @@ import (
 // successful RPC has no native entry ID; the caller must verify the transcript.
 // All mutable fields are guarded by client.mu, including reader observations.
 type continuationPiPrompt struct {
-	owner   *continuationPiSource
-	id      string
-	written bool
-	replied bool
-	invalid bool
-	ended   chan struct{}
-	failed  chan struct{}
+	owner    *continuationPiSource
+	id       string
+	written  bool
+	replied  bool
+	invalid  bool
+	verified bool
+	ended    chan struct{}
+	failed   chan struct{}
 }
 
 func (p *continuationPiPrompt) reject() {
@@ -149,9 +150,10 @@ func (c *piClient) promptContinuationPi(ctx context.Context, owner *continuation
 		}
 	}
 	c.mu.Lock()
-	err = c.checkContinuationPiPrompt(p, false)
+	err = errors.Join(c.checkContinuationPiPrompt(p, false), ctx.Err())
+	p.verified = err == nil
 	c.mu.Unlock()
-	return errors.Join(err, ctx.Err())
+	return err
 }
 
 // Cancellation must unblock a full stdin pipe even while the client mutex

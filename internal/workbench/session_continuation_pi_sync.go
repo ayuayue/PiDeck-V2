@@ -59,6 +59,19 @@ func (st *store) syncContinuationPi(ctx context.Context, sessionID string, revis
 	if err != nil {
 		return m, source, err
 	}
+	if segment.HandoffID != "" {
+		h, err := readContinuationHandoff(root, sessionID, segment.HandoffID)
+		if err != nil {
+			return m, source, err
+		}
+		if h.TargetSegmentID != segment.ID || h.Phase != continuationCompleted {
+			return m, source, errContinuationConflict
+		}
+		turns, err = continuationPiHandoffTurns(h, turns)
+		if err != nil {
+			return m, source, err
+		}
+	}
 	count, err := continuationPiJournalPrefix(ctx, root, sessionID, segment, turns)
 	if err != nil {
 		return m, source, err
