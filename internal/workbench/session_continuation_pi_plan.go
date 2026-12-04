@@ -138,6 +138,18 @@ func continuationPiScopeDirectory(path string) error {
 }
 
 func (plan *continuationPiPlan) checkNewPath(path string) error {
+	if err := plan.checkTranscriptPath(path); err != nil {
+		return err
+	}
+	// Current pi defers creation until the first user message. Never adopt an
+	// existing transcript under a command that was prepared for a fresh segment.
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("pi startup did not produce an unused transcript path")
+	}
+	return nil
+}
+
+func (plan *continuationPiPlan) checkTranscriptPath(path string) error {
 	if !filepath.IsAbs(path) {
 		return errors.New("pi did not return an absolute transcript path")
 	}
@@ -148,11 +160,6 @@ func (plan *continuationPiPlan) checkNewPath(path string) error {
 	rel, err := filepath.Rel(plan.sessions, resolved)
 	if err != nil || rel == "." || !filepath.IsLocal(rel) || filepath.Ext(path) != ".jsonl" {
 		return errors.New("pi transcript is outside the prepared session directory")
-	}
-	// Current pi defers creation until the first user message. Never adopt an
-	// existing transcript under a command that was prepared for a fresh segment.
-	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-		return errors.New("pi startup did not produce an unused transcript path")
 	}
 	return nil
 }
