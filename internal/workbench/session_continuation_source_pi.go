@@ -1,0 +1,107 @@
+//go:build !js && !android && !ios
+
+package workbench
+
+import (
+	"context"
+	"path/filepath"
+	"time"
+)
+
+// This reservation fences this pi connection's commands, not external clients
+// or detached child processes. All mutable fields are guarded by client.mu.
+type continuationPiSource struct {
+	client      *piClient
+	generation  uint64
+	sessionID   string
+	sessionFile string
+	invalid     bool
+	inspecting  bool
+}
+
+func (c *piClient) reserveContinuationPi(generation uint64, sessionID, sessionFile string) (*continuationPiSource, error) {
+	if c == nil || generation == 0 || !validPiSessionID(sessionID) || !filepath.IsAbs(sessionFile) {
+		return nil, errContinuationSourceBusy
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.continuationSource != nil || len(c.pending) != 0 || c.resourceReload != nil || c.modelOptionsReply != nil {
+		return nil, errContinuationSourceBusy
+	}
+	r := &continuationPiSource{client: c, generation: generation, sessionID: sessionID, sessionFile: sessionFile}
+	c.continuationSource = r
+	return r, nil
+}
+
+// Invalidating retains the input fence until the runtime explicitly releases
+// its owner. Reader-side invalidation precedes any asynchronous UI callback.
+func (c *piClient) invalidateContinuationSource() {
+	c.mu.Lock()
+	if c.continuationSource != nil {
+		c.continuationSource.invalid = true
+	}
+	c.mu.Unlock()
+}
+
+func (r *continuationPiSource) release() {
+	if r == nil || r.client == nil {
+		return
+	}
+	c := r.client
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r.invalid = true
+	if c.continuationSource == r {
+		c.continuationSource = nil
+	}
+}
+
+// get_state proves only foreground/queue facts. The installed protocol has no
+// complete child-task or pending-notification query: BackgroundKnown remains
+// false even when these fields are idle. This result alone cannot allow send.
+func (r *continuationPiSource) inspect(ctx context.Context) (continuationSourceState, error) {
+	state := continuationSourceState{}
+	if r == nil || r.client == nil {
+		return state, errContinuationSourceBusy
+	}
+	if err := ctx.Err(); err != nil {
+		return state, err
+	}
+	c := r.client
+	c.mu.Lock()
+	if c.closed || c.continuationSource != r || r.invalid || r.inspecting || len(c.pending) != 0 {
+		c.mu.Unlock()
+		return state, errContinuationSourceBusy
+	}
+	r.inspecting = true
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		r.inspecting = false
+		c.mu.Unlock()
+	}()
+
+	var native struct {
+		SessionID           string `json:"sessionId"`
+		SessionFile         string `json:"sessionFile"`
+		IsStreaming         *bool  `json:"isStreaming"`
+		IsCompacting        *bool  `json:"isCompacting"`
+		PendingMessageCount *int   `json:"pendingMessageCount"`
+	}
+	if err := c.callReserved(ctx, map[string]any{"type": "get_state"}, &native, 5*time.Second, r); err != nil {
+		return state, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.continuationSource != r || r.invalid || ctx.Err() != nil {
+		return state, errContinuationSourceBusy
+	}
+	if native.SessionID != r.sessionID || !samePath(native.SessionFile, r.sessionFile) ||
+		native.IsStreaming == nil || native.IsCompacting == nil || native.PendingMessageCount == nil || *native.PendingMessageCount < 0 {
+		return state, errContinuationSourceBusy
+	}
+	state.Generation, state.Loaded = r.generation, true
+	state.Running = *native.IsStreaming || *native.IsCompacting
+	state.PendingRequests = *native.PendingMessageCount != 0
+	return state, nil
+}

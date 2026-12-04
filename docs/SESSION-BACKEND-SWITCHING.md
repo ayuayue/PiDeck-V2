@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐；普通切换发送调用方、pi/CodeBuddy 适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -269,7 +269,11 @@ Codex 协议单元已新增 `session_continuation_codex.go` 与 `codex_turn.go`�
 
 源会话的图内占用已在 `session_continuation_source_graph.go` 接入。`reserveContinuationSource` 读取真实 turn、启动/准备、发送/引导队列、待答权限、计划、目标自动推进、重试、附件及设置请求；空闲时固定 app/store/session 对象、源原生客户端、pi/ACP/history 代次、绑定和 manifest 修订。占用期间，普通发送、引导/队列修改与自动出队、目标续轮/恢复、重试/分叉、交互命令、启动及后端交接入口拒绝操作，保留草稿和本轮附件。释放必须匹配当前占用对象，旧释放不能清掉新占用；兄弟会话独立。
 
-后台 `inspect` 在真实原生检查前后通过 `cx.Post` 读取当前图状态，检查期间出现请求、会话替换、绑定/修订或进程代次变化即拒绝；取消和应用结束也不进入发送。图内空闲不会设置 `BackgroundKnown`，缺少原生检查或原生检查仍未知时，持久事务保持 `target_ready`。当前 pi `get_state` 与已有子代理历史投影没有提供可依赖的“全部原生后台任务及待投通知归零”证明，不能用前台结束、历史为空或通知已显示代替它。这个占用只封住应用的输入入口，不是完整的原生事件/命令保留区；真实适配层仍须处理该保留区、原生后台证据和所有设置命令的协调，尚未接入普通切换调用方。
+后台 `inspect` 在真实原生检查前后通过 `cx.Post` 读取当前图状态，检查期间出现请求、会话替换、绑定/修订或进程代次变化即拒绝；取消和应用结束也不进入发送。图内空闲不会设置 `BackgroundKnown`，缺少原生检查或原生检查仍未知时，持久事务保持 `target_ready`。当前 pi `get_state` 与已有子代理历史投影没有提供可依赖的“全部原生后台任务及待投通知归零”证明，不能用前台结束、历史为空或通知已显示代替它。这个图内占用封住应用的输入入口；底层 pi RPC 已另接输入预留，完整的原生事件/命令协调、后台证据与普通切换调用方仍待接入。
+
+pi RPC 输入预留已新增 [`session_continuation_source_pi.go`](../internal/workbench/session_continuation_source_pi.go) 与 [`rpc_call.go`](../internal/workbench/rpc_call.go)。`reserveContinuationPi` 只接受没有待响应请求、资源重载或模型选项探测的连接，固定检查代次、原生 ID 和已落盘文件路径；预留期间仅所有者可执行只读 `get_state`，普通命令及无响应的 UI 回答在实际写入处拒绝。命令登记后、序列化期间出现失效或进程退出，也不能继续写入。任何事件、UI 请求、畸形记录或无归属响应会在 UI 回调前使预留失效，但不自动解除输入占用；释放须匹配所有者，旧释放不能清除新预留。
+
+原生检查支持取消，单次响应预算 5 秒，并在响应后重验所有者及失效状态。只接受相同 session ID/文件、明确的 streaming/compacting 布尔值与非负消息队列计数，缺失、null、错误类型或响应命令错配均拒绝。当前安装的 pi `RpcSessionState` 没有完整的后台子任务/待投通知字段，因此即使这三个前台字段空闲，结果也保持 `BackgroundKnown=false`；组合持久事务测试确认不会推进 `sending`。这只是连接的输入预留和读取期间失效检查，不冻结原生事件或外部客户端，也不解决已有命令的原生 exactly-once、脱离父进程的子任务或后台归零证明。尚未接普通切换调用方，不能据此宣称 pi 已可安全切换。
 
 Codex 终态回复投影已新增 `session_continuation_codex_projection.go` 与 `session_continuation_codex_projection_store.go`。协议读取线程只按原生 thread/turn 归属累积显示数据，不执行磁盘写入；确认前的事件保留各自 turn ID，只重放正向响应确认的那一轮。提前到达的其他 turn 完成通知不能占用目标完成槽，文本去重也按 turn/item 隔离；匹配终态封口后忽略迟到内容。只有同时取得确认 ID 与原生终态，才冻结完整文本、推理显示、工具顺序/输出和最后已知工具状态；断线的部分回复不伪装成完成轮次。投影保存本轮用户原文与附件，使用已确认 native turn 来源，不把交接包装再次计为用户历史。
 
@@ -416,6 +420,8 @@ Codex 启动与源观察单元新增验证：`go test ./internal/workbench -run 
 Codex 终态投影单元新增验证：同上述源图内门禁定向命令通过（301 个通过项，含子测试，比上一单元新增 22 项）。覆盖确认前完成、其他 thread/turn 与同 item ID 的隔离、迟到事件、正常/失败/中断终态、确认后断线不冻结部分回复、完整大工具输出与文本顺序、本轮原请求/附件/native 来源、普通历史重开、写入失败保留确认且拒绝重发、journal/manifest 收尾中断后的幂等修复，以及错误 token/请求/附件/native turn/关闭 writer 的实际存储拒绝。测试使用当前二进制绝对路径的协议替身，未运行真实 Codex 或模型；普通切换入口仍未开放，原生发现、续聊与真实源后台证据未据此验收。未重跑此前已记录的旧 UI PATH 隔离失败和加载草稿清理失败组合。
 
 Codex 原生历史恢复单元新增验证：同上述源图内门禁定向命令通过（332 个通过项，含子测试，比上一单元新增 31 项），依赖与桌面构建约束 2 项通过。覆盖完整分页、原请求/图片与 native ID 的正向核对，正常/失败/中断终态补齐、仍运行时只确认、不执行原生写入、完整大工具输出、journal/manifest 断点后保留原快照，以及缺失/歧义/篡改请求、重复身份/游标、摘要历史、错作用域、断线、未知内容/状态、过期 token、取消与关闭 writer 的拒绝。投影写入失败保留确认和 pending，不重发。测试使用当前二进制绝对路径的协议替身，未运行真实 CLI/模型；尚未接普通启动调度或证明真实原生后台已停止。未重跑此前记录的旧 UI PATH 隔离失败和加载草稿清理失败组合，未做全量构建。
+
+pi RPC 输入预留单元新增验证：`go test ./internal/workbench -run '^(TestSessionContinuation(Lease|Writer|Switch|Handoff|Context|RoundTrip|Rejects|Protects|Revision|Projection|Atomic|Metadata|Private|Settings|Codex|SourceFiles|Graph|Pi)|TestCodex(AppServer|Permission)|TestGoal(Prompt|Continue|Next)|TestQueue|TestPiResourceReloadRejectsBusyOrUnavailable|TestModelOptionsMissingCommandNeverPrompts)' -count=1` 通过（380 个通过项，含 42 个新 pi 预留项和 6 个既有普通 RPC 相关项）；依赖与桌面构建约束 2 项通过。覆盖实际输入拒绝、所有者只读检查、释放后普通 RPC 恢复、忙碌连接/非法身份拒绝、事件先于 UI 回调失效、检查期间释放/退出/取消、登记后实际写入前的事件竞态、字段缺失/null/错误类型与命令错配、旧所有者隔离，以及空闲 `get_state` 仍不能推进持久发送。新测试通过内存协议连接驱动真实 `call`/`write`/`dispatch` 路径，未启动 pi 或模型，不代表已取得后台子任务/通知归零证明；普通切换入口保持关闭。未重跑此前记录的旧 UI PATH 隔离失败和加载草稿清理失败组合，未做全量构建。
 
 ## 9. 最终验收
 

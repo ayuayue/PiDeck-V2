@@ -12,6 +12,7 @@ package workbench
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -271,6 +272,8 @@ type piClient struct {
 	pending map[string]chan response
 	closed  bool
 
+	continuationSource *continuationPiSource // guarded by mu
+
 	resourceReload    *piResourceReload // guarded by mu
 	modelOptionsMu    sync.Mutex
 	modelOptionsReply chan []byte
@@ -395,17 +398,25 @@ func (c *piClient) dispatch(line []byte) {
 		Type string `json:"type"`
 	}
 	if json.Unmarshal(line, &kind) != nil {
+		c.invalidateContinuationSource()
 		return
+	}
+	if kind.Type != "response" {
+		c.invalidateContinuationSource()
 	}
 	switch kind.Type {
 	case "response":
 		var r response
 		if json.Unmarshal(line, &r) != nil {
+			c.invalidateContinuationSource()
 			return
 		}
 		c.mu.Lock()
 		ch := c.pending[r.ID]
 		delete(c.pending, r.ID)
+		if ch == nil && c.continuationSource != nil {
+			c.continuationSource.invalid = true
+		}
 		c.mu.Unlock()
 		if ch != nil {
 			select {
@@ -469,59 +480,9 @@ func (c *piClient) shutdown(err error) {
 	})
 }
 
-// call sends one command and waits for its response. It must not run on the
-// UI thread.
+// call sends one command and waits for its response off the UI thread.
 func (c *piClient) call(cmd map[string]any, out any, timeout time.Duration) error {
-	if timeout <= 0 {
-		timeout = 60 * time.Second
-	}
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return errors.New("pi 进程已退出")
-	}
-	c.seq++
-	id := fmt.Sprintf("req-%d", c.seq)
-	cmd["id"] = id
-	ch := make(chan response, 1)
-	c.pending[id] = ch
-	c.mu.Unlock()
-
-	rec, err := json.Marshal(cmd)
-	if err != nil {
-		c.forget(id)
-		return err
-	}
-	rec = append(rec, '\n')
-	c.mu.Lock()
-	_, err = c.in.Write(rec)
-	c.mu.Unlock()
-	if err != nil {
-		c.forget(id)
-		return fmt.Errorf("写入 pi 失败：%w", err)
-	}
-
-	select {
-	case r, ok := <-ch:
-		if !ok {
-			return errors.New("pi 进程已退出")
-		}
-		if !r.Success {
-			if r.Error == "" {
-				r.Error = "未知错误"
-			}
-			return errors.New(r.Error)
-		}
-		if out != nil && len(r.Data) > 0 {
-			if err := json.Unmarshal(r.Data, out); err != nil {
-				return err
-			}
-		}
-		return nil
-	case <-time.After(timeout):
-		c.forget(id)
-		return fmt.Errorf("pi 在 %s 内没有响应 %v", timeout, cmd["type"])
-	}
+	return c.callReserved(context.Background(), cmd, out, timeout, nil)
 }
 
 func (c *piClient) forget(id string) {
@@ -540,6 +501,9 @@ func (c *piClient) write(rec map[string]any) error {
 	defer c.mu.Unlock()
 	if c.closed {
 		return errors.New("pi 进程已退出")
+	}
+	if c.continuationSource != nil {
+		return errContinuationSourceBusy
 	}
 	_, err = c.in.Write(append(data, '\n'))
 	return err
