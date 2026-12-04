@@ -23,7 +23,7 @@ type codexPromptResult struct {
 // up approvals or streaming events. An acceptance callback error retires the
 // connection because the native request has already been consumed.
 func (c *acpClient) promptCodexRun(ctx context.Context, sid, text string, images []remotewire.Image,
-	beforeSend func() error, accepted func(string) error) (result codexPromptResult, err error) {
+	beforeSend func() error, accepted func(string) error, projection *continuationCodexProjection) (result codexPromptResult, err error) {
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
@@ -42,7 +42,7 @@ func (c *acpClient) promptCodexRun(ctx context.Context, sid, text string, images
 		x.mu.Unlock()
 		return result, errors.New("Codex thread is unavailable or running")
 	}
-	active := &codexActiveTurn{finished: make(chan codexTurn, 1), textItems: map[string]bool{}}
+	active := &codexActiveTurn{finished: make(chan codexTurn, 1), textItems: map[string]bool{}, projection: projection}
 	x.active = active
 	params := map[string]any{"threadId": sid, "input": input}
 	if x.model != "" {
@@ -84,14 +84,24 @@ func (c *acpClient) promptCodexRun(ctx context.Context, sid, text string, images
 	mismatch := active.id != "" && active.id != out.Turn.ID
 	if !mismatch {
 		active.id = out.Turn.ID
+		if turn, ok := active.completed[out.Turn.ID]; ok {
+			select {
+			case active.finished <- turn:
+			default:
+			}
+		}
+		active.completed = nil
 	}
-	cancel := active.cancel
+	cancel, model := active.cancel, x.model
 	x.mu.Unlock()
 	if mismatch {
 		c.retireCodexConnection()
 		return result, errors.New("Codex returned a different turn ID than its notification")
 	}
 	result.TurnID = out.Turn.ID
+	if projection != nil {
+		projection.bind(out.Turn.ID, model)
+	}
 	if accepted != nil {
 		if err := accepted(out.Turn.ID); err != nil {
 			c.retireCodexConnection()

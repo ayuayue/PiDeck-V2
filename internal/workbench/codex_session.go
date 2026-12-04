@@ -70,10 +70,12 @@ type codexSession struct {
 }
 
 type codexActiveTurn struct {
-	id        string
-	cancel    bool
-	finished  chan codexTurn
-	textItems map[string]bool
+	id         string
+	cancel     bool
+	finished   chan codexTurn
+	completed  map[string]codexTurn // notifications received before the start response
+	textItems  map[string]bool
+	projection *continuationCodexProjection
 }
 
 type codexModel struct {
@@ -352,7 +354,7 @@ func (c *acpClient) codexThreadID() string {
 }
 
 func (c *acpClient) promptCodex(sid, text string, images []remotewire.Image) (string, error) {
-	result, err := c.promptCodexRun(context.Background(), sid, text, images, nil, nil)
+	result, err := c.promptCodexRun(context.Background(), sid, text, images, nil, nil, nil)
 	return result.Stop, err
 }
 

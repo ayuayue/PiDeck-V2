@@ -90,10 +90,27 @@ func TestSessionContinuationCodexProtocolFixture(t *testing.T) {
 			default:
 				result = map[string]any{"turn": map[string]string{"id": "native-turn", "status": "inProgress"}}
 			}
+			if mode == "projection-early" {
+				write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "native-target", "turn": map[string]string{"id": "other-turn", "status": "completed"}}})
+				write(map[string]any{"method": "item/agentMessage/delta", "params": map[string]any{"threadId": "native-target", "turnId": "other-turn", "itemId": "reply", "delta": "foreign"}})
+				write(map[string]any{"method": "item/completed", "params": map[string]any{"threadId": "native-target", "turnId": "native-turn", "item": map[string]string{"id": "reply", "type": "agentMessage", "text": "early answer"}}})
+				write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "native-target", "turn": map[string]string{"id": "native-turn", "status": "completed"}}})
+				write(map[string]any{"method": "item/agentMessage/delta", "params": map[string]any{"threadId": "native-target", "turnId": "native-turn", "itemId": "reply", "delta": "late"}})
+			}
+		case "test/events":
+			var p struct {
+				Events []json.RawMessage `json:"events"`
+			}
+			if err := json.Unmarshal(msg.Params, &p); err != nil {
+				t.Fatal(err)
+			}
+			for _, event := range p.Events {
+				write(event)
+			}
 		case "test/finish":
 			status := "completed"
-			if mode == "failed" {
-				status = "failed"
+			if mode == "failed" || mode == "interrupted" {
+				status = mode
 			}
 			write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "native-target", "turn": map[string]string{"id": "native-turn", "status": status}}})
 		case "test/disconnect":

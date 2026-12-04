@@ -52,6 +52,7 @@ func (st *store) sendContinuationCodex(ctx context.Context, token continuationSw
 		return c, result, err
 	}
 	claimed := false
+	projection := newContinuationCodexProjection(c)
 	result, err = client.promptCodexRun(ctx, binding.NativeSessionID, c.Handoff.History+c.Handoff.Request.Text, c.Handoff.Request.Images,
 		func() error {
 			var claimErr error
@@ -65,7 +66,7 @@ func (st *store) sendContinuationCodex(ctx context.Context, token continuationSw
 				c = updated
 			}
 			return ackErr
-		})
+		}, projection)
 	if !claimed {
 		return c, result, err
 	}
@@ -79,13 +80,17 @@ func (st *store) sendContinuationCodex(ctx context.Context, token continuationSw
 		}
 		err = errors.Join(err, saveErr)
 	} else if c.Handoff.Phase == continuationAccepted && result.Terminal {
-		// Terminal native failure/interruption still consumed the request;
-		// completed describes delivery, not success of the coding task.
-		updated, saveErr := st.advanceContinuationSwitch(context.Background(), c.token(), continuationCompleted, result.TurnID)
-		if updated.Handoff.ID == c.Handoff.ID {
-			c = updated
+		// Native completion and durable history are distinct facts. Preserve
+		// accepted on projection failure so recovery never resends the input.
+		t, projectionErr := projection.finish(result, err)
+		if projectionErr == nil {
+			var updated continuationSwitch
+			updated, projectionErr = st.finishContinuationCodexProjection(context.Background(), c.token(), lease, t)
+			if updated.Handoff.ID == c.Handoff.ID {
+				c = updated
+			}
 		}
-		err = errors.Join(err, saveErr)
+		err = errors.Join(err, projectionErr)
 	}
 	return c, result, err
 }

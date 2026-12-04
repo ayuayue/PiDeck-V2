@@ -78,11 +78,11 @@ func (x *codexSession) dispatch(c *acpClient, line []byte) bool {
 	case "item/agentMessage/delta", "item/reasoning/summaryTextDelta", "item/reasoning/textDelta":
 		update.Kind, update.Text = "agent_thought_chunk", event.Delta
 		if frame.Method == "item/agentMessage/delta" {
-			active.textItems[event.ItemID] = true
+			active.textItems[turnID+"\x00"+event.ItemID] = true
 			update.Kind = "agent_message_chunk"
 		}
 	case "item/started", "item/completed":
-		if event.Item.Type == "agentMessage" && frame.Method == "item/completed" && !active.textItems[event.Item.ID] {
+		if event.Item.Type == "agentMessage" && frame.Method == "item/completed" && !active.textItems[turnID+"\x00"+event.Item.ID] {
 			update.Kind, update.Text = "agent_message_chunk", event.Item.Text
 		} else {
 			update = codexToolUpdate(thread, event.Item, frame.Method == "item/completed")
@@ -91,13 +91,27 @@ func (x *codexSession) dispatch(c *acpClient, line []byte) bool {
 		update.Kind = "usage_update"
 		update.UsageUsed, update.UsageSize = event.Usage.Total.TotalTokens, event.Usage.ModelContextWindow
 	}
+	// Capture under the same event order as the native turn. This performs
+	// no I/O; completion seals the snapshot before waking its sender.
+	active.projection.accept(turnID, update, frame.Method == "turn/completed")
 	x.mu.Unlock()
 	c.emitCodexUpdate(update)
 	if frame.Method == "turn/completed" && turnID != "" {
-		select {
-		case active.finished <- event.Turn:
-		default:
+		x.mu.Lock()
+		if x.active == active {
+			if active.id == "" {
+				if active.completed == nil {
+					active.completed = map[string]codexTurn{}
+				}
+				active.completed[turnID] = event.Turn
+			} else if active.id == turnID {
+				select {
+				case active.finished <- event.Turn:
+				default:
+				}
+			}
 		}
+		x.mu.Unlock()
 	}
 	return true
 }

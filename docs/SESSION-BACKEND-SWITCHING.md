@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查及源会话图内占用；普通切换发送调用方、pi/CodeBuddy 适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用及确认后终态回复投影；普通切换发送调用方、pi/CodeBuddy 适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -271,7 +271,11 @@ Codex 协议单元已新增 `session_continuation_codex.go` 与 `codex_turn.go`�
 
 后台 `inspect` 在真实原生检查前后通过 `cx.Post` 读取当前图状态，检查期间出现请求、会话替换、绑定/修订或进程代次变化即拒绝；取消和应用结束也不进入发送。图内空闲不会设置 `BackgroundKnown`，缺少原生检查或原生检查仍未知时，持久事务保持 `target_ready`。当前 pi `get_state` 与已有子代理历史投影没有提供可依赖的“全部原生后台任务及待投通知归零”证明，不能用前台结束、历史为空或通知已显示代替它。这个占用只封住应用的输入入口，不是完整的原生事件/命令保留区；真实适配层仍须处理该保留区、原生后台证据和所有设置命令的协调，尚未接入普通切换调用方。
 
-这些内部适配器已通过独立测试进程的 Codex JSON 协议验证，尚未从普通 `submitTurn` 调用。源原生子任务/通知的真实适配、目标容量与附件校验、代次事件归属/投影落盘、启动恢复与普通续聊仍待接入；目前继续保持逻辑会话只读门禁，不能据此宣称已经实现真实后端的 exactly-once 投递。测试替身不能替代 Codex CLI、pi 或 CodeBuddy 实机验收。
+Codex 终态回复投影已新增 `session_continuation_codex_projection.go` 与 `session_continuation_codex_projection_store.go`。协议读取线程只按原生 thread/turn 归属累积显示数据，不执行磁盘写入；确认前的事件保留各自 turn ID，只重放正向响应确认的那一轮。提前到达的其他 turn 完成通知不能占用目标完成槽，文本去重也按 turn/item 隔离；匹配终态封口后忽略迟到内容。只有同时取得确认 ID 与原生终态，才冻结完整文本、推理显示、工具顺序/输出和最后已知工具状态；断线的部分回复不伪装成完成轮次。投影保存本轮用户原文与附件，使用已确认 native turn 来源，不把交接包装再次计为用户历史。
+
+终态提交在 writer 租约、元数据锁和当前双修订 token 下核对原请求、附件、分段及 native turn：先同步追加幂等投影，再提交分段首末引用，最后推进 `completed` 并清理 pending。原生失败或中断也可完成投递收尾，其任务状态单独保存；写入失败保留最近可证明的确认状态和 pending，不能重发输入。已写 journal 或分段引用后的中断可仅重做元数据收尾，不能覆盖不同内容的已冻结轮次；启动恢复从原生历史补齐缺失快照的调用方仍待实现。
+
+这些内部适配器已通过独立测试进程的 Codex JSON 协议验证，尚未从普通 `submitTurn` 调用。源原生子任务/通知的真实适配、目标容量与附件校验、运行代次与普通会话 UI 事件绑定、启动恢复与普通续聊仍待接入；目前继续保持逻辑会话只读门禁，不能据此宣称已经实现真实后端的 exactly-once 投递。测试替身不能替代 Codex CLI、pi 或 CodeBuddy 实机验收。
 
 ### 5.5 上下文交接规则
 
@@ -402,6 +406,8 @@ Codex 协议事务单元新增验证：`go test ./internal/workbench -run '^(Tes
 Codex 启动与源观察单元新增验证：`go test ./internal/workbench -run '^(TestSessionContinuation(Lease|Writer|Switch|Handoff|Context|RoundTrip|Rejects|Protects|Revision|Projection|Atomic|Metadata|Private|Settings|Codex|SourceFiles)|TestCodex(AppServer|Permission))' -count=1` 通过（249 个通过项，含子测试）。覆盖实际子进程 home/cwd 与冻结计划一致、父环境变化不改启动目标、默认/相对/重复 home 设置、规划无副作用、作用域失配与无效源不启动、协议返回目标 ID 后扩锁与事务发送、初始化取消/断线/目标已被占用后停止并保留源锁，以及源文件追加/截短/替换/删除/同大小同时间尾部改写、封存段变化、半写尾部、启动期间及发送检查期间变化拒绝。桌面约束与依赖守护 2 项通过；使用当前测试二进制绝对路径，未启动真实 Codex 或调用模型，未重新运行上述已知隔离失败的 UI 组合或草稿清理失败的加载组合。
 
 源图内门禁新增验证：`go test ./internal/workbench -run '^(TestSessionContinuation(Lease|Writer|Switch|Handoff|Context|RoundTrip|Rejects|Protects|Revision|Projection|Atomic|Metadata|Private|Settings|Codex|SourceFiles|Graph)|TestCodex(AppServer|Permission)|TestGoal(Prompt|Continue|Next)|TestQueue)' -count=1` 通过（279 个通过项，含子测试）。其中 8 个新图内测试覆盖繁忙状态、缺少/未知原生证据、检查期间队列/进程变化、对象/作用域/修订失配、草稿附件与队列保留、旧释放隔离、兄弟会话独立、目标续接、取消和应用结束，并组合验证 `claimContinuationSend` 的拒绝不改变持久记录、正向证据才提交 `sending`。新无头测试只构造信号图，不启动发现或原生进程；原生证据由测试替身提供，不代表已查询 pi 后台任务。依赖与桌面构建约束 2 项通过；未重跑此前已记录的旧 UI PATH 隔离失败和加载草稿清理失败组合，未运行真实 CLI/模型，也未做全量构建。
+
+Codex 终态投影单元新增验证：同上述源图内门禁定向命令通过（301 个通过项，含子测试，比上一单元新增 22 项）。覆盖确认前完成、其他 thread/turn 与同 item ID 的隔离、迟到事件、正常/失败/中断终态、确认后断线不冻结部分回复、完整大工具输出与文本顺序、本轮原请求/附件/native 来源、普通历史重开、写入失败保留确认且拒绝重发、journal/manifest 收尾中断后的幂等修复，以及错误 token/请求/附件/native turn/关闭 writer 的实际存储拒绝。测试使用当前二进制绝对路径的协议替身，未运行真实 Codex 或模型；普通切换入口仍未开放，原生发现、续聊与真实源后台证据未据此验收。未重跑此前已记录的旧 UI PATH 隔离失败和加载草稿清理失败组合。
 
 ## 9. 最终验收
 

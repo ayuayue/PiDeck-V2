@@ -17,26 +17,12 @@ import (
 // persisted snapshots never create a second source of running state.
 // Callers hand over an immutable snapshot before running this off the UI thread.
 func (s *store) appendContinuationTurn(sessionID, segmentID string, t turn) (cursor continuationProjectionCursor, err error) {
-	if !validContinuationID(sessionID) || !validContinuationID(segmentID) || t.ID == "" || !utf8.ValidString(t.ID) || t.running() {
-		return cursor, errors.New("invalid or unfinished session projection turn")
-	}
-	raw, err := json.Marshal(snapshotContinuationTurn(t))
+	raw, record, err := continuationTurnRecord(sessionID, segmentID, t)
 	if err != nil {
 		return cursor, err
 	}
-	record := continuationProjectionRecord{Version: sessionContinuationVersion, SessionID: sessionID,
-		SegmentID: segmentID, TurnID: t.ID, Hash: continuationContentHash(raw), Bytes: int64(len(raw)),
-		External: len(raw) > continuationInlineBytes}
-	if !record.External {
-		record.Turn = raw
-	}
 	s.continuationMu.Lock()
 	defer s.continuationMu.Unlock()
-	defer func() {
-		if err != nil {
-			s.forgetContinuationProjection(sessionID, segmentID)
-		}
-	}()
 	lease, err := s.lockContinuationMetadata(context.Background(), sessionID)
 	if err != nil {
 		return cursor, err
@@ -47,6 +33,18 @@ func (s *store) appendContinuationTurn(sessionID, segmentID string, t turn) (cur
 		return cursor, err
 	}
 	defer root.Close()
+	return s.appendContinuationRecord(root, sessionID, segmentID, raw, record)
+}
+
+// The caller holds the store mutex and logical-session metadata lock. This
+// lets a verified native terminal snapshot commit before transaction cleanup.
+func (s *store) appendContinuationRecord(root *os.Root, sessionID, segmentID string, raw []byte,
+	record continuationProjectionRecord) (cursor continuationProjectionCursor, err error) {
+	defer func() {
+		if err != nil {
+			s.forgetContinuationProjection(sessionID, segmentID)
+		}
+	}()
 	path := continuationProjectionPath(sessionID, segmentID)
 	if err := root.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return cursor, err
@@ -64,7 +62,7 @@ func (s *store) appendContinuationTurn(sessionID, segmentID string, t turn) (cur
 	if err != nil {
 		return cursor, err
 	}
-	if previous, exists := index.Hashes[t.ID]; exists && previous != record.Hash {
+	if previous, exists := index.Hashes[record.TurnID]; exists && previous != record.Hash {
 		return cursor, fmt.Errorf("%w: finished projection turn changed", errContinuationConflict)
 	}
 	if record.External {
@@ -72,7 +70,7 @@ func (s *store) appendContinuationTurn(sessionID, segmentID string, t turn) (cur
 			return cursor, err
 		}
 	}
-	if _, exists := index.Hashes[t.ID]; exists {
+	if _, exists := index.Hashes[record.TurnID]; exists {
 		s.cacheContinuationProjection(index)
 		return index.Cursor, nil
 	}
@@ -105,9 +103,23 @@ func (s *store) appendContinuationTurn(sessionID, segmentID string, t turn) (cur
 		return cursor, err
 	}
 	index.ModTime = info.ModTime()
-	index.Hashes[t.ID] = record.Hash
+	index.Hashes[record.TurnID] = record.Hash
 	s.cacheContinuationProjection(index)
 	return index.Cursor, nil
+}
+
+func continuationTurnRecord(sessionID, segmentID string, t turn) ([]byte, continuationProjectionRecord, error) {
+	if !validContinuationID(sessionID) || !validContinuationID(segmentID) || t.ID == "" || !utf8.ValidString(t.ID) || t.running() {
+		return nil, continuationProjectionRecord{}, errors.New("invalid or unfinished session projection turn")
+	}
+	raw, err := json.Marshal(snapshotContinuationTurn(t))
+	record := continuationProjectionRecord{Version: sessionContinuationVersion, SessionID: sessionID,
+		SegmentID: segmentID, TurnID: t.ID, Hash: continuationContentHash(raw), Bytes: int64(len(raw)),
+		External: len(raw) > continuationInlineBytes}
+	if !record.External {
+		record.Turn = raw
+	}
+	return raw, record, err
 }
 
 // Return good rows before a damaged tail together with an error. Never advance
