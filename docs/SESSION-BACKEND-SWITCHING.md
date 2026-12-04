@@ -47,13 +47,18 @@
 | A. 保留现有关联新会话交接 | 改动少，各后端保持原生；加载行为现成 | 会新增会话和标签页，不满足同一个会话继续 | 作为独立功能保留 |
 | B. 直接改 `s.backend`，沿用一份 turns | UI 改动看似小 | native ID、File、上下文与历史回填会错配；重启不能可靠恢复 | 不采用 |
 | C. 稳定逻辑会话 + 多个原生分段 + 上下文交接 | 满足同入口、正常加载、原生可见；可逐步上线 | 需要绑定、分段投影、交接事务及去重 | **推荐** |
-| D. 将所有历史互相改写成各工具原生文件 | 希望每个原生客户端都看到完整跨后端对话 | 格式和版本不同，工具状态不可通用，外部并发写入风险高 | 不作为支持方案 |
+| D. 向各工具的现有原生会话持续写入镜像 | 原生客户端也可看到其他工具的新增历史 | 私有格式/索引兼容、外部并发、分支选择、去重与权限语义都需维护 | 不作为首版支持方案 |
+| E. 创建目标格式的新原生历史副本 | 在支持的目标中导入较完整的历史后再恢复，不必改写源会话 | 官方导入仅部分后端提供；手写私有格式仍需版本适配与真实恢复验收；跨工具状态仍有损 | 可作为后续独立适配能力，保留方案 C 的逻辑身份与事务 |
 
 方案 C 还可选择“切回时复用上次该后端的原生会话”。它更接近 T3 Code 的多 provider thread 管理，但必须处理：原生已有上下文、交接覆盖游标、外部追加历史、清空上下文边界及投递未知。首版先采用每次切换新建的确定性规则；复用旧原生会话需要单独设计和验收，不混入基础交付。
 
-## 4. T3 Code 可借鉴的实现
+## 4. 开源实现研究与取舍
 
-核对基线：T3 Code 提交 [`9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0`](https://github.com/pingdotgg/t3code/commit/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0)。下列链接固定到该提交，避免把旧限制、提案和当前实现混用。
+研究方法：将“同一产品会话”“原生 Agent 会话”“执行进程”“子任务”分别核对，优先检查切回、重启、失败和多 Agent 完成通知的源码及测试；不以 README 的“完整上下文”描述代替证据。以下均为固定提交的静态分析，没有运行第三方程序、安装依赖或执行模型调用；存在测试文件表示项目有该项回归设计，不表示本次已经运行通过。
+
+### 4.1 T3 Code：稳定应用会话与原生会话复用
+
+已将 T3 Code 克隆到 PiDeck 仓库之外，检出与首次方案一致的提交 [`9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0`](https://github.com/pingdotgg/t3code/commit/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0)。本地副本用于复核，不随 PiDeck 提交，也不将这个版本称为当前最新版。下列链接均固定到该提交。
 
 | 证据 | 可确认的做法 | PiDeck 的应用 |
 | --- | --- | --- |
@@ -63,9 +68,87 @@
 | [`ContextHandoffDelivery.ts`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/ContextHandoffDelivery.ts) | 优先受支持的历史注入，否则内联上下文；落盘 pending/injected/inline；遇到不确定注入不盲目再投递 | 首版走内联路径；必须区分未发送、已确认和结果未知，防止重复用户请求和重复执行工具 |
 | [`contextBoundary.ts`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/contextBoundary.ts) | freshContext 之后，边界以前的历史不再进入 provider 上下文 | 本方案记录上下文边界；未来实现清空上下文时，切后端也不能把已清空内容重新带入 |
 
-T3 默认历史预算是 16,000 tokens，可配置 1,024–64,000；导入历史另有 64,000 bytes 限制。这些是 T3 的事实，不直接复制为 PiDeck 的配置。T3 还提供按需读取遗漏历史的工具；PiDeck 若未实现对应的受限读取工具，就不能告诉模型“你可以随时调用工具读取全部历史”。
+T3 的 [`handoffBudget.ts`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/packages/provider-core/src/server/handoffBudget.ts#L15) 将默认历史 token cap 设为 16,000，可配置 1,024–64,000；但实际交接字节上限是 `min(64,000, tokenCap × 4)`，还会扣除目标已有上下文、当前请求/附件和工作预留。**64,000 bytes 不只限制导入历史，也限制普通交接；不能把 token 配置直接当作可投递容量。** [`historyCost` / `selectHistory`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/packages/provider-core/src/server/handoffBudget.ts#L214) 计入原生消息与内联形式中较大的 JSON 大小、包装余量和遗漏说明；按最后用户、最后助手、最初用户、其余由近到远选择完整条目，装不下的整条省略。它不会把任意长历史无损塞进新上下文。这些是 T3 的事实，不直接复制为 PiDeck 的配置。
+
+T3 还提供按需读取遗漏历史的工具；PiDeck 若未实现对应的受限读取工具，就不能告诉模型“你可以随时调用工具读取全部历史”。
 
 “持有 native ID”也不等于已证明某个原生客户端可见：还需要同一个 home/profile、工作目录、真实落盘及该 CLI 的发现/恢复支持。本方案将这些列入实机验收。
+
+进一步沿真实调用路径核对，可确认以下逻辑：
+
+1. **先分类，不把所有变更都当换后端。** [`decideProviderSessionTransition`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/ProviderSessionTransitionPolicy.ts#L32) 比较 driver、`continuationIdentity.continuationKey`、model selection、runtime mode、workspace；结果为 `reuse`、`switch_model_in_session`、`restart_and_resume`、`create_with_handoff` 或 `reject`。同 driver 不代表同账户或可恢复；不兼容时不能只换配置后 resume。
+2. **切回可以复用，但只选同一上下文边界之后的根 provider thread。** [`rootProviderThreadsForProvider`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/Orchestrator.ts#L1675) 同时筛 app thread、provider instance、`ownerNodeId === null` 和 context boundary，再按最后 run 排序。原生子 Agent 的 thread 不会成为根对话切回目标。
+3. **目标已有记忆时只交接未覆盖轮次。** [队列激活路径](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/Orchestrator.ts#L3045) 用 `lastDeliveredRunForProviderThread` 与 `coveredRunOrdinals` 选择目标上次接收之后、当前边界之内的 run；目标有 `nativeThreadRef` 时用 `delta_since_target_last_seen`，没有时用 `full_thread_summary`。failed/interrupted 等已开始的部分工作也可进入交接，未开始即取消的请求不冒充已执行历史。
+4. **历史投递与用户执行分开记账。** [`deliverContextHandoffs`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/ContextHandoffDelivery.ts#L93) 在注入前保存 pending，成功后记 injected；不支持时渲染 inline，并返回后续确认/未发送处理。对同 native thread 存在未确认注入时抛出 `Historical context delivery is uncertain; replace the native thread before retrying.`。这并不证明用户请求跨进程 exactly-once；PiDeck 仍须独立保留 `sending/accepted/delivery_unknown`。
+5. **释放共享进程必须与运行标记互斥。** [`removeLiveEntry`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/ProviderSessionManager.ts#L1550) 在 permit 内重新检查实例、generation 和其他 busy turns；[`otherWorkingThreads`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/ProviderSessionManager.ts#L3835) 还检查其他 thread 的工作 run 和 pending background tasks，读取失败时保守视为仍在工作。不能仅凭当前 UI 没有流式回复就结束进程。
+6. **持久化变更先提交，再发布视图事件。** [`EventSink`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/EventSink.ts#L348) 将事务提交和订阅者发布串联，另有 command receipt/effect outbox。PiDeck 借鉴“先持久化、后显示/执行”的顺序，不为此复制 T3 的完整事件溯源数据库与调度框架。
+
+T3 的多 Agent 与后端切换是两种关系：[`makeSubagentChildThread`](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/packages/provider-core/src/server/subagentProjection.ts#L53) 为子代理分配独立 app thread 和 lineage，并清理不应继承的分享、收藏等属性；同一 app thread 的 provider 切换则在其绑定内部发生。[完成通知](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/ProviderContinuationService.ts#L29) 用 parent run、generation、message ID 检查通知是否仍有效，再以 `queue_after_active` 投入父会话。值得借鉴的是稳定任务归属和通知去重，而不是把所有子代理历史直接并到父时间线。
+
+测试证据：[ProviderSwitch 集成测试](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts#L3155) 用测试 adapter 组合源完成状态、立即/队列、新/返回目标、native/text 交接以及断开的原生线程；断言覆盖范围、原始约束/部分回复、injected/inline 状态、切回不重复旧历史及 broken 时创建新 native ID。[预算测试](https://github.com/pingdotgg/t3code/blob/9f5dc8d7ab9d0bc082cb5c34f5891a9c2093e3c0/apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts#L169) 还覆盖超大多语言条目整条省略、JSON 转义、UTF-8、包装计数位数变化和上下文预留。这些说明该机制有可复现的测试设计，不能代替 PiDeck 三个真实 CLI 的验收。
+
+### 4.2 Relay CLI：每 Agent 原生 ID 与轻量轮换
+
+已克隆 [`ACNoonan/relay-cli`](https://github.com/ACNoonan/relay-cli/commit/1330dbb1c532ffa3451c566769f2ce7c9ece4c3c)，固定提交 `1330dbb1c532ffa3451c566769f2ce7c9ece4c3c`。它提供比 T3 更小的“本地 Conversation + 当前 Agent + 各自原生 ID”实现样本。
+
+- [`AgentSessionState`](https://github.com/ACNoonan/relay-cli/blob/1330dbb1c532ffa3451c566769f2ce7c9ece4c3c/src/bridge/conversation.rs#L131) 分别保存 Claude session ID、Codex thread ID；`Conversation` 保存 `active_agent`。直接 GPT 路径没有原生 ID，重放本地历史。这些路径的上下文能力并不相同。
+- [`apply_rotation`](https://github.com/ACNoonan/relay-cli/blob/1330dbb1c532ffa3451c566769f2ce7c9ece4c3c/src/bridge/worker.rs#L419) 在启用自动交接时，取最近一条已完成的助手回复，按真正作者署名，记录 synthetic handoff turn，再立即调用目标 Agent。它不是完整历史交接，也不是同一轮多个 Agent 并行写共享历史；切换本身可能触发一次执行。
+- [Codex backend](https://github.com/ACNoonan/relay-cli/blob/1330dbb1c532ffa3451c566769f2ce7c9ece4c3c/src/bridge/codex_backend.rs#L64) 有 ID 时通过 CLI 的 `exec resume` 续用，读取 `thread.started` 保存 ID。可借鉴显式绑定和原生恢复；原生客户端发现能力仍须另行验证。
+- [快照持久化](https://github.com/ACNoonan/relay-cli/blob/1330dbb1c532ffa3451c566769f2ce7c9ece4c3c/src/bridge/persist.rs#L31) 直接写 JSON 与 Markdown；[`emit_conversation`](https://github.com/ACNoonan/relay-cli/blob/1330dbb1c532ffa3451c566769f2ce7c9ece4c3c/src/bridge/worker.rs#L593) 保存失败后记录 warning，继续发布更新。该最佳努力策略不满足本方案“记录失败则不发送”的恢复要求。
+
+**PiDeck 取舍：**借鉴显式当前 Agent、真实 native ID 和消息作者归属；不采用“点击切换立即发一轮”、只传上一条助手内容、落盘失败仍继续的策略。切回旧 ID 的轻量实现不能代替 T3 的增量覆盖与上下文边界。
+
+### 4.3 OpenAI Agents SDK：共享历史不等于原生 CLI 会话
+
+已克隆 [`openai/openai-agents-python`](https://github.com/openai/openai-agents-python/commit/050b5b2a93da8cd3f320cc9c9fc6fc2eceae42a0)，固定提交 `050b5b2a93da8cd3f320cc9c9fc6fc2eceae42a0`。它是应用直接控制 Agent/模型运行的 SDK 样本，不是 pi、Codex、CodeBuddy 原生会话转换器。
+
+- [`Session`](https://github.com/openai/openai-agents-python/blob/050b5b2a93da8cd3f320cc9c9fc6fc2eceae42a0/src/agents/memory/session.py#L69) 约定按 session ID 读写对话项，不包含当前 Agent、路由和整个 run 的互斥契约。多个 Agent 使用同一个 Session，可以共享历史，但仅凭这份历史不能恢复上一轮最后由谁接管。
+- [`last_agent`](https://github.com/openai/openai-agents-python/blob/050b5b2a93da8cd3f320cc9c9fc6fc2eceae42a0/docs/results.md#L110) 属于运行结果，应用通常用它选择下一轮 Agent；重启恢复路由需要应用另存 Agent 身份。需要恢复中断运行时，[`RunState`](https://github.com/openai/openai-agents-python/blob/050b5b2a93da8cd3f320cc9c9fc6fc2eceae42a0/src/agents/run_state.py#L2037) 另行序列化 `current_agent` 等执行信息，应用还需重建 Agent 图并解析身份。Session 和 RunState 的职责不同。
+- [`SQLiteSession`](https://github.com/openai/openai-agents-python/blob/050b5b2a93da8cd3f320cc9c9fc6fc2eceae42a0/src/agents/memory/sqlite_session.py#L18) 默认内存数据库，指定文件才持久保存；其文件锁是进程内 `threading.RLock`，数据库事务保护存储操作。这不代表多个跨进程 Agent run 可以同时安全推进同一会话，也不能提供跨 CLI 请求的恰好一次执行。
+- [编排模式](https://github.com/openai/openai-agents-python/blob/050b5b2a93da8cd3f320cc9c9fc6fc2eceae42a0/docs/multi_agent.md#L22) 明确区分 `Agent.as_tool()` 与 handoff：前者由 manager 保持控制并汇总子任务结果，后者把当前轮的控制权交给目标 Agent。同会话、委派子任务、当前执行者是三个不同概念。
+
+**PiDeck 取舍：**借鉴历史存储与当前执行身份分离，以及 manager/子任务与接管关系分开；不引入该 SDK 或 SQLite，也不把其内部 RunState 当成可在不同 CLI 之间移植的工具/审批状态。首版切换只覆盖轮间接管，现有编排协议继续拥有 worker 生命周期。
+
+### 4.4 Wormhole：复制原生会话并追加跨工具增量
+
+已克隆 [`wormhole-cli/wormhole`](https://github.com/wormhole-cli/wormhole/commit/a868d659b647363e30629d979e7635664aa18f60)，固定提交 `a868d659b647363e30629d979e7635664aa18f60`。它直接解决 Claude Code、Codex、OpenCode 间的原生接续，适合研究方案 E；这一实现未证明 pi 或 CodeBuddy 的相同能力。
+
+- [`switchUnlocked` / `missingFrom`](https://github.com/wormhole-cli/wormhole/blob/a868d659b647363e30629d979e7635664aa18f60/src/core.ts#L200) 首次切到某工具时合成新原生历史；切回时复制该工具最后一个原生会话、生成新 ID，再追加其他工具的增量。`eventStart`、`derivedFrom`、来源标记与 `importedUpTo` 分别控制增量选择和重复导入。它不是原地复用旧 native ID。
+- [Claude adapter](https://github.com/wormhole-cli/wormhole/blob/a868d659b647363e30629d979e7635664aa18f60/src/adapters/claude.ts#L134) 与 [Codex adapter](https://github.com/wormhole-cli/wormhole/blob/a868d659b647363e30629d979e7635664aa18f60/src/adapters/codex.ts#L131) 直接生成原生 JSONL，再通过 CLI resume 接续。同工具副本保留原生 payload，跨工具内容转为文本；Claude 副本选择一条分支，不等于保存整棵分支树。未闭合工具调用会补合成的“未完成”结果以满足目标格式，这不证明副作用未发生，也不构成业务回滚。
+- OpenCode 是另一种机制：[`extend` / `save`](https://github.com/wormhole-cli/wormhole/blob/a868d659b647363e30629d979e7635664aa18f60/src/adapters/opencode.ts#L237) 经官方 export/import 重建副本，为 session、message、part 重分配 ID，避免 import upsert 覆盖源记录；[真实 CLI 实现](https://github.com/wormhole-cli/wormhole/blob/a868d659b647363e30629d979e7635664aa18f60/src/adapters/opencode.ts#L556) 也确实调用导入导出，而不是直接写数据库。这支持按后端评估官方历史导入，不能推导出所有 CLI 都有同一 API。
+- [`Store.transaction`](https://github.com/wormhole-cli/wormhole/blob/a868d659b647363e30629d979e7635664aa18f60/src/store/store.ts#L16) 以 cwd 哈希作为 thread ID，配合[目录锁](https://github.com/wormhole-cli/wormhole/blob/a868d659b647363e30629d979e7635664aa18f60/src/store/store.ts#L149)和 [journal 恢复](https://github.com/wormhole-cli/wormhole/blob/a868d659b647363e30629d979e7635664aa18f60/src/store/store.ts#L228)提交自有 events/thread。native 写入发生在分段绑定提交之前，不属于该文件事务；中途失败可能已有新 native 副本，但尚未登记。锁也不协调外部 CLI。此处是源码推导的失败窗口，本次未故障注入复现。
+
+**PiDeck 取舍：**借鉴“新 native 副本 + 增量范围”和官方导入适配思路；不照搬一个 cwd 一条 thread 的身份，不把原生文件写入成功当成后端已经消费历史，更不自动合成工具成功/失败。若未来支持官方导入，仍需接入既有 segment、来源、投递状态和未知态核对。
+
+### 4.5 Agent Session Bridge：持续同步多个原生镜像
+
+已克隆 [`bohdanpodvirnyi/agent-session-bridge`](https://github.com/bohdanpodvirnyi/agent-session-bridge/commit/2604c7ab3f4b9704ae7c4b829a1eb450ee18566e)，固定提交 `2604c7ab3f4b9704ae7c4b829a1eb450ee18566e`。它覆盖 pi、Claude Code、Codex，是本次最接近“各原生客户端看跨工具历史”的样本，但使用持续写入镜像的方案 D，不覆盖 CodeBuddy。
+
+- [`syncSourceSessionToTargets`](https://github.com/bohdanpodvirnyi/agent-session-bridge/blob/2604c7ab3f4b9704ae7c4b829a1eb450ee18566e/packages/core/src/runtime.ts#L1032) 在一个 `bridgeSessionId` 下维护每工具一个 mirror；读取源快照，过滤已导入项，根据源/目标 offset 与水位选择新增内容，直接追加各目标原生文件，最后保存 registry。它持续更新既有镜像，不是每次切换新建独立分段。
+- 同函数的正式存储适配把 [`rename`](https://github.com/bohdanpodvirnyi/agent-session-bridge/blob/2604c7ab3f4b9704ae7c4b829a1eb450ee18566e/packages/core/src/runtime.ts#L1189) 实现为读出再覆写，因此 registry 更新并非原子替换；前面已写成功的目标文件，也不随最后 registry 失败一起回滚。仅靠稳定消息 ID 或最大水位，不能证明崩溃重试时没有重复追加，更不能协调源重写、分支切换或外部并发追加。本次没有运行故障注入。
+- [`upsertCodexThreadIndex`](https://github.com/bohdanpodvirnyi/agent-session-bridge/blob/2604c7ab3f4b9704ae7c4b829a1eb450ee18566e/packages/core/src/runtime.ts#L322) 还直接写 Codex SQLite 索引，并忽略索引执行错误；其中硬编码 `approval_mode = never` 等权限/模型元数据。PiDeck 不应通过写私有索引制造可见性，也不能继承这些默认权限。
+- [`convertCodexItemToNormalized`](https://github.com/bohdanpodvirnyi/agent-session-bridge/blob/2604c7ab3f4b9704ae7c4b829a1eb450ee18566e/packages/core/src/converters.ts#L436) 接受 message 和 `function_call_output`，其他独立调用类型返回 null；因此可能保留工具结果却丢掉对应调用。中间格式和目标文件看起来完整，仍不能宣称工具语义无损。
+- [真实 CLI 往返测试](https://github.com/bohdanpodvirnyi/agent-session-bridge/blob/2604c7ab3f4b9704ae7c4b829a1eb450ee18566e/packages/core/test/e2e-real-commands.test.ts#L450) 主动调用同步函数，解析目标文件确认旧 token 存在，再要求目标回复一个新 token。这验证了文件搬运与一次恢复调用的设计，但没有要求目标回忆旧 token，不能据此证明模型实际读入历史，也不能证明安装后的自动 hooks 流程。本次未运行这些测试。
+
+**PiDeck 取舍：**借鉴来源水位与回环过滤，并以该项目说明更完整的原生可见性确有实现路径；不采用直接改活跃原生日志/数据库、只靠物理 offset 判断覆盖、忽略索引错误或把有损转换称作完整迁移的方式。文件存在、列表可见、指定 ID 可恢复、模型读到历史、可继续执行应分别验收。
+
+### 4.6 横向比较与本方案的最终选择
+
+| 项目 | 产品内身份与切回方式 | 跨 Agent 上下文 | 原生可见性的机制/边界 | PiDeck 可借鉴部分 |
+| --- | --- | --- | --- | --- |
+| T3 Code | 稳定 app thread；兼容时复用 provider thread | 按目标覆盖范围交接，支持注入/内联及上下文边界 | 依赖 provider 原生 thread，不能由 app 历史推断 CLI 完整镜像 | 分层身份、覆盖范围、未知态、共享进程/子任务保护 |
+| Relay CLI | Conversation + 每 Agent native ID | 自动切换主要传最近完成的助手回复；GPT 重放历史 | CLI resume；不同 backend 能力不同 | 小规模绑定、真实作者；不借自动发送与最佳努力保存 |
+| OpenAI Agents SDK | Session 保存历史；应用维护当前 Agent，RunState 保存执行状态 | SDK 内共享历史或交接控制权 | 不生成三方 CLI 原生会话 | 历史、路由、委派、接管分别建模 |
+| Wormhole | cwd 级 thread；新目标合成，切回复制为新 native ID | 同工具 payload 副本 + foreign 文本增量 | Claude/Codex 写原生格式；OpenCode 官方 import | 新副本与来源范围、按后端使用官方导入 |
+| Agent Session Bridge | bridge ID + 每工具一个持续镜像 | 中间格式转换、追加及水位去回环 | 直接原生文件/索引写入；保真、事务、权限仍有缺口 | 评估镜像需求与分层验收；不采用其写入方式 |
+
+由此形成三个层次的交付边界：
+
+1. **首版必做：**稳定逻辑 ID、原生分段、普通加载、显式来源的有预算交接、可靠状态记录、源子任务门禁；与现有多 Agent 树和编排 worker 生命周期兼容。保持每次实际切换新建分段，普通恢复同段不重放交接。
+2. **可另立方案：**切回复用旧 native ID，并维护增量覆盖/清空边界；或由具体后端官方导入 API 创建包含更多历史的新 native 副本。它们都继续归同一逻辑会话，不另造加载入口。需要先证明各后端能力，再讨论 UI 开放。
+3. **不计入首版承诺：**各 CLI 看到全部其他 Agent 原始历史、活动会话实时双向镜像、未完成工具状态迁移、跨 CLI 自动接管原生子任务。现有样本没有为这些组合提供通用的无损、并发和未知态保证。
+
+本次样本对 CodeBuddy 没有提供可直接复用的迁移证明。它是否持久落盘、列表发现、正常恢复及维持目标权限，仍须按本项目真实 ACP/原生 CLI 验收；不能用 Claude/Codex/OpenCode 的成功替代。
 
 ## 5. 数据与运行逻辑
 
@@ -113,6 +196,8 @@ session-continuations/<logicalSessionID>/
 
 现有 ACP 归档和原生文件仍是兼容输入。新分段投影沿用已规范化的 turn/tool 结构、稳定 ID 和媒体引用，不能套用旧 ACP 归档的静默裁剪来声称完整保存。投影应增量追加、分页读取；单条过大内容使用现有附件/输出存储引用，不把整段时间线塞进一份受限 JSON。实现时必须明确大输出的持久化覆盖；无法保存的内容标注缺失，禁止无提示丢弃。
 
+新段首条原生 prompt 包含历史交接和本轮请求，PiDeck 的投影则分成交接卡片与用户原文。恢复原生历史时，凭已保存的 handoff、native turn 引用及内容校验归并，不能把包装又算成一条新的用户轮次；不能靠匹配某段提示词文本猜测并删除历史。身份或校验无法确认时保留原生内容并标记待核对。
+
 写入顺序：交接和目标分段记录先持久化，manifest 最后通过存储层原子替换；落盘失败不发送用户请求。分段封存保存末尾消息/turn 引用，避免之后原生客户端的新增消息被错误插入已结束的时间区间。投影损坏时优先按来源恢复，无法恢复则保留可读段并提示缺失。
 
 ### 5.3 兼容旧会话
@@ -129,7 +214,7 @@ session-continuations/<logicalSessionID>/
 
 发送触发以下事务：
 
-1. **复查门禁**：已加载、无运行 turn、无待发送/重试、无停止中或删除中；不是受编排控制的 worker。检查当前 native 写入租约、执行目标与 cwd。判定放在实际发送/切换入口，覆盖 UI、HTTP 和自动化入口。
+1. **复查门禁**：已加载、无运行 turn、无待发送/重试、无停止中或删除中；不是受编排控制的 worker。检查当前 native 写入租约、执行目标与 cwd；源分段所属原生会话仍有子任务、待处理完成通知或自动续接时先完成这些工作，不能只凭前台回复结束就切换。判定放在实际发送/切换入口，覆盖 UI、HTTP 和自动化入口。
 2. **准备**：冻结本次请求和原分段尾部，生成 `handoffID`、新 `segmentID`、持久 turn ID；保存原始草稿、附件引用、历史选择和 source boundary。准备阶段可显示为现有 turn 的 preparing 状态。
 3. **启动目标**：通过现有 pi / Codex / ACP 启动流程创建目标原生会话，取得并校验真实 native ID、profile 和 cwd。新建失败保持旧绑定可用，草稿不丢失。
 4. **绑定提交**：保存目标分段与 manifest，活动绑定切到目标。递增切换代次，使原 engine/ACP/history 的迟到回调只能更新原分段或被丢弃。
@@ -153,10 +238,10 @@ session-continuations/<logicalSessionID>/
 
 1. 只从当前上下文边界之后，读取已经持久化的用户/助手内容与必要任务结果；明确区分“历史对话”“不可信的工具输出”和“当前用户请求”。历史内容不得伪装成 system/developer 指令。
 2. 优先保留该边界内最初的任务请求、近期用户约束、最近对话、重要命令的退出状态和有限结果摘录。完整显示投影保持原内容；交接只选择其中一部分。
-3. 不迁移推理轨迹、未完成工具调用、approval、ACP runtime ID、系统提示、凭据、Agent 私有状态或其他 Agent 的隐式会话数据。
+3. 不迁移推理轨迹、未完成工具调用、approval、ACP runtime ID、系统提示、凭据、Agent 私有状态或其他 Agent 的隐式会话数据。对没有确认结果的工具调用，只可明确标记执行结果未知；不能为了补齐目标格式而编造成功/失败或声称副作用已回滚。
 4. 历史附件只交接名称和可用性说明，不自动重新发送所有旧图片和文件；本轮附件按目标能力发送，不支持则在执行前提示。
 5. 当前新请求不裁剪。预算先预留当前请求、附件、目标指令与工作空间，再放历史。若连新请求都超限，阻止发送并说明原因。
-6. 首版历史摘录硬上限建议为 **16 KiB UTF-8 bytes**，与现有交接量级一致，但不声称等于 16,000 tokens。若目标提供可用容量，取保守估算后的更小值；未知容量不能承诺一定装得下。截断保持 UTF-8 有效并逐项说明遗漏。
+6. 首版历史交接整体硬上限建议为 **16 KiB UTF-8 bytes**，计入来源标签、遗漏说明和实际发送包装；原生/内联形式取较大序列化开销。它与现有交接量级一致，但不声称等于 16,000 tokens。若目标提供可用容量，取保守估算后的更小值；未知容量不能承诺一定装得下。与 T3 完整条目选择不同，PiDeck 首版允许长文本摘录，但必须保持 UTF-8 有效，明确标为摘录，并逐项说明遗漏。
 7. 交接记录保存输入 turn 范围、选中内容摘要哈希、字节数、目标、预算和遗漏；首次发送后不随历史刷新悄悄改变其内容。
 8. 每次实际切换只对新原生分段发送一次交接。普通续聊/重启恢复同一分段不重放交接；切回 pi 创建 P2，重新从当前允许的逻辑历史构建一次交接。
 
@@ -191,6 +276,8 @@ session-continuations/<logicalSessionID>/
 
 也就是说，普通多 Agent 会话树继续加载，并不意味着本方案允许在执行中的编排 worker 上更换模型驱动。若以后需要这种能力，应另行定义调度与任务凭证协议。
 
+父子任务的通知仍归原任务和原逻辑父会话，不能因当前选择了另一个后端就改发给兄弟会话或恢复旧 engine。首版不增加跨后端自动续接：切换前必须处理完源后端原生子任务、待投递完成通知和自动续接；同一树内其他独立会话的运行不因此被终止。通知已记录的状态与现有去重身份必须随普通加载保留，不能从标题、当前后端或树显示位置重新猜归属。
+
 ### 6.3 外部原生客户端追加历史
 
 原生记录可见不意味着可以安全双端同时写。PiDeck 对自己的写实例使用租约；第三方客户端未必支持同一锁，无法声称完全阻止外部并发写入。
@@ -213,7 +300,7 @@ session-continuations/<logicalSessionID>/
 
 会话详情展示各分段的后端名称、原生 ID 和可用的恢复方式；仅当当前 CLI 版本有已验证的恢复命令时提供复制操作，不猜测 CodeBuddy 的参数。路径属于本地用户信息，不写入公开日志。
 
-**本方案不承诺每一个原生会话都拥有完整的跨后端时间线，也不承诺某个 CLI 会自动聚合这些原生会话。** 如果要求旧 P1 中也能连续看到全部 Codex 原始轮次，需求已经超出上下文交接，需要原生工具支持外部历史导入/同步，不能靠修改 PiDeck 的 backend 字段实现。
+**首版不承诺每一个原生会话都拥有完整的跨后端时间线，也不承诺某个 CLI 会自动聚合这些原生会话。** §4.4/§4.5 说明生成原生历史副本或持续镜像确实存在实现路径，不能笼统视为做不到；但它们增加格式、分支、索引、权限与并发维护。若要求旧 P1 也连续显示 Codex 原始轮次，需独立设计受支持的导入/同步能力。优先评估官方 API，不以修改 PiDeck 的 backend 字段或私写原生数据库作为实现。
 
 ### 7.2 用户看到的操作
 
@@ -221,7 +308,7 @@ session-continuations/<logicalSessionID>/
 - 选择后显示“下一轮使用 Codex / CodeBuddy / pi”，草稿、附件选择和滚动位置保留；取消待选项不会产生新的原生会话。
 - 下一次发送时出现准备进度和一张可展开的交接卡片，说明来自哪个后端、选了哪些历史、是否省略及目标原生 ID。
 - 第一条目标回复之前显示分隔标记，例如“pi → Codex · 已交接最近历史”。历史轮次保留原后端归属；顶部选择器表示当前/下一轮后端。
-- 运行、准备、停止、重试待决或权限请求未结束时禁止切换；说明需要先完成或停止当前工作。后端接管时使用目标自身权限设置，不能继承另一后端的已批准权限。
+- 运行、准备、停止、重试待决、权限请求未结束，或源原生会话仍有子任务/完成通知/自动续接时禁止切换；说明需要先完成或停止当前工作。后端接管时使用目标自身权限设置，不能继承另一后端的已批准权限。
 - 当前分段原有统计继续可查；跨后端费用/用量仅汇总可比较的已知数据，缺失值显示未知，不把不同供应商字段直接相加。
 - 关闭后再打开，仍是同一个标签页和普通树节点；当前后端恢复到最后已提交活动分段，不把未发送的候选后端误当已切换。
 
@@ -234,7 +321,7 @@ session-continuations/<logicalSessionID>/
 | 1. 版本化绑定与投影 | 新增 `session_continuation_store.go`、`session_continuation_history.go`；对接现有存储层 | 旧会话零迁移；首次转换保留旧文件；原子写、版本拒绝、损坏恢复与分页成立 |
 | 2. 身份归并与普通加载 | `session_state.go`、`session_startup.go`、`session_actions.go`、`session_parent_tree.go`、`acp_archive_identity.go`、`project_agent_history.go` | 稳定逻辑 ID、native 别名去重，普通树和草稿/标签页恢复不退化 |
 | 3. 历史选择与投递凭证 | 新增 `session_context_handoff.go`；复用现有 turn 解析而非直接复用可编辑 draft | 预算/来源/边界明确；交接只发送一次，当前请求不裁剪 |
-| 4. 运行绑定与事务 | 新增 `session_backend_transition.go`；调整 `session_prompt.go`、`session_engine.go`、`acp_session.go`、`acp_native_history.go`、`codex_session.go` | 准备/绑定/发送状态可恢复，迟到事件隔离，未知结果不自动重发 |
+| 4. 运行绑定与事务 | 新增 `session_backend_transition.go`；调整 `session_prompt.go`、`session_engine.go`、`acp_session.go`、`acp_native_history.go`、`codex_session.go` | 准备/绑定/发送状态可恢复，源子任务/通知门禁、迟到事件隔离，未知结果不自动重发 |
 | 5. UI 与宿主协议 | `composer.go`、`session_agent_handoff.go` 及对应 UI；现有 HTTP/remote 会话投影、命令入口 | 同会话/关联会话两个动作明确；客户端只读宿主投影，服务端执行相同门禁 |
 | 6. 文档与验收 | `docs/USER-GUIDE.md`、`docs/ROADMAP.md`、受影响协议文档；实现阶段再同步 | 用户可见行为、范围、原生可见性与协议兼容说明齐备 |
 
@@ -262,19 +349,20 @@ session-continuations/<logicalSessionID>/
 | A3 | 每次切换后关闭重开 PiDeck，并从普通列表、原 tab、父子树入口打开 | 仍加载同一个普通会话；分段顺序与后端归属不变；只恢复当前原生 ID，无重复交接 |
 | A4 | 原生扫描先到、manifest 先到、ACP 归档先到；启动时同时新建会话 | 结果一致；绑定原生记录不另增重复列表行；新建会话不丢失、不被旧状态覆盖 |
 | A5 | 已有 pi 父子/fork 树、多个兄弟 Agent 会话；只对其中一条切换 | 各自历史和 ID 独立，树关系不变；分段不成为新子节点；父原生引用正确归入逻辑 ID |
-| A6 | 固定编排 worker、运行中、准备中、等待权限、停止中；从 UI/HTTP/自动化尝试切换 | 实际执行入口全部拒绝；任务模型、凭证、输入与运行实例不变；没有竞态绕过 |
+| A6 | 固定编排 worker、运行中、准备中、等待权限、停止中，或源后端有原生子任务/待投递完成通知/自动续接；从 UI/HTTP/自动化尝试切换 | 实际执行入口全部拒绝；任务模型、凭证、输入与运行实例不变；没有竞态绕过；其他独立 Agent 会话继续正常工作 |
 | A7 | 选择后端后取消、改选；目标未安装、认证失败、工作目录不合法 | 仅选择后端、尚未点击发送时不创建目标原生会话；点击发送后的准备失败仍保留原会话、草稿/本轮附件 |
 | A8 | 在 prepared、target_ready、sending、accepted 各阶段注入进程退出或断线 | 可证明未发送的恢复/取消正确；未知发送不自动重发或自动 fallback；已接受请求不会重复执行 |
-| A9 | 切换后源 pi/ACP 迟到回复、旧 history 回调；目标恢复回放历史 | 事件只归原段或被丢弃；不污染目标；目标原生历史不覆盖其他段；无重复轮次 |
-| A10 | 用同一 cwd/home/profile 打开 pi、Codex、CodeBuddy 原生客户端 | 能发现并打开对应原生分段，交接与后续轮次可见，并可在退出 PiDeck 写实例后原生续聊；仅 PiDeck 投影存在不算通过 |
+| A9 | 切换后源 pi/ACP 迟到回复、旧 history 回调；目标恢复回放含交接包装的首条 prompt | 事件只归原段或被丢弃；不污染目标；目标原生历史不覆盖其他段；凭交接记录核对后还原用户原文，无重复轮次 |
+| A10 | 用同一 cwd/home/profile 打开 pi、Codex、CodeBuddy 原生客户端 | 分别记录原生落盘、列表发现、指定 ID 恢复、交接历史读入和原生续聊结果；能打开对应原生分段，交接与后续轮次可见，并可在退出 PiDeck 写实例后续聊；仅投影/文件/索引存在不算全部通过 |
 | A11 | 不同 profile/home、同 native ID、不同 cwd/执行目标 | 不误合并、不误恢复、不跨账号读取；配置改变后失配明确提示 |
-| A12 | 历史超过旧 ACP 8 MiB 上限，含长工具输出、中文截断、图片/文件 | PiDeck 保存的历史可分页恢复、无静默截断；缺失可见；交接上限独立且 UTF-8 有效；不自动重发旧附件 |
+| A12 | 历史超过旧 ACP 8 MiB 上限，含长工具输出、中文截断、图片/文件 | PiDeck 保存的历史可分页恢复、无静默截断；缺失可见；交接含来源/遗漏/包装的总字节数不超限，UTF-8 有效，长文本摘录有标记；不自动重发旧附件 |
 | A13 | 原生文件删除/不可恢复、投影损坏、manifest 未知版本、写盘失败 | 不静默换 SID、不覆盖源数据；能读部分保留；失败不发送；不把投影显示当上下文已恢复 |
 | A14 | 活动段被原生客户端追加；已封存段被外部追加；两个 PiDeck 写实例竞争 | 继续前核对新尾部；封存段不被悄悄重排；自身写实例互斥；无法协调的外部变化阻止发送并给出明确处理入口 |
 | A15 | 旧 pi、原生 Codex、ACP 档案、草稿、旧关联会话；从未使用新切换 | 全部沿现有普通加载继续工作；不产生批量迁移或新文件；原有关联交接能力保留 |
 | A16 | 手机/Web 浏览与允许的切换/发送请求 | 看到相同逻辑会话和分段；由宿主执行门禁与后端操作；不引入客户端桌面依赖 |
-| A17 | 存在清空/新上下文边界后再切换，或改了目标权限配置 | 交接不复活边界前历史；目标使用自身权限与指令，源 approval 不迁移 |
+| A17 | 存在清空/新上下文边界后再切换，或改了目标权限配置 | 交接不复活边界前历史；核对目标实际权限与指令，源 approval、转换器硬编码权限不迁移 |
+| A18 | 源历史有工具调用/结果、分支、被中断且结果未知的调用 | 显示与交接保持来源和分支边界，工具结果摘录注明出处；丢失/未知有标识；不把孤立结果伪造成完整调用，不补造成功/失败或宣称副作用回滚 |
 
 自动化最窄验证应覆盖新存储、预算选择、事务恢复、身份归并和直接受影响的加载/树/发送测试；NSGo 测试按仓库要求串行。实机验证只运行涉及的桌面目标与后端，不以全仓编译代替行为验收。
 
-功能完成的判定：A1–A17 的适用项有证据，未支持的后端/执行目标明确禁用或标记；三个原生客户端均通过 A10 后，才可以对用户承诺 pi、Codex、CodeBuddy 三方可见的同会话切换。不能以选择器可切换或 PiDeck 内历史看起来连续作为完成依据。
+功能完成的判定：A1–A18 的适用项有证据，未支持的后端/执行目标明确禁用或标记；三个原生客户端均通过 A10 后，才可以对用户承诺 pi、Codex、CodeBuddy 三方可见的同会话切换。不能以选择器可切换或 PiDeck 内历史看起来连续作为完成依据。
