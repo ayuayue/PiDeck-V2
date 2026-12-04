@@ -16,13 +16,20 @@ import (
 func (a *app) providerDialog() core.Node {
 	h := a.providerManagerState()
 	return core.Dynamic(func(cx *core.Scope) core.Node {
+		if !a.providerOpen.Get() {
+			return nil
+		}
 		if h.transfer.Get() != "" {
 			return a.providerTransferDialog(cx)
 		}
 		id := a.providerID.Get()
 		seq := h.loadSeq
 		if id == "" {
-			return a.providerCreateDialog(cx)
+			choice := h.createChoice.Get()
+			if choice == "" {
+				return a.providerPresetDialog(cx)
+			}
+			return a.providerCreateDialog(cx, choice)
 		}
 		if h.embedded.Get() {
 			return nil
@@ -208,8 +215,18 @@ func (a *app) providerDialogFooter(cx *core.Scope) core.Node {
 	h := a.providerManagerState()
 	colors := ui.ColorsOf(cx)
 	tab := h.tab.Get()
+	close := func(cx *core.Scope) core.Node {
+		label := apptext.T("关闭")
+		if h.dirty.Get() || h.modelDirty.Get() || (h.usage != nil && h.usage.dirty.Get()) {
+			label = apptext.T("取消")
+		}
+		if h.embedded.Get() && label == apptext.T("关闭") {
+			label = apptext.T("返回供应商列表")
+		}
+		return viewkit.WrappingButton(ui.Button{Text: label, Variant: ui.ButtonGhost, TestID: "provider-cancel", OnPress: a.closeProviderManager, Disabled: h.busy.Get})
+	}
 	actions := []core.Node{
-		viewkit.WrappingButton(ui.Button{Text: apptext.T("关闭管理面板"), Variant: ui.ButtonGhost, TestID: "provider-cancel", OnPress: a.closeProviderManager, Disabled: h.busy.Get}),
+		core.Dynamic(close),
 		core.Show{When: h.busy.Get, Then: func(*core.Scope) core.Node {
 			return viewkit.ActivityIndicator(viewkit.PanelMicroSize, func() string { return apptext.T("正在保存…") }, "provider-save-progress", a.reduceEffects.Get)
 		}},

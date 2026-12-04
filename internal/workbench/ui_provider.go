@@ -17,7 +17,7 @@ import (
 // providerManagerState holds drafts only. Saved configuration is read again
 // whenever the manager opens; background catalog updates never reset a draft.
 type providerManagerState struct {
-	page, tab, problem, headers                                     *core.Signal[string]
+	page, tab, problem, headers, presetQuery                        *core.Signal[string]
 	loading, busy, testBusy, dirty, modelDirty, modelForm, advanced *core.Signal[bool]
 	modelQuery, modelActions                                        *core.Signal[string]
 	modelLimit, fetchedLimit                                        *core.Signal[int]
@@ -27,7 +27,9 @@ type providerManagerState struct {
 	configured                                                      bool
 	loadSeq, fetchSeq                                               uint64
 	usage                                                           *providerUsageForm
-	providerLimit                                                   *core.Signal[int]
+	providerLimit, presetLimit                                      *core.Signal[int]
+	selectingProviders                                              *core.Signal[bool]
+	createChoice                                                    *core.Signal[string]
 	selectedProviders, selectedModels                               *core.Signal[map[string]bool]
 	transfer                                                        *core.Signal[string]
 	transferForm                                                    *providerTransferForm
@@ -41,7 +43,7 @@ func (a *app) providerManagerState() *providerManagerState {
 			page: core.NewSignal(a.cx, "providers"), tab: core.NewSignal(a.cx, "connection"), problem: core.NewSignal(a.cx, ""), headers: core.NewSignal(a.cx, ""), embedded: core.NewSignal(a.cx, false),
 			loading: core.NewSignal(a.cx, false), busy: core.NewSignal(a.cx, false), testBusy: core.NewSignal(a.cx, false), dirty: core.NewSignal(a.cx, false), modelDirty: core.NewSignal(a.cx, false), modelForm: core.NewSignal(a.cx, false), advanced: core.NewSignal(a.cx, false),
 			modelQuery: core.NewSignal(a.cx, ""), modelActions: core.NewSignal(a.cx, ""), modelLimit: core.NewSignal(a.cx, 30), fetchedLimit: core.NewSignal(a.cx, 30), compatRev: core.NewSignal(a.cx, 0),
-			providerLimit: core.NewSignal(a.cx, 30), selectedProviders: core.NewSignalFunc(a.cx, map[string]bool{}, nil), selectedModels: core.NewSignalFunc(a.cx, map[string]bool{}, nil), transfer: core.NewSignal(a.cx, ""), modelAdvancedOpen: core.NewSignal(a.cx, false),
+			providerLimit: core.NewSignal(a.cx, 30), presetLimit: core.NewSignal(a.cx, 30), presetQuery: core.NewSignal(a.cx, ""), selectingProviders: core.NewSignal(a.cx, false), createChoice: core.NewSignal(a.cx, ""), selectedProviders: core.NewSignalFunc(a.cx, map[string]bool{}, nil), selectedModels: core.NewSignalFunc(a.cx, map[string]bool{}, nil), transfer: core.NewSignal(a.cx, ""), modelAdvancedOpen: core.NewSignal(a.cx, false),
 		}
 	}
 	return a.providerManager
@@ -69,6 +71,9 @@ func (a *app) loadProviderSection(id, tab string, model *modelConfig) {
 	h.fetchSeq++
 	h.embedded.Set(false)
 	h.transfer.Set("")
+	h.createChoice.Set("")
+	h.presetQuery.Set("")
+	h.presetLimit.Set(30)
 	h.modelAdvancedOpen.Set(false)
 	h.selectedModels.Set(map[string]bool{})
 	h.testBusy.Set(false)

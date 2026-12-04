@@ -159,7 +159,7 @@ func TestProviderWorkspaceFailureKeepsScaledDraftAndRetryReachable(t *testing.T)
 				revealEmbeddedProviderControl(t, screen, "id:provider-cancel")
 				screen.Press("id:provider-cancel")
 				screen.WaitForGone("id:provider-dialog", 5*time.Second)
-				if len(screen.QueryMounted("id:provider-workspace-empty")) != 1 {
+				if len(screen.QueryMounted("id:provider-workspace")) != 1 {
 					t.Error("closing the saved editor did not restore the provider workspace")
 				}
 			})

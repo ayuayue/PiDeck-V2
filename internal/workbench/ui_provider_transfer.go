@@ -146,30 +146,43 @@ func (a *app) providerTransferDialog(cx *core.Scope) core.Node {
 func (a *app) providerBatchActions() core.Node {
 	h := a.providerManagerState()
 	return core.Dynamic(func(cx *core.Scope) core.Node {
+		selecting := h.selectingProviders.Get()
 		selected := h.selectedProviders.Get()
-		var ids []string
+		var all, ids []string
 		for _, p := range a.providers.Get() {
-			if p.Configured && selected[p.ID] {
+			if !p.Configured {
+				continue
+			}
+			all = append(all, p.ID)
+			if selected[p.ID] {
 				ids = append(ids, p.ID)
 			}
 		}
-		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8, AlignItems: core.AlignCenter}, Children: []core.Node{
-			ui.Button{Text: apptext.T("导入配置"), Size: ui.SizeSmall, Variant: ui.ButtonSecondary, TestID: "provider-import", OnPress: func() { a.openProviderTransfer("import", nil) }},
-			ui.Button{Text: apptext.T("导出全部"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-export-all", OnPress: func() {
-				var all []string
-				for _, p := range a.providers.GetUntracked() {
-					if p.Configured {
-						all = append(all, p.ID)
-					}
-				}
-				a.openProviderTransfer("export", all)
-			}},
-			ui.Button{Text: apptext.T("导出所选（%d）", len(ids)), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-export-selected", Disabled: func() bool { return len(ids) == 0 }, OnPress: func() { a.openProviderTransfer("export", ids) }},
-			ui.Button{Text: apptext.T("删除所选（%d）", len(ids)), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-delete-selected", Disabled: func() bool { return len(ids) == 0 || h.busy.Get() }, OnPress: func() { a.deleteSelectedProviders(ids) }},
-			ui.Button{Text: apptext.T("清空选择"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-clear-selection", Disabled: func() bool { return len(ids) == 0 }, OnPress: func() { h.selectedProviders.Set(map[string]bool{}) }},
-		}}
+		var actions []core.Node
+		if selecting {
+			actions = []core.Node{
+				viewkit.WrappingButton(ui.Button{Text: apptext.T("完成选择"), Size: ui.SizeSmall, TestID: "provider-select-mode", OnPress: a.finishProviderSelection}),
+				viewkit.WrappingButton(ui.Button{Text: apptext.T("导出所选（%d）", len(ids)), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-export-selected", Disabled: func() bool { return len(ids) == 0 }, OnPress: func() { a.openProviderTransfer("export", ids) }}),
+				viewkit.WrappingButton(ui.Button{Text: apptext.T("删除所选（%d）", len(ids)), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-delete-selected", Disabled: func() bool { return len(ids) == 0 || h.busy.Get() }, OnPress: func() { a.deleteSelectedProviders(ids) }}),
+				viewkit.WrappingButton(ui.Button{Text: apptext.T("清空选择"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-clear-selection", Disabled: func() bool { return len(ids) == 0 }, OnPress: func() { h.selectedProviders.Set(map[string]bool{}) }}),
+			}
+		} else {
+			actions = []core.Node{
+				viewkit.WrappingButton(ui.Button{Text: apptext.T("批量选择"), Size: ui.SizeSmall, Variant: ui.ButtonSecondary, TestID: "provider-select-mode", Disabled: func() bool { return len(all) == 0 }, OnPress: func() { h.selectingProviders.Set(true) }}),
+				viewkit.WrappingButton(ui.Button{Text: apptext.T("导入配置"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-import", OnPress: func() { a.openProviderTransfer("import", nil) }}),
+				viewkit.WrappingButton(ui.Button{Text: apptext.T("导出全部"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-export-all", Disabled: func() bool { return len(all) == 0 }, OnPress: func() { a.openProviderTransfer("export", all) }}),
+			}
+		}
+		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8, AlignItems: core.AlignCenter}, Children: actions}
 	})
 }
+
+func (a *app) finishProviderSelection() {
+	h := a.providerManagerState()
+	h.selectedProviders.Set(map[string]bool{})
+	h.selectingProviders.Set(false)
+}
+
 func (a *app) deleteSelectedProviders(ids []string) {
 	h := a.providerManagerState()
 	a.askConfirm(apptext.T("删除所选供应商？"), apptext.T("将移除以下供应商的连接和模型：%s。会话记录与 pi 登录凭据会保留。", strings.Join(ids, ", ")), apptext.T("删除所选供应商"), func() {
@@ -202,7 +215,7 @@ func (a *app) deleteSelectedProviders(ids []string) {
 					a.invalidateProviderQuota(id)
 					a.migrateProviderPreferences(id, "", "", "")
 				}
-				h.selectedProviders.Set(map[string]bool{})
+				a.finishProviderSelection()
 				a.refreshProviders()
 				a.toast(ui.ToastSuccess, "供应商已删除", "")
 			})

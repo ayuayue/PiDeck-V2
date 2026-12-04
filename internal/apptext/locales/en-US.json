@@ -1,4 +1,10 @@
 {
+  "搜索供应商或模型": "Search providers or models",
+  "批量选择": "Select providers",
+  "完成选择": "Done selecting",
+  "搜索供应商预设": "Search provider presets",
+  "没有匹配的供应商预设。": "No matching provider presets.",
+  "返回供应商列表": "Back to provider list",
   "可用更新": "Available updates",
   "PiDeck 应用 · 来源：GitHub Releases": "PiDeck app · Source: GitHub Releases",
   "pi 运行时 · 来源：npm": "pi runtime · Source: npm",

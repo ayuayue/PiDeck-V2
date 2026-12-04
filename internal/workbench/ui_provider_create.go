@@ -14,31 +14,35 @@ import (
 
 // A new connection needs a name, an endpoint and credentials. The first model
 // is optional because many users discover its exact ID from the server.
-func (a *app) providerCreateDialog(cx *core.Scope) core.Node {
+func (a *app) providerCreateDialog(cx *core.Scope, choice string) core.Node {
 	colors := ui.ColorsOf(cx)
 	manager := a.providerManagerState()
-	id, api, endpoint, key, model := core.NewSignal(cx, ""), core.NewSignal(cx, "openai-completions"), core.NewSignal(cx, ""), core.NewSignal(cx, ""), core.NewSignal(cx, "")
-	preset, problem, saving, dirty := core.NewSignal(cx, ""), core.NewSignal(cx, ""), core.NewSignal(cx, false), core.NewSignal(cx, false)
+	initialID, initialAPI, initialEndpoint := "", "openai-completions", ""
+	if choice != customProviderChoice {
+		initialID = choice
+		if p, ok := a.providerInfoOf(choice); ok {
+			if p.API != "" {
+				initialAPI = p.API
+			}
+			initialEndpoint = p.BaseURL
+		}
+	}
+	id, api, endpoint := core.NewSignal(cx, initialID), core.NewSignal(cx, initialAPI), core.NewSignal(cx, initialEndpoint)
+	key, model, problem := core.NewSignal(cx, ""), core.NewSignal(cx, ""), core.NewSignal(cx, "")
+	saving, dirty := core.NewSignal(cx, false), core.NewSignal(cx, false)
 	field := func(label, help, testID string, value *core.Signal[string], masked, focus bool) core.Node {
 		return providerFormField(label, help, ui.Input{Label: apptext.T(label), TestID: testID, Value: value.Get, OnChange: func(v string) { value.Set(v); dirty.Set(true) }, Disabled: saving.Get, Masked: masked, AutoFocus: focus})
 	}
 	close := func() {
-		if manager.transfer.GetUntracked() != "" || a.providerID.GetUntracked() != "" {
+		if manager.transfer.GetUntracked() != "" || a.providerID.GetUntracked() != "" || manager.createChoice.GetUntracked() != choice {
 			return
 		}
 		if saving.GetUntracked() {
 			return
 		}
 		done := func() {
-			a.providerOpen.Set(false)
-			id.Set("")
-			api.Set("openai-completions")
-			endpoint.Set("")
 			key.Set("")
-			model.Set("")
-			preset.Set("")
-			problem.Set("")
-			dirty.Set(false)
+			manager.createChoice.Set("")
 		}
 		if dirty.GetUntracked() {
 			a.askConfirmPrimary(apptext.T("放弃添加供应商？"), apptext.T("填写的连接信息尚未保存。"), apptext.T("放弃更改"), done)
@@ -67,7 +71,7 @@ func (a *app) providerCreateDialog(cx *core.Scope) core.Node {
 			problem.Set(apptext.T("供应商 ID 已存在。请打开现有供应商进行配置。"))
 			return
 		}
-		if p, ok := a.providerInfoOf(preset.GetUntracked()); ok && p.Builtin && p.ID == cfg.ID {
+		if p, ok := a.providerInfoOf(choice); ok && p.Builtin && p.ID == cfg.ID {
 			cfg.Models = append([]modelConfig(nil), p.Models...)
 		}
 		if modelID := strings.TrimSpace(model.GetUntracked()); modelID != "" {
@@ -95,7 +99,6 @@ func (a *app) providerCreateDialog(cx *core.Scope) core.Node {
 				}
 				dirty.Set(false)
 				key.Set("")
-				a.providerQuery.Set("")
 				a.refreshProviders()
 				a.reloadProviderSection(cfg.ID, "models")
 				a.toast(ui.ToastSuccess, "供应商已添加", "接下来获取模型列表，或手动添加模型。")
@@ -109,26 +112,6 @@ func (a *app) providerCreateDialog(cx *core.Scope) core.Node {
 	}, Style: core.Style{Width: core.Pct(90), MaxWidth: core.Pt(720), MaxHeight: core.Pct(92)}, Children: []core.Node{
 		core.Scroll{TestID: "provider-add-scroll", Style: core.Style{MaxHeight: core.Pt(530)}, Children: []core.Node{core.View{Style: core.Style{Gap: 13, Padding: core.Edges{Right: scrollbarGutter, Bottom: 10}}, Children: []core.Node{
 			ui.Text(apptext.T("先填写连接信息，保存后继续管理模型和用量。"), 11, ui.Regular, colors.Muted),
-			providerFormField("供应商类型", "自定义中转选择 OpenAI 兼容接口；也可以使用 pi 内置供应商的地址和协议。", ui.Select[string]{Label: apptext.T("供应商类型"), TestID: "provider-add-preset", Value: preset.Get, OnChange: func(v string) {
-				preset.Set(v)
-				if v == "" {
-					return
-				}
-				if p, ok := a.providerInfoOf(v); ok {
-					id.Set(v)
-					api.Set(p.API)
-					endpoint.Set(p.BaseURL)
-					dirty.Set(true)
-				}
-			}, Searchable: true, OptionsFunc: func() []ui.Option[string] {
-				options := []ui.Option[string]{{Value: "", Label: apptext.T("自定义 / OpenAI 兼容")}}
-				for _, p := range a.providers.Get() {
-					if p.Builtin && !p.Configured {
-						options = append(options, ui.Option[string]{Value: p.ID, Label: p.ID})
-					}
-				}
-				return options
-			}, Style: core.Style{Width: core.Pct(100)}}),
 			field("供应商 ID", "例如 my-provider；用于区分连接，只能使用英文、数字、点、短横线和下划线。", "provider-add-id", id, false, true),
 			providerFormField("接口协议", "一般中转使用 OpenAI Chat Completions；请以供应商文档为准。", ui.Select[string]{Label: apptext.T("接口协议"), TestID: "provider-add-api", OptionsFunc: func() []ui.Option[string] { return providerAPIOptions(api.Get()) }, Value: api.Get, OnChange: func(v string) { api.Set(v); dirty.Set(true) }, Style: core.Style{Width: core.Pct(100)}}),
 			field("接口地址（Base URL）", "例如 https://api.example.com/v1，填写 API 根地址。", "provider-add-base", endpoint, false, false),

@@ -218,11 +218,10 @@ func TestProviderPresetImportsCatalogModels(t *testing.T) {
 		return false
 	})
 	onNativeUI(t, screen, a, func() { a.openProviderWorkspace("", "connection") })
-	screen.WaitFor("id:provider-add-preset", 5*time.Second)
-	screen.Focus("id:provider-add-preset")
-	screen.Key("Down")
-	screen.WaitFor("role:option builtin-fixture", 5*time.Second)
-	screen.Press("role:option builtin-fixture")
+	screen.WaitFor("id:provider-preset-filter", 5*time.Second)
+	screen.Type("id:provider-preset-filter", "catalog-chat")
+	screen.WaitFor("id:provider-preset-builtin-fixture", 5*time.Second)
+	screen.Press("id:provider-preset-builtin-fixture")
 	screen.Screenshot("models-settings/builtin-preset")
 	// A manually specified first model already in the catalog is not duplicated.
 	screen.Type("id:provider-add-model", "catalog-chat")

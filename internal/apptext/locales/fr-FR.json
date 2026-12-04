@@ -1,4 +1,10 @@
 {
+  "搜索供应商或模型": "Rechercher des fournisseurs ou des modèles",
+  "批量选择": "Sélectionner des fournisseurs",
+  "完成选择": "Terminer la sélection",
+  "搜索供应商预设": "Rechercher des préréglages de fournisseurs",
+  "没有匹配的供应商预设。": "Aucun préréglage de fournisseur correspondant.",
+  "返回供应商列表": "Retour à la liste des fournisseurs",
   "可用更新": "Mises à jour disponibles",
   "PiDeck 应用 · 来源：GitHub Releases": "Application PiDeck · Source : GitHub Releases",
   "pi 运行时 · 来源：npm": "Environnement pi · Source : npm",

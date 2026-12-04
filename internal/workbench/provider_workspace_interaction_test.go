@@ -50,6 +50,7 @@ func TestProviderWorkspaceNamesHaveKeyboardFocusAndActivation(t *testing.T) {
 		t.Fatal("provider name has no visible keyboard focus ring")
 	}
 	screen.Key("Return")
+	screen.Press("id:provider-tab-models")
 	screen.WaitFor("id:provider-model-fixture-chat", 5*time.Second)
 	screen.Focus("id:provider-model-fixture-chat")
 	if screen.Find("id:provider-model-fixture-chat").Style.Outline == (core.Outline{}) {
@@ -70,7 +71,7 @@ func TestProviderWorkspaceProviderListsAreWindowed(t *testing.T) {
 				providers = append(providers, providerInfo{ID: fmt.Sprintf("provider-%02d", i), Configured: true})
 			}
 			onNativeUI(t, screen, a, func() { a.providers.Set(providers); a.providerManager.page.Set(page) })
-			prefix, load, scroll := "provider-card-", "provider-load-more", "provider-sidebar"
+			prefix, load, scroll := "provider-card-", "provider-load-more", "settings-content"
 			if page == "usage" {
 				prefix, load, scroll = "provider-quota-", "provider-quota-load-more", "settings-content"
 			}

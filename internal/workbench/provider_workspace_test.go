@@ -26,13 +26,13 @@ func TestProviderWorkspaceProtectsDraftsAndKeepsActionsVisible(t *testing.T) {
 		a.refreshProviders()
 	})
 	screen.WaitFor("id:provider-open-second", 5*time.Second)
-	screen.Press("id:provider-configure-fixture")
+	screen.Press("id:provider-open-fixture")
 	screen.WaitFor("id:provider-base", 5*time.Second)
-	if len(screen.Query("id:provider-workspace")) != 1 || len(screen.Query("id:provider-dialog")) != 1 {
-		t.Fatal("provider editor must be embedded beside the provider list")
+	if len(screen.QueryMounted("id:provider-workspace")) != 0 || len(screen.Query("id:provider-dialog")) != 1 {
+		t.Fatal("the provider editor must replace the list")
 	}
 	screen.Type("id:provider-key", "draft-only")
-	screen.Press("id:provider-open-second")
+	screen.Press("id:provider-cancel")
 	screen.WaitFor("id:confirm-ok", 5*time.Second)
 	screen.Press("id:confirm-cancel")
 	onNativeUI(t, screen, a, func() {
@@ -41,7 +41,7 @@ func TestProviderWorkspaceProtectsDraftsAndKeepsActionsVisible(t *testing.T) {
 		}
 	})
 	// Opening another tab for this provider must keep the connection draft.
-	screen.Press("id:provider-manage-models-fixture")
+	screen.Press("id:provider-tab-models")
 	screen.WaitFor("id:provider-model-fixture-chat", 5*time.Second)
 	screen.Resize(900, 640)
 	row := screen.Find("id:provider-model-row-fixture-chat").Bounds()
@@ -54,10 +54,11 @@ func TestProviderWorkspaceProtectsDraftsAndKeepsActionsVisible(t *testing.T) {
 	screen.WaitFor("id:confirm-ok", 5*time.Second)
 	screen.Press("id:confirm-cancel")
 	screen.WaitFor("id:provider-model-fixture-chat", 5*time.Second)
-	screen.Press("id:provider-open-second")
+	screen.Press("id:provider-cancel")
 	screen.WaitFor("id:confirm-ok", 5*time.Second)
 	screen.Press("id:confirm-ok")
-	screen.WaitFor("id:provider-model-add-manual-second", 5*time.Second)
+	screen.Press("id:provider-open-second")
+	screen.WaitFor("id:provider-base", 5*time.Second)
 	onNativeUI(t, screen, a, func() {
 		if a.providerID.GetUntracked() != "second" || !a.providerManager.embedded.GetUntracked() {
 			t.Error("confirmed navigation failed to open the selected provider inline")
@@ -141,11 +142,6 @@ func TestProviderWorkspaceNarrowLongLists(t *testing.T) {
 	action := screen.Find("id:provider-model-more-fixture-chat").Bounds()
 	if action.Origin.X+action.Size.Width > viewport.Origin.X+viewport.Size.Width-viewkit.PanelInset || action.Origin.Y < viewport.Origin.Y || action.Origin.Y+action.Size.Height > viewport.Origin.Y+viewport.Size.Height {
 		t.Fatalf("long model name pushed actions outside the viewport: action=%+v viewport=%+v", action, viewport)
-	}
-	sidebar := screen.Find("id:provider-sidebar").Bounds()
-	providerAction := screen.Find("id:provider-expand-long-models").Bounds()
-	if providerAction.Origin.X+providerAction.Size.Width > sidebar.Origin.X+sidebar.Size.Width-viewkit.PanelInset {
-		t.Fatalf("provider actions overlap the sidebar scrollbar: action=%+v sidebar=%+v", providerAction, sidebar)
 	}
 	if len(screen.Query("id:provider-model-row-fixture-41")) != 0 {
 		t.Fatal("model list rendered rows beyond its initial window")

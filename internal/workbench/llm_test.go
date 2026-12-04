@@ -80,7 +80,7 @@ func TestToolModelsPerTool(t *testing.T) {
 		built.openSettingsPane()
 		built.settingsTab.Set("models")
 	})
-	screen.WaitFor("id:provider-configure-fake", 10*time.Second)
+	screen.WaitFor("id:provider-open-fake", 10*time.Second)
 	screen.Press("id:models-tab-tools")
 	screen.WaitFor("id:tool-commit-provider", 5*time.Second)
 

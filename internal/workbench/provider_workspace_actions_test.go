@@ -10,10 +10,10 @@ import (
 func TestProviderWorkspaceConfigFileProtectsDraft(t *testing.T) {
 	a, screen := startNativeSettingsApp(t)
 	onNativeUI(t, screen, a, func() { a.openSettingsPane(); a.openSettingsSection("models") })
-	screen.Press("id:provider-configure-fixture")
+	screen.Press("id:provider-open-fixture")
 	screen.WaitFor("id:provider-key", 5*time.Second)
 	screen.Type("id:provider-key", "draft-only")
-	screen.Press("id:models-json-edit")
+	onNativeUI(t, screen, a, func() { a.openPiConfigFile("models.json") })
 	screen.WaitFor("id:confirm-ok", 5*time.Second)
 	screen.Press("id:confirm-cancel")
 	onNativeUI(t, screen, a, func() {
@@ -21,7 +21,7 @@ func TestProviderWorkspaceConfigFileProtectsDraft(t *testing.T) {
 			t.Error("canceling config file navigation lost the inline draft")
 		}
 	})
-	screen.Press("id:models-json-edit")
+	onNativeUI(t, screen, a, func() { a.openPiConfigFile("models.json") })
 	screen.WaitFor("id:confirm-ok", 5*time.Second)
 	screen.Press("id:confirm-ok")
 	screen.WaitForGone("id:provider-dialog", 5*time.Second)
@@ -59,6 +59,7 @@ func TestProviderWorkspaceRenameAndCloneStayInline(t *testing.T) {
 			t.Error("renaming the inline provider opened a modal editor")
 		}
 	})
+	screen.Press("id:provider-cancel")
 	screen.Press("id:provider-expand-renamed")
 	screen.Press("id:provider-clone-renamed")
 	screen.WaitFor("id:confirm-ok", 5*time.Second)
@@ -135,6 +136,7 @@ func TestProviderWorkspaceCreateKeepsCallerSurface(t *testing.T) {
 					a.openProviderDialog("")
 				}
 			})
+			screen.Press("id:provider-preset-custom")
 			screen.WaitFor("id:provider-add-id", 5*time.Second)
 			screen.Type("id:provider-add-id", "created")
 			screen.Type("id:provider-add-base", "https://example.invalid/v1")
@@ -163,18 +165,17 @@ func TestProviderWorkspaceDeleteClosesCurrentEditor(t *testing.T) {
 				a.openProviderWorkspace("fixture", "connection")
 			})
 			screen.WaitFor("id:provider-key", 5*time.Second)
-			screen.WaitFor("id:provider-expand-fixture", 5*time.Second)
 			screen.Type("id:provider-key", "deleted-draft")
-			if bulk {
-				screen.Press("id:provider-select-fixture")
-				screen.Press("id:provider-delete-selected")
-			} else {
-				screen.Press("id:provider-expand-fixture")
-				screen.Press("id:provider-delete-fixture")
-			}
+			onNativeUI(t, screen, a, func() {
+				if bulk {
+					a.deleteSelectedProviders([]string{"fixture"})
+				} else {
+					a.deleteConfiguredProvider("fixture")
+				}
+			})
 			screen.WaitFor("id:confirm-ok", 5*time.Second)
 			screen.Press("id:confirm-ok")
-			screen.WaitForGone("id:provider-card-fixture", 5*time.Second)
+			screen.WaitForGone("id:provider-dialog", 5*time.Second)
 			onNativeUI(t, screen, a, func() {
 				if a.providerOpen.GetUntracked() || a.providerKeySig.GetUntracked() != "" {
 					t.Error("deleted provider left an editable stale form")
