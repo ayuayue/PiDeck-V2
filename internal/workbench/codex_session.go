@@ -60,6 +60,8 @@ type codexLaunchSettings struct {
 type codexSession struct {
 	mu       sync.Mutex
 	thread   string
+	cwd      string
+	path     string
 	model    string
 	effort   string
 	models   []codexModel
@@ -109,6 +111,8 @@ func (c *acpClient) openCodex(savedID, cwd string) (acpModeState, error) {
 	var out struct {
 		Thread struct {
 			ID    string      `json:"id"`
+			Cwd   string      `json:"cwd"`
+			Path  string      `json:"path"`
 			Turns []codexTurn `json:"turns"`
 		} `json:"thread"`
 		Model    string `json:"model"`
@@ -135,9 +139,13 @@ func (c *acpClient) openCodex(savedID, cwd string) (acpModeState, error) {
 	if out.Thread.ID == "" || (savedID != "" && savedID != out.Thread.ID) {
 		return acpModeState{}, errors.New("Codex returned an unexpected thread ID")
 	}
+	if out.Thread.Cwd != "" && !samePath(out.Thread.Cwd, cwd) {
+		return acpModeState{}, errors.New("Codex returned an unexpected working directory")
+	}
 	models := c.codexModels(out.Provider)
 	x.mu.Lock()
-	x.thread, x.model, x.effort, x.models = out.Thread.ID, out.Model, out.Effort, models
+	x.thread, x.cwd, x.path = out.Thread.ID, cwd, out.Thread.Path
+	x.model, x.effort, x.models = out.Model, out.Effort, models
 	state := acpModeState{Options: x.options()}
 	x.mu.Unlock()
 	if savedID != "" && len(out.Thread.Turns) == 0 {
@@ -337,79 +345,8 @@ func (c *acpClient) codexThreadID() string {
 }
 
 func (c *acpClient) promptCodex(sid, text string, images []remotewire.Image) (string, error) {
-	input := []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}}
-	for _, image := range encodeImages(images) {
-		if data, ok := image["data"].(string); ok {
-			input = append(input, map[string]any{"type": "image", "url": fmt.Sprintf("data:%s;base64,%s", image["mimeType"], data)})
-		}
-	}
-	x := c.codex
-	x.mu.Lock()
-	if sid != x.thread || x.active != nil {
-		x.mu.Unlock()
-		return "", errors.New("Codex thread is unavailable or running")
-	}
-	active := &codexActiveTurn{finished: make(chan codexTurn, 1), textItems: map[string]bool{}}
-	x.active = active
-	params := map[string]any{"threadId": sid, "input": input}
-	if x.model != "" {
-		params["model"] = x.model
-	}
-	if x.effort != "" {
-		params["effort"] = x.effort
-	}
-	x.mu.Unlock()
-	defer func() {
-		x.mu.Lock()
-		x.active = nil
-		x.mu.Unlock()
-	}()
-	var out struct {
-		Turn codexTurn `json:"turn"`
-	}
-	if err := c.call("turn/start", params, &out, 45*time.Second); err != nil {
-		// A lost start response may leave a live turn with no usable ID.
-		// Retire this connection instead of accepting a second prompt.
-		go c.stop()
-		return "", err
-	}
-	if out.Turn.ID == "" {
-		go c.stop()
-		return "", errors.New("Codex returned no turn ID")
-	}
-	x.mu.Lock()
-	active.id = out.Turn.ID
-	cancel := active.cancel
-	x.mu.Unlock()
-	if cancel {
-		c.interruptCodex(sid, out.Turn.ID)
-	}
-	timer := time.NewTimer(6 * time.Hour)
-	defer timer.Stop()
-	for {
-		select {
-		case turn := <-active.finished:
-			if turn.ID != out.Turn.ID {
-				continue
-			}
-			switch turn.Status {
-			case "completed":
-				return "end_turn", nil
-			case "interrupted":
-				return "cancelled", nil
-			default:
-				if turn.Error != nil && turn.Error.Message != "" {
-					return "", errors.New(turn.Error.Message)
-				}
-				return "", fmt.Errorf("Codex turn ended with status %q", turn.Status)
-			}
-		case <-c.done:
-			return "", errors.New("Codex App Server disconnected during the turn")
-		case <-timer.C:
-			c.interruptCodex(sid, out.Turn.ID)
-			return "", errors.New("Codex turn timed out")
-		}
-	}
+	result, err := c.promptCodexRun(context.Background(), sid, text, images, nil, nil)
+	return result.Stop, err
 }
 
 func (c *acpClient) cancelCodex(sid string) {

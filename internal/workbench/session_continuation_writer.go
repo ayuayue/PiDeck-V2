@@ -35,14 +35,14 @@ func (s *store) acquireContinuationWriter(ctx context.Context, sessionID string,
 	if err != nil {
 		return nil, err
 	}
-	keys := map[string]bool{"runtime\x00" + sessionID: true}
+	keys := map[string]bool{strings.ToLower("runtime\x00" + sessionID): true}
 	for _, binding := range bindings {
 		nativeKeys, err := continuationNativeLeaseKeys(binding)
 		if err != nil {
 			return nil, err
 		}
 		for _, key := range nativeKeys {
-			keys[key] = true
+			keys[strings.ToLower(key)] = true
 		}
 	}
 	ordered := make([]string, 0, len(keys))
@@ -130,7 +130,7 @@ func (lease *continuationWriterLease) validate(st *store, c continuationSwitch) 
 			return err
 		}
 		for _, key := range keys {
-			if !lease.keys[key] {
+			if !lease.keys[strings.ToLower(key)] {
 				return errors.New("native writer source path changed")
 			}
 		}

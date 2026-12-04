@@ -47,6 +47,12 @@ func (s *store) claimContinuationSend(ctx context.Context, token continuationSwi
 	}
 	lease.mu.Lock()
 	defer lease.mu.Unlock()
+	return s.claimContinuationSendLocked(ctx, token, lease, inspect)
+}
+
+// The caller holds lease.mu through its transport reservation.
+func (s *store) claimContinuationSendLocked(ctx context.Context, token continuationSwitchToken, lease *continuationWriterLease,
+	inspect func(context.Context) (continuationSourceState, error)) (continuationSwitch, error) {
 	c, root, release, err := s.lockContinuationSwitch(ctx, token)
 	if err != nil {
 		return c, err
