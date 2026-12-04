@@ -59,13 +59,16 @@ func (a *app) openUpdateSettings(section string) {
 	a.openSettingsPane()
 }
 
-// settingsUpdateGuidance stays visible across settings sections and entry points.
-// The same version owners drive the rail badge and these actionable explanations.
+// settingsUpdateGuidance links to update actions outside the current section.
+// On the destination page, show the actual update action instead of its shortcut.
 func (a *app) settingsUpdateGuidance() core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		_ = a.langRev.Get()
 		state, pi, info := updater.Status(cx), a.piUpdate.Get(), a.env.Get()
-		if state.Available == "" && !pi.available(info) {
+		section := a.settingsTab.Get()
+		showApp := section != "about" && state.Available != ""
+		showPi := section != "env" && pi.available(info)
+		if !showApp && !showPi {
 			return nil
 		}
 		colors := ui.ColorsOf(cx)
@@ -82,15 +85,15 @@ func (a *app) settingsUpdateGuidance() core.Node {
 					OnPress: func() { a.openSettingsSection(section) }}),
 			}}
 		}
-		if state.Available != "" {
+		if showApp {
 			rows = append(rows, row("settings-update-app", "PiDeck · "+apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available),
 				apptext.T("PiDeck 应用 · 来源：GitHub Releases"), apptext.T("前往关于更新"), "about"))
 		}
-		if pi.available(info) {
+		if showPi {
 			rows = append(rows, row("settings-update-pi", "pi · "+apptext.T("已安装 %s，npm 最新版 %s。", info.PiVersion, pi.Latest),
 				apptext.T("pi 运行时 · 来源：npm"), apptext.T("前往运行环境更新"), "env"))
 		}
-		return core.Scroll{TestID: "settings-update-guidance", Style: core.Style{MaxHeight: core.Pct(40), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1), Margin: core.Edges{Top: 12, Right: 20, Left: 20}},
+		return core.Scroll{TestID: "settings-update-guidance", Style: core.Style{MaxHeight: core.Pct(40), FlexShrink: core.NoShrink, Margin: core.Edges{Top: 12, Right: 20, Left: 20}},
 			Children: []core.Node{core.View{Style: core.Style{Gap: 8, Padding: core.All(12), Margin: core.Edges{Right: scrollbarGutter}, CornerRadius: 8, MinWidth: core.Pt(0)},
 				StyleFunc: func() core.Style {
 					return core.Style{Background: colors.Inset(), BorderWidth: 1, BorderColor: colors.AccentFill()}

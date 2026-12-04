@@ -145,26 +145,50 @@ func TestSettingsUpdateGuidance(t *testing.T) {
 		t.Fatal("pi guidance did not open runtime settings")
 	}
 	screen.WaitFor("id:pi-version-update", time.Second)
+	if len(screen.Query("id:settings-update-pi-open")) != 0 {
+		t.Fatal("runtime settings kept the pi navigation card above its update action")
+	}
+	settingsShellLabelFits(t, screen.Find("id:pi-version-update"), screen.Find("id:settings-page").Bounds())
 	screen.Press("id:settings-update-app-open")
 	if built.settingsTab.GetUntracked() != "about" {
 		t.Fatal("PiDeck guidance did not open app update settings")
 	}
 	screen.WaitFor("id:about-update-app-open", time.Second)
-	// Installing pi removes just its guidance; completing both removes the banner.
+	if len(screen.Query("id:settings-update-app-open")) != 0 || len(screen.Query("id:settings-update-pi-open")) != 1 {
+		t.Fatal("about settings did not replace its app guidance while keeping the pi shortcut")
+	}
+	settingsShellLabelFits(t, screen.Find("id:about-update-app-open"), screen.Find("id:settings-page").Bounds())
+	if got := screen.Find("id:settings-update-count").Text; got != "2" {
+		t.Fatalf("opening update sections changed the badge to %q, want 2", got)
+	}
+	// When the app is the only remaining update, About needs no banner.
 	screen.Post(func() {
 		info := built.env.GetUntracked()
 		info.PiVersion = "1.7.0"
 		built.env.Set(info)
 	})
 	screen.Settle()
-	if len(screen.Query("id:settings-update-pi-open")) != 0 || len(screen.Query("id:settings-update-app-open")) != 1 {
-		t.Fatal("settings guidance did not follow the remaining update")
+	if len(screen.Query("id:settings-update-guidance")) != 0 {
+		t.Fatal("the only remaining update is already shown in About")
 	}
+	screen.Press("id:settings-tab-general")
+	screen.WaitFor("id:settings-update-app-open", time.Second)
 	screen.Update = func(bool) core.UpdateCheck { return core.UpdateCheck{Managed: core.UpdaterSelf} }
 	screen.Post(func() { updater.CheckInBackground(built.cx) })
 	screen.Settle()
 	if len(screen.Query("id:settings-update-guidance")) != 0 {
 		t.Fatal("completed updates left settings guidance behind")
+	}
+
+	// A pi-only update should remove the entire banner after navigation.
+	screen.Post(func() {
+		built.piUpdate.Set(piUpdateState{Path: "pi", Installed: "1.7.0", Latest: "1.8.0"})
+	})
+	screen.WaitFor("id:settings-update-pi-open", time.Second)
+	screen.Press("id:settings-update-pi-open")
+	screen.WaitFor("id:pi-version-update", time.Second)
+	if len(screen.Query("id:settings-update-guidance")) != 0 {
+		t.Fatal("single pi update left a redundant banner in runtime settings")
 	}
 }
 
@@ -182,6 +206,7 @@ func TestSettingsUpdateGuidanceLayout(t *testing.T) {
 				var built *app
 				screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 					built = newApp(cx)
+					built.settingsTab.Set("general")
 					info := built.env.GetUntracked()
 					info.PiPath, info.PiVersion, info.Probing, info.PiError = "pi", "1.6.1", false, ""
 					built.env.Set(info)
@@ -192,6 +217,12 @@ func TestSettingsUpdateGuidanceLayout(t *testing.T) {
 				}), nsgotest.UpdaterState(core.UpdaterState{Managed: core.UpdaterSelf, Available: "9.9.0"}))
 				t.Cleanup(built.closeDiag)
 				window := screen.Find("id:settings").Bounds()
+				if scale == 1 {
+					banner := screen.Find("id:settings-update-guidance").Bounds()
+					for _, id := range []string{"settings-update-app-source", "settings-update-pi-source"} {
+						settingsShellLabelFits(t, screen.Find("id:"+id), banner)
+					}
+				}
 				for _, id := range []string{"settings-update-app-open", "settings-update-pi-open"} {
 					screen.ScrollIntoView("id:" + id)
 					settingsShellLabelFits(t, screen.Find("id:"+id), screen.Find("id:settings-update-guidance").Bounds())
