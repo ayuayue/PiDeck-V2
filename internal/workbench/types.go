@@ -209,19 +209,20 @@ type turnStep struct {
 
 // turn is one request and everything pi did for it.
 type turn struct {
-	ID            string
-	sourceEntryID string
-	sourcePrompt  string
-	Prompt        string
-	Images        []remotewire.Image
-	Status        chat.Status
-	Start         time.Time
-	End           time.Time
-	Steps         []turnStep
-	Final         string
-	Err           string
-	Usage         usageInfo
-	Tools         int
+	ID                 string
+	sourceEntryID      string
+	sourcePrompt       string
+	continuationSource *continuationTurnRef
+	Prompt             string
+	Images             []remotewire.Image
+	Status             chat.Status
+	Start              time.Time
+	End                time.Time
+	Steps              []turnStep
+	Final              string
+	Err                string
+	Usage              usageInfo
+	Tools              int
 	// Model is the model that answered this turn, as pi names it.
 	Model   string
 	Msgs    int    // messages committed, for the next step's ID

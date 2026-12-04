@@ -10,6 +10,9 @@ import (
 // mergeACPArchive keeps the registered object (and its live state) when an
 // older PiDeck ID projects the same provider conversation. Files stay intact.
 func (a *app) mergeACPArchive(s *session, arch acpArchive) {
+	if s.continuation != nil || s.continuationError != nil {
+		return
+	}
 	a.rebindACPArchiveReferences(arch.ID, s)
 	if !s.busyNow() && !s.hasAgent() && s.pendingPrompt == nil {
 		history := mergeACPArchiveTurns(s.turns.GetUntracked(), arch.Turns)

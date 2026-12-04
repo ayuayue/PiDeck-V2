@@ -19,6 +19,7 @@ func (a *app) loadStartupSessions() {
 	a.startupLoading.Set(true)
 	go func() {
 		// Apply the current custom titles on publication, including removals.
+		continuations, continuationFailures := st.readSessionContinuationEntries()
 		metas := st.scanSessions(nil)
 		archives := readACPArchives(filepath.Join(st.dir, "acp-sessions"))
 		drafts := readSessionDrafts(st.dir)
@@ -34,6 +35,31 @@ func (a *app) loadStartupSessions() {
 				a.warmOK = true
 			}
 			a.draftsAtStart = drafts
+			if continuationFailures == nil {
+				continuationFailures = map[string]error{}
+			}
+			if err := continuationFailures[""]; err != nil {
+				for _, meta := range metas {
+					continuationFailures[meta.ID] = err
+				}
+				for _, archive := range archives {
+					continuationFailures[archive.ID] = err
+				}
+				for id := range drafts {
+					continuationFailures[id] = err
+				}
+			}
+			a.continuationFailures = continuationFailures
+			for from, to := range a.restoreSessionContinuations(continuations, continuationFailures, metas) {
+				savedTabs = replaceSessionReference(savedTabs, from, to)
+				initialTabs = replaceSessionReference(initialTabs, from, to)
+				if pendingActive == from {
+					pendingActive = to
+				}
+				if initialID == from {
+					initialID = to
+				}
+			}
 			byKey := map[string][]sessionMeta{}
 			for _, m := range metas {
 				key := parseTarget(m.Target).key() + "|" + pathKey(m.Cwd)
@@ -46,6 +72,9 @@ func (a *app) loadStartupSessions() {
 					seen[s.ID] = true
 				}
 				for _, m := range byKey[ws.Target.key()+"|"+pathKey(ws.Path)] {
+					if a.continuationForMeta(m, ws.Target) != nil {
+						continue
+					}
 					if existing := a.byID[m.ID]; existing != nil && (existing.deleting || existing.Target != ws.Target || pathKey(existing.WS) != pathKey(ws.Path)) {
 						continue
 					}

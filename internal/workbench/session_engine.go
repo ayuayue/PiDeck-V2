@@ -15,7 +15,7 @@ import (
 
 // ensureEngine starts pi for a session once, running then on the UI thread.
 func (a *app) ensureEngine(s *session, then func()) {
-	if s == nil || (s.orchestrationID != "" && s.agentClosed) || s.deleting || s.agentStopping || s.historyLoading || s.retryPendingNow() {
+	if s == nil || s.nativeHistoryOnly() || (s.orchestrationID != "" && s.agentClosed) || s.deleting || s.agentStopping || s.historyLoading || s.retryPendingNow() {
 		return
 	}
 	s.cancelPrewarm()
@@ -363,7 +363,7 @@ func (a *app) fillHistory(s *session, history []turn, items []todoItem, replace 
 
 // loadHistoryFromFile reads a cold transcript without requiring an agent.
 func (a *app) loadHistoryFromFile(s *session) {
-	if s == nil || s.File == "" || s.backend == "acp" || s.loaded.GetUntracked() || s.historyLoading {
+	if s == nil || s.continuation != nil || s.continuationError != nil || s.File == "" || s.backend == "acp" || s.loaded.GetUntracked() || s.historyLoading {
 		return
 	}
 	s.historyGeneration++

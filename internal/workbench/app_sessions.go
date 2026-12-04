@@ -13,7 +13,14 @@ import (
 
 // makeSession builds the signals of one stored session.
 func (a *app) makeSession(m sessionMeta, t target) *session {
+	if owner := a.continuationForMeta(m, t); owner != nil {
+		return owner
+	}
 	if existing := a.byID[m.ID]; existing != nil {
+		if err := a.continuationFailures[m.ID]; err != nil {
+			existing.continuationError = err
+			existing.notice.Set(err.Error())
+		}
 		// Reuse the object so tabs and drafts survive a disk refresh. A live
 		// pi connection owns its metadata until it closes.
 		stored := !existing.External && !m.External && existing.File != "" && pathKey(existing.File) == pathKey(m.File) &&
@@ -116,6 +123,10 @@ func (a *app) makeSession(m sessionMeta, t target) *session {
 		s.personaID = id
 	}
 	s.conversation = newChatScroll(a.cx)
+	if err := a.continuationFailures[s.ID]; err != nil {
+		s.continuationError = err
+		s.notice.Set(err.Error())
+	}
 	a.byID[s.ID] = s
 	a.all = append(a.all, s)
 	a.observeSessionDraft(s)

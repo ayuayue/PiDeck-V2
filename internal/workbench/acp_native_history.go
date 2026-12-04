@@ -18,6 +18,9 @@ import (
 // loadNativeTranscript previews a discovered transcript without starting
 // its agent. The provider remains responsible for restoring the context.
 func (a *app) loadNativeTranscript(s *session, ref nativeAgentSession) {
+	if s.continuation != nil || s.continuationError != nil {
+		return
+	}
 	s.historyGeneration++
 	generation := s.historyGeneration
 	s.historyLoading = true
@@ -91,6 +94,9 @@ func turnsFromNativeMessages(messages []sessionimport.Message) []turn {
 }
 
 func (a *app) publishNativeHistory(s *session, history []turn) {
+	if s.continuation != nil || s.continuationError != nil {
+		return
+	}
 	// A first prompt can be waiting for the resume request. Keep the local
 	// pending turn after the provider's history so it is sent only once.
 	current := s.turns.GetUntracked()

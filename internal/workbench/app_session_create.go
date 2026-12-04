@@ -97,6 +97,10 @@ func (a *app) blankSession(id string, ws *workspace, title string) *session {
 	if a.defaultThinking != "" {
 		s.thinking.Set(a.defaultThinking)
 	}
+	if err := a.continuationFailures[s.ID]; err != nil {
+		s.continuationError = err
+		s.notice.Set(err.Error())
+	}
 	a.byID[s.ID] = s
 	a.all = append(a.all, s)
 	if s.backend != "acp" && !s.Target.remote() {

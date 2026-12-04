@@ -9,6 +9,7 @@ package workbench
 
 import (
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,6 +41,28 @@ func sessionParents(sessions []*session, links map[string]sessionLink, forks map
 			byName[sessionFileKey(s.File)] = s.ID
 		}
 	}
+	for _, s := range sessions {
+		if s == nil || s.continuation == nil {
+			continue
+		}
+		for _, segment := range s.continuation.Segments {
+			aliases := segment.Aliases
+			if segment.Binding.Driver == "pi" {
+				aliases = append(slices.Clone(aliases), segment.Binding.NativeSessionID)
+			}
+			for _, alias := range aliases {
+				if byID[alias] == "" {
+					byID[alias] = s.ID
+				}
+			}
+			if path := segment.Binding.NativePath; path != "" && byFile[pathKey(path)] == "" {
+				byFile[pathKey(path)] = s.ID
+				if key := sessionFileKey(path); byName[key] == "" {
+					byName[key] = s.ID
+				}
+			}
+		}
+	}
 	parents := make(map[string]string, len(sessions))
 	for _, s := range sessions {
 		if s == nil || s.ID == "" {
@@ -68,7 +91,7 @@ func sessionParents(sessions []*session, links map[string]sessionLink, forks map
 // parentSession, or the fork the app recorded.
 func sessionParentOf(s *session, byID, byFile, byName map[string]string, links map[string]sessionLink, forks map[string]string) string {
 	if parent := links[s.ID].Parent; parent != "" && byID[parent] != "" {
-		return parent
+		return byID[parent]
 	}
 	if raw := strings.TrimSpace(s.Parent); raw != "" {
 		if id := resolveSessionParent(raw, byID, byFile, byName); id != "" {
@@ -76,7 +99,7 @@ func sessionParentOf(s *session, byID, byFile, byName map[string]string, links m
 		}
 	}
 	if parent := forks[s.ID]; parent != "" && byID[parent] != "" {
-		return parent
+		return byID[parent]
 	}
 	return ""
 }

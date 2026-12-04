@@ -172,12 +172,21 @@ func (a *app) publishProjectAgentHistory(ws *workspace, rows []nativeAgentSessio
 	list := slices.Clone(previous)
 	bindings := make(map[[2]string]*session, len(list))
 	for _, s := range list {
-		if s.backend == "acp" && s.acpSID != "" {
+		if s.backend == "acp" && s.acpSID != "" && s.continuation == nil && s.continuationError == nil {
 			bindings[[2]string{s.acpPreset, s.acpSID}] = s
 		}
 	}
 	visible := make(map[string]bool, len(rows))
 	for _, row := range rows {
+		if owner := a.continuationForNative(row, ws.Target); owner != nil {
+			visible[owner.ID] = true
+			a.rebindACPArchiveReferences(row.appID(), owner)
+			continue
+		}
+		if existing := a.byID[row.appID()]; existing != nil && (existing.continuation != nil || existing.continuationError != nil) {
+			// This result did not prove the manifest's native scope.
+			continue
+		}
 		launchID := firstNonEmpty(row.launchID, row.PresetID)
 		s := a.byID[row.appID()]
 		if s == nil {
@@ -247,7 +256,9 @@ func (a *app) publishProjectAgentHistory(ws *workspace, rows []nativeAgentSessio
 }
 
 func (s *session) nativeHistoryOnly() bool {
-	return s.nativeRef != nil && !s.nativeRef.resumable
+	// Continuations stay read-only until the segment-aware sender owns
+	// startup, replay and delivery. The legacy sender must not write a segment.
+	return s.continuation != nil || s.continuationError != nil || s.nativeRef != nil && !s.nativeRef.resumable
 }
 
 // Native readers may address a conversation inside a database or directory.

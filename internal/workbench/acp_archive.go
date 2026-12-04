@@ -168,7 +168,14 @@ func (a *app) restoreACPArchive(arch acpArchive) *session {
 	if arch.ID == "" || arch.Cwd == "" {
 		return nil
 	}
+	if owner := a.continuationForArchive(arch); owner != nil {
+		a.rebindACPArchiveReferences(arch.ID, owner)
+		return owner
+	}
 	if s := a.byID[arch.ID]; s != nil {
+		if s.continuation != nil || s.continuationError != nil {
+			return nil
+		}
 		if s.backend == "acp" && s.acpPreset == arch.Preset && s.acpSID == arch.ACPSessionID &&
 			!s.deleting && samePath(s.WS, arch.Cwd) {
 			a.mergeACPArchive(s, arch)

@@ -144,31 +144,42 @@ func (s *store) saveSessionContinuation(m sessionContinuation) (sessionContinuat
 // One invalid/unsupported manifest does not hide other readable sessions.
 // Callers must surface failures rather than interpret them as legacy sessions.
 func (s *store) readSessionContinuations() ([]sessionContinuation, []error) {
+	manifests, failed := s.readSessionContinuationEntries()
+	var failures []error
+	for _, err := range failed {
+		failures = append(failures, err)
+	}
+	return manifests, failures
+}
+
+// Failed directory IDs remain reserved during startup, so an unreadable or
+// future manifest cannot silently fall back to a writable legacy session.
+func (s *store) readSessionContinuationEntries() ([]sessionContinuation, map[string]error) {
 	root, err := s.continuationRoot(false)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, []error{err}
+		return nil, map[string]error{"": err}
 	}
 	defer root.Close()
 	dir, err := root.Open(".")
 	if err != nil {
-		return nil, []error{err}
+		return nil, map[string]error{"": err}
 	}
 	entries, readErr := dir.ReadDir(-1)
 	if err := errors.Join(readErr, dir.Close()); err != nil {
-		return nil, []error{err}
+		return nil, map[string]error{"": err}
 	}
 	var manifests []sessionContinuation
-	var failures []error
+	failures := map[string]error{}
 	for _, entry := range entries {
 		if !entry.IsDir() || !validContinuationID(entry.Name()) {
 			continue
 		}
 		m, err := readContinuationManifest(root, entry.Name())
 		if err != nil {
-			failures = append(failures, fmt.Errorf("read continuation %s: %w", entry.Name(), err))
+			failures[entry.Name()] = fmt.Errorf("read continuation %s: %w", entry.Name(), err)
 			continue
 		}
 		manifests = append(manifests, m)

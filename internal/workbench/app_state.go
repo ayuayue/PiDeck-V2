@@ -60,22 +60,23 @@ type app struct {
 	reviewOpen *core.Signal[bool]
 	// metricsOpen is the composer footer's metric menu. One composer shows
 	// at a time, so its popover state lives here rather than on a session.
-	metricsOpen         *core.Signal[bool]
-	draftsAtStart       map[string]storedSessionDraft
-	startupLoading      *core.Signal[bool]
-	pendingTabs         []string // saved tabs waiting for their history scan
-	pendingActive       string
-	draftSeq            uint64
-	browser             browserState
-	localToolsExtension string
-	trajectory          *core.Signal[*trajectoryView]
-	delegationSession   *core.Signal[*session]
-	modelCatalogBusy    *core.Signal[bool]
-	modelOptions        map[string]*modelOptionsState
-	piUpdate            *core.Signal[piUpdateState]
-	providerQuery       *core.Signal[string]
-	reduceEffects       *core.Signal[bool]
-	codeWrap            *core.Signal[bool]
+	metricsOpen          *core.Signal[bool]
+	draftsAtStart        map[string]storedSessionDraft
+	continuationFailures map[string]error // reserved IDs whose manifest could not be read
+	startupLoading       *core.Signal[bool]
+	pendingTabs          []string // saved tabs waiting for their history scan
+	pendingActive        string
+	draftSeq             uint64
+	browser              browserState
+	localToolsExtension  string
+	trajectory           *core.Signal[*trajectoryView]
+	delegationSession    *core.Signal[*session]
+	modelCatalogBusy     *core.Signal[bool]
+	modelOptions         map[string]*modelOptionsState
+	piUpdate             *core.Signal[piUpdateState]
+	providerQuery        *core.Signal[string]
+	reduceEffects        *core.Signal[bool]
+	codeWrap             *core.Signal[bool]
 	// footerMetrics is which groups the composer footer's line shows, as
 	// the config stores them; "" is the default set, "none" shows none.
 	footerMetrics  *core.Signal[string]

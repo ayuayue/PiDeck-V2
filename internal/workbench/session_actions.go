@@ -121,6 +121,16 @@ func (a *app) openSessionHistory(s *session) {
 	if !s.Target.remote() {
 		a.files.watch(s.WS)
 	}
+	if s.continuationError != nil {
+		s.notice.Set(s.continuationError.Error())
+	}
+	if s.continuation != nil {
+		a.loadContinuationHistory(s)
+		return
+	}
+	if s.continuationError != nil {
+		return
+	}
 	a.loadHistoryFromFile(s)
 	if ref := s.nativeRef; ref != nil {
 		firstOpen := !s.nativeOpened
