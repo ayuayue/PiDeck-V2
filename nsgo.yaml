@@ -49,14 +49,17 @@ android:
   target_sdk: 28
   permissions: [CAMERA]
 
-# Two modules keep an extra license file beside a recognized BSD-3-Clause
-# LICENSE, and NSGo's classifier knows neither, which stops a build: the SQLite
-# public-domain dedication, and the memory module's logo (a Wikimedia Commons
-# link, not code). Both texts ship in THIRD_PARTY_NOTICES.txt as they always
-# would; the allowance only records that these two were read and accepted, so
-# the gate stays strict for everything else.
+# Three modules carry license text NSGo's classifier does not recognize, which
+# stops a build: modernc.org/sqlite keeps the SQLite public-domain dedication
+# beside its BSD-3-Clause LICENSE, modernc.org/memory adds its logo (a
+# Wikimedia Commons link, not code), and github.com/segmentio/asm is MIT No
+# Attribution (MIT-0) — MIT with the attribution clause dropped — which reads as
+# neither MIT nor a known family. All three texts ship in THIRD_PARTY_NOTICES.txt
+# as they always would; the allowance only records that they were read and
+# accepted, so the gate stays strict for everything else.
 licenses:
   allow:
+    - github.com/segmentio/asm
     - modernc.org/memory
     - modernc.org/sqlite
 
