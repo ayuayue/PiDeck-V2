@@ -17,6 +17,16 @@ type codexPromptResult struct {
 	Terminal bool
 }
 
+func codexPromptInput(text string, images []remotewire.Image) []map[string]any {
+	input := []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}}
+	for _, image := range encodeImages(images) {
+		if data, ok := image["data"].(string); ok {
+			input = append(input, map[string]any{"type": "image", "url": fmt.Sprintf("data:%s;base64,%s", image["mimeType"], data)})
+		}
+	}
+	return input
+}
+
 // beforeSend runs with the target turn reserved, before any turn/start write.
 // accepted runs after positive confirmation and before waiting for completion.
 // Neither callback runs on the protocol reader, so durable writes cannot hold
@@ -30,12 +40,7 @@ func (c *acpClient) promptCodexRun(ctx context.Context, sid, text string, images
 	if c.isClosed() {
 		return result, errors.New("Codex connection is closed")
 	}
-	input := []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}}
-	for _, image := range encodeImages(images) {
-		if data, ok := image["data"].(string); ok {
-			input = append(input, map[string]any{"type": "image", "url": fmt.Sprintf("data:%s;base64,%s", image["mimeType"], data)})
-		}
-	}
+	input := codexPromptInput(text, images)
 	x := c.codex
 	x.mu.Lock()
 	if sid != x.thread || x.active != nil {
