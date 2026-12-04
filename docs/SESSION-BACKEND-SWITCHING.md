@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查、旧 pi 原生历史首次接入逻辑分段；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查、旧 pi 原生历史首次接入逻辑分段，以及 pi 压缩/编辑后的只读模型上下文投影；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -277,7 +277,11 @@ pi RPC 输入预留已新增 [`session_continuation_source_pi.go`](../internal/w
 
 旧 pi 历史首次接入已新增 [`session_continuation_pi_history.go`](../internal/workbench/session_continuation_pi_history.go) 与 [`session_continuation_pi_adopt.go`](../internal/workbench/session_continuation_pi_adopt.go)。`readContinuationPiHistory` 严格核对本地 version 3 原生文件的 ID、cwd、UTF-8、时间戳及 parent 树，沿最后磁盘记录的祖先链只导入当前分支；原生 user entry ID 成为分段 turn 来源。保留原请求、全部图片原始内容、工具输出的首尾空白和完整大输出，失败/中断状态分别保留，不使用普通预览的图片数量或解码限制裁剪存储。
 
-首版转换只接受已支持的消息和状态记录；损坏记录、未完成请求/工具、重复工具身份及未知停止原因明确拒绝。当前活动分支的 `compaction`、`context_edit`、`branch_summary`、`custom_message` 和未知消息内容尚不支持，不能静默忽略而复活旧上下文；不在当前分支上的上下文记录不混入交接。后续需按原生语义补齐这些上下文类型，才能覆盖对应旧会话。
+首版持久化转换只接受已支持的消息和状态记录；损坏记录、未完成请求/工具、重复工具身份及未知停止原因明确拒绝。当前活动分支的 `compaction`、`context_edit`、`branch_summary`、`custom_message` 和未知消息内容仍不能通过该转换入口，不能静默忽略而复活旧上下文；不在当前分支上的上下文记录不混入交接。下面的只读上下文投影尚未接入完整显示 journal 和交接生成，因此不解除此门禁。
+
+pi 模型上下文读取已新增 [`session_continuation_pi_context.go`](../internal/workbench/session_continuation_pi_context.go)，与普通完整历史共用严格 version 3 祖先链读取和前后源文件检查。`readContinuationPiContext` 按原生最新压缩点选择摘要、保留范围及后续记录，旧压缩摘要不重复贡献；边界缺失或指向未来时明确拒绝。只应用所选范围内的上下文编辑，最后一次编辑生效，null 删除，不复活被压缩或删除的内容；字符串形式的助手/工具替换内容按原生语义规范成文本块，保留原生来源 ID 与工具元数据。
+
+分支摘要、压缩摘要和扩展消息保留各自角色，不伪装成用户请求；扩展消息即使 `display=false` 也保留其模型可见性，普通扩展状态不进入上下文。未知条目、角色、内容或摘要附带的 system 指令明确拒绝。此读取结果只表示原生模型上下文，不覆写完整显示历史、不写盘、不调用模型，也不直接构建交接；后续须关联持久投影与来源后再接发送路径。
 
 `adoptContinuationPi` 在现有逻辑/native writer 租约及元数据锁下检查目录和身份冲突，在自有 `session-continuation-staging/` 内写齐 journal、内容文件和 manifest，再重验源文件观察，通过同一数据根内的目录重命名发布完整逻辑会话。错误或取消只清理本次暂存目录，不覆写原生文件、已有逻辑记录或损坏目录；未完成发布的暂存不进入启动 catalog。该入口尚未接自动迁移或普通切换；运行调用方仍须预留源输入并证明真实空闲，完整磁盘历史本身不证明原生后台任务和待投通知归零，租约也不由转换器自动释放。
 
@@ -430,6 +434,8 @@ Codex 原生历史恢复单元新增验证：同上述源图内门禁定向命�
 pi RPC 输入预留单元新增验证：`go test ./internal/workbench -run '^(TestSessionContinuation(Lease|Writer|Switch|Handoff|Context|RoundTrip|Rejects|Protects|Revision|Projection|Atomic|Metadata|Private|Settings|Codex|SourceFiles|Graph|Pi)|TestCodex(AppServer|Permission)|TestGoal(Prompt|Continue|Next)|TestQueue|TestPiResourceReloadRejectsBusyOrUnavailable|TestModelOptionsMissingCommandNeverPrompts)' -count=1` 通过（380 个通过项，含 42 个新 pi 预留项和 6 个既有普通 RPC 相关项）；依赖与桌面构建约束 2 项通过。覆盖实际输入拒绝、所有者只读检查、释放后普通 RPC 恢复、忙碌连接/非法身份拒绝、事件先于 UI 回调失效、检查期间释放/退出/取消、登记后实际写入前的事件竞态、字段缺失/null/错误类型与命令错配、旧所有者隔离，以及空闲 `get_state` 仍不能推进持久发送。新测试通过内存协议连接驱动真实 `call`/`write`/`dispatch` 路径，未启动 pi 或模型，不代表已取得后台子任务/通知归零证明；普通切换入口保持关闭。未重跑此前记录的旧 UI PATH 隔离失败和加载草稿清理失败组合，未做全量构建。
 
 pi 历史首次接入单元新增验证：同上述 pi RPC 输入预留定向命令通过（429 个通过项，含本单元新增 49 项），依赖与桌面构建约束 2 项通过。覆盖原文件字节不变、当前分支和 native 来源、首次发布与重开后生成交接、完整大工具输出/空白与全部原始图片、失败/中断状态，及损坏格式、未支持上下文、未完成工作、重复工具身份、作用域/租约/catalog 冲突、取消、暂存完成后源追加的拒绝。发布前失败不会留下半成品 catalog 身份，取消清理后可重新尝试；没有启动 pi 或模型，不代表运行空闲证明或普通切换已经接通。未重跑此前记录的旧 UI PATH 隔离失败和加载草稿清理失败组合，未做全量构建。
+
+pi 原生上下文投影单元新增验证：`go test ./internal/workbench -run '^TestSessionContinuation(Pi|Context)' -count=1` 通过（146 个通过项，含 25 个新上下文投影项和既有 pi 输入预留、首次导入及交接生成回归）；依赖与桌面构建约束 2 项通过。覆盖最新压缩点、保留/自身边界、旧摘要不重复、编辑覆盖与删除、分支和隐藏扩展消息来源、非当前分支排除、原文件及原始内容不变、取消，以及缺失/未来引用、未知内容和 system 指令的拒绝。旧首次导入门禁仍有回归约束；没有启动真实 pi/模型，没有开放普通切换，也未运行全仓构建或重跑此前记录的旧 UI PATH 隔离与加载草稿清理失败组合。
 
 ## 9. 最终验收
 

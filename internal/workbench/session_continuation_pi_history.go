@@ -22,17 +22,27 @@ import (
 // Unlike the permissive display reader, conversion must not skip damaged or
 // unsupported context. Only the last on-disk leaf's ancestry is imported.
 type continuationPiEntry struct {
-	Type      string          `json:"type"`
-	ID        string          `json:"id"`
-	ParentID  json.RawMessage `json:"parentId"`
-	Timestamp string          `json:"timestamp"`
-	Version   int             `json:"version"`
-	Cwd       string          `json:"cwd"`
-	Message   json.RawMessage `json:"message"`
-	parent    string
+	Type             string          `json:"type"`
+	ID               string          `json:"id"`
+	ParentID         json.RawMessage `json:"parentId"`
+	Timestamp        string          `json:"timestamp"`
+	Version          int             `json:"version"`
+	Cwd              string          `json:"cwd"`
+	Message          json.RawMessage `json:"message"`
+	Summary          string          `json:"summary"`
+	FirstKeptEntryID string          `json:"firstKeptEntryId"`
+	TokensBefore     int             `json:"tokensBefore"`
+	FromID           string          `json:"fromId"`
+	SystemMessage    json.RawMessage `json:"systemMessage"`
+	TargetID         string          `json:"targetId"`
+	Replacement      json.RawMessage `json:"replacement"`
+	CustomType       string          `json:"customType"`
+	Content          json.RawMessage `json:"content"`
+	Display          bool            `json:"display"`
+	parent           string
 }
 
-func readContinuationPiHistory(ctx context.Context, binding continuationNativeBinding) ([]turn, continuationNativeFile, error) {
+func readContinuationPiBranch(ctx context.Context, binding continuationNativeBinding) ([]continuationPiEntry, continuationNativeFile, error) {
 	var empty continuationNativeFile
 	if binding.Target != "" || binding.Driver != "pi" || binding.Profile == "" ||
 		!filepath.IsAbs(binding.NativePath) || !filepath.IsAbs(binding.Cwd) || binding.NativeSessionID == "" {
@@ -93,6 +103,15 @@ func readContinuationPiHistory(ctx context.Context, binding continuationNativeBi
 		branch = append(branch, entries[id])
 	}
 	slices.Reverse(branch)
+	return branch, before, nil
+}
+
+func readContinuationPiHistory(ctx context.Context, binding continuationNativeBinding) ([]turn, continuationNativeFile, error) {
+	var empty continuationNativeFile
+	branch, before, err := readContinuationPiBranch(ctx, binding)
+	if err != nil {
+		return nil, empty, err
+	}
 	messages, err := continuationPiBranchMessages(ctx, branch)
 	if err != nil {
 		return nil, empty, err
@@ -140,15 +159,22 @@ func readContinuationPiHistory(ctx context.Context, binding continuationNativeBi
 			}
 		}
 	}
-	after, err := readContinuationNativeFile(ctx, binding.NativePath)
-	if err != nil {
+	if err := checkContinuationPiFile(ctx, binding.NativePath, before); err != nil {
 		return nil, empty, err
+	}
+	return turns, before, nil
+}
+
+func checkContinuationPiFile(ctx context.Context, path string, before continuationNativeFile) error {
+	after, err := readContinuationNativeFile(ctx, path)
+	if err != nil {
+		return err
 	}
 	if !os.SameFile(before.info, after.info) || before.info.Size() != after.info.Size() ||
 		!before.info.ModTime().Equal(after.info.ModTime()) || before.tail != after.tail {
-		return nil, empty, errContinuationSourceChanged
+		return errContinuationSourceChanged
 	}
-	return turns, before, nil
+	return nil
 }
 
 func continuationPiBranchMessages(ctx context.Context, branch []continuationPiEntry) ([]piMessage, error) {
