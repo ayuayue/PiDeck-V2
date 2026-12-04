@@ -53,6 +53,9 @@ func settingsSections() []settingsSection {
 // settingsPane is the settings page: its rail beside the section's rows.
 func (a *app) settingsPane() core.Node {
 	colors := ui.ColorsOf(a.cx)
+	providerEditing := func() bool {
+		return a.settingsTab.Get() == "models" && a.providerOpen.Get() && a.providerManagerState().embedded.Get()
+	}
 	var groups []string
 	rowsByGroup := map[string][]core.Node{}
 	for _, sec := range settingsSections() {
@@ -126,6 +129,9 @@ func (a *app) settingsPane() core.Node {
 			a.settingsUpdateGuidance(),
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				_ = a.langRev.Get()
+				if providerEditing() {
+					return nil
+				}
 				sec := settingsSections()[0]
 				for _, s := range settingsSections() {
 					if s.ID == a.settingsTab.Get() {
@@ -142,13 +148,15 @@ func (a *app) settingsPane() core.Node {
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Padding: core.Edges{Right: 20, Left: 20}}, Children: []core.Node{
 				a.settingsContent(),
 			}},
-			core.View{StyleFunc: func() core.Style {
-				return core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(10, 16),
-					FlexShrink: core.NoShrink, Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Now().Line}}
-			}, Children: []core.Node{
-				viewkit.WrappingButton(ui.Button{Text: apptext.T("重新检测"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: a.reloadFrameworks}),
-				core.View{Style: core.Style{FlexGrow: 1}},
-				viewkit.WrappingButton(ui.Button{Text: apptext.T("完成"), Variant: ui.ButtonPrimary, TestID: "settings-done", OnPress: func() { a.closePane(paneSettings) }}),
+			core.Show{When: func() bool { return !providerEditing() }, Then: func(*core.Scope) core.Node {
+				return core.View{StyleFunc: func() core.Style {
+					return core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(10, 16),
+						FlexShrink: core.NoShrink, Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Now().Line}}
+				}, Children: []core.Node{
+					viewkit.WrappingButton(ui.Button{Text: apptext.T("重新检测"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: a.reloadFrameworks}),
+					core.View{Style: core.Style{FlexGrow: 1}},
+					core.Text{Content: apptext.T("表单请使用对应的保存按钮。"), TestID: "settings-save-hint", Style: core.Style{FontSize: viewkit.PanelCaptionSize, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+				}}
 			}},
 		}},
 	}}

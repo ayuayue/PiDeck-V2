@@ -36,11 +36,6 @@ func (a *app) providerModelsPanel(cx *core.Scope) core.Node {
 			id := a.providerID.Get()
 			provider := providerInfo{ID: id, Configured: true, Models: append([]modelConfig(nil), a.providerModels...)}
 			return core.View{Style: core.Style{Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
-				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8}, Children: []core.Node{
-					viewkit.WrappingButton(ui.Button{Text: apptext.T("获取模型列表"), Icon: lucide.Download, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "provider-fetch-models-" + id, OnPress: func() { a.fetchConfiguredProviderModels(id) }, Busy: a.providerFetchBusy.Get}),
-					viewkit.WrappingButton(ui.Button{Text: apptext.T("手动添加模型"), Icon: lucide.Plus, Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "provider-model-add-manual-" + id, OnPress: func() { a.resetModelForm(); h.modelForm.Set(true) }}),
-					viewkit.WrappingButton(ui.Button{Text: apptext.T("按名称排序"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "provider-model-sort-" + id, Disabled: func() bool { return a.providerModelWriteBusy.Get() || len(a.providerModels) < 2 }, OnPress: func() { a.sortConfiguredProviderModels(id) }}),
-				}},
 				// Status changes must not remount the active search field. Empty
 				// dynamic regions have no gap so the first model stays in view.
 				core.View{Children: []core.Node{

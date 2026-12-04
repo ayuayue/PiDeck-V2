@@ -141,7 +141,7 @@ func TestSettingsPreferencesNavigation(t *testing.T) {
 			}
 			screen.Scroll("id:settings-navigation", 2000)
 			screen.WaitFor("id:settings-tab-about", 5*time.Second)
-			screen.Find("id:settings-done")
+			screen.Find("id:settings-save-hint")
 		})
 	}
 }

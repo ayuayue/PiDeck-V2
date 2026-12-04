@@ -81,11 +81,17 @@ func (a *app) providerManagerContent(cx *core.Scope) core.Node {
 		}}
 	}
 	children := []core.Node{
+		a.providerManagerActions(cx),
 		core.View{Style: core.Style{Gap: 4, MinWidth: core.Pt(0)}, Children: []core.Node{
 			core.Text{ContentFunc: a.providerID.Get, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelTitleSize, FontWeight: ui.Semibold, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
-			core.Text{ContentFunc: func() string { return providerLabel(a.providerAPI.Get()) + endpointHostSuffix(a.providerBase.Get()) }, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Show{When: func() bool { return !h.modelForm.Get() && !h.modelAdvancedOpen.Get() }, Then: func(*core.Scope) core.Node {
+				return core.Text{ContentFunc: func() string { return providerLabel(a.providerAPI.Get()) + endpointHostSuffix(a.providerBase.Get()) }, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}
+			}},
 		}},
 		ui.Tabs[string]{Variant: ui.TabsSegmented, Equal: true, Size: ui.SizeSmall, Label: apptext.T("供应商管理"), TestID: "provider-tabs", Value: h.tab.Get, OnChange: a.selectProviderTab, Options: tabs},
+	}
+	if h.tab.Get() == "models" && !h.loading.Get() && h.configured && !h.modelForm.Get() && !h.modelAdvancedOpen.Get() {
+		children = append(children, a.providerModelListActions(cx))
 	}
 	if h.tab.Get() == "models" && (h.modelForm.Get() || h.modelAdvancedOpen.Get()) {
 		children = append(children, a.providerModelEditorHeader(cx))
@@ -98,8 +104,7 @@ func (a *app) providerManagerContent(cx *core.Scope) core.Node {
 			core.Text{ContentFunc: h.problem.Get, TestID: "provider-error", Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)},
 		}}}}
 	}})
-	children = append(children, a.providerDialogFooter(cx))
-	return core.View{Style: ui.FillRest.Merge(core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), Gap: viewkit.PanelGap}), Children: children}
+	return core.View{Style: ui.FillRest.Merge(core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), Gap: 8}), Children: children}
 }
 
 func (a *app) selectProviderTab(value string) {
@@ -132,7 +137,7 @@ func (a *app) providerModelEditorHeader(cx *core.Scope) core.Node {
 	}
 	return core.View{TestID: "provider-model-editor-header", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: viewkit.PanelGap, MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 		viewkit.WrappingButton(ui.Button{Text: apptext.T("返回模型列表"), Icon: lucide.ArrowLeft, Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: backID, Disabled: h.busy.Get, OnPress: onBack}),
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(35), MinWidth: core.Pt(0), Gap: 2}, Children: labels},
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(120), MinWidth: core.Pt(0), Gap: 2}, Children: labels},
 	}}
 }
 
@@ -211,7 +216,7 @@ func (a *app) providerCompatFields() core.Node {
 	})
 }
 
-func (a *app) providerDialogFooter(cx *core.Scope) core.Node {
+func (a *app) providerManagerActions(cx *core.Scope) core.Node {
 	h := a.providerManagerState()
 	colors := ui.ColorsOf(cx)
 	tab := h.tab.Get()
@@ -220,10 +225,11 @@ func (a *app) providerDialogFooter(cx *core.Scope) core.Node {
 		if h.dirty.Get() || h.modelDirty.Get() || (h.usage != nil && h.usage.dirty.Get()) {
 			label = apptext.T("取消")
 		}
-		if h.embedded.Get() && label == apptext.T("关闭") {
-			label = apptext.T("返回供应商列表")
+		var icon func() *core.SVG
+		if h.embedded.Get() {
+			label, icon = apptext.T("返回供应商列表"), lucide.ArrowLeft
 		}
-		return viewkit.WrappingButton(ui.Button{Text: label, Variant: ui.ButtonGhost, TestID: "provider-cancel", OnPress: a.closeProviderManager, Disabled: h.busy.Get})
+		return viewkit.WrappingButton(ui.Button{Text: label, Icon: icon, Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "provider-cancel", OnPress: a.closeProviderManager, Disabled: h.busy.Get})
 	}
 	actions := []core.Node{
 		core.Dynamic(close),
@@ -251,7 +257,41 @@ func (a *app) providerDialogFooter(cx *core.Scope) core.Node {
 	if tab == "usage" {
 		actions = append(actions, viewkit.WrappingButton(ui.Button{Text: apptext.T("保存用量配置"), Variant: ui.ButtonPrimary, TestID: "provider-usage-save", Disabled: func() bool { return h.loading.Get() || h.busy.Get() || h.usage == nil }, OnPress: a.saveProviderUsage}))
 	}
-	return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8}, Children: actions}
+	if tab == "models" && !h.modelForm.Get() && !h.modelAdvancedOpen.Get() {
+		actions = append(actions, core.Dynamic(a.providerFetchedAddAction))
+	}
+	return core.View{TestID: "provider-actions", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0), FlexShrink: core.NoShrink}, Children: actions}
+}
+
+func (a *app) providerModelListActions(cx *core.Scope) core.Node {
+	h := a.providerManagerState()
+	id := a.providerID.Get()
+	return core.View{TestID: "provider-model-list-actions", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8, MinWidth: core.Pt(0), FlexShrink: core.NoShrink}, Children: []core.Node{
+		viewkit.WrappingButton(ui.Button{Text: apptext.T("获取模型列表"), Icon: lucide.Download, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "provider-fetch-models-" + id, OnPress: func() { a.fetchConfiguredProviderModels(id) }, Busy: a.providerFetchBusy.Get}),
+		viewkit.WrappingButton(ui.Button{Text: apptext.T("手动添加模型"), Icon: lucide.Plus, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "provider-model-add-manual-" + id, OnPress: func() { a.resetModelForm(); h.modelForm.Set(true) }}),
+		viewkit.WrappingButton(ui.Button{Text: apptext.T("按名称排序"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "provider-model-sort-" + id, Disabled: func() bool { return a.providerModelWriteBusy.Get() || len(a.providerModels) < 2 }, OnPress: func() { a.sortConfiguredProviderModels(id) }}),
+	}}
+}
+
+func (a *app) providerFetchedAddAction(cx *core.Scope) core.Node {
+	_ = a.providerModelsRev.Get()
+	if len(a.providerFetchedModels.Get()) == 0 {
+		return nil
+	}
+	provider := providerInfo{ID: a.providerID.Get(), Configured: true, Models: append([]modelConfig(nil), a.providerModels...)}
+	existing := map[string]bool{}
+	for _, m := range provider.Models {
+		existing[m.ID] = true
+	}
+	selected := a.providerFetchedSelected.Get()
+	count := 0
+	for _, m := range a.providerFetchedModels.Get() {
+		if selected[m.ID] && !existing[m.ID] {
+			count++
+		}
+	}
+	return viewkit.WrappingButton(ui.Button{Text: apptext.T("添加所选（%d）", count), Size: ui.SizeSmall, Variant: ui.ButtonPrimary, TestID: "provider-fetched-add-" + provider.ID,
+		Disabled: func() bool { return count == 0 || a.providerModelWriteBusy.Get() }, OnPress: func() { a.addSelectedProviderModels(provider) }})
 }
 
 func providerLabel(api string) string {

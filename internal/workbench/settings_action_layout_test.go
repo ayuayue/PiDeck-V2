@@ -112,9 +112,9 @@ func TestSettingsActionsFitNarrowContent(t *testing.T) {
 							}
 							if area == "model" || area == "advanced" {
 								a.providerModelEditing = core.NewSignal(cx, strings.Repeat("layout-model-", 8))
-								return core.View{Style: core.Style{Gap: viewkit.PanelGap}, Children: []core.Node{a.providerModelEditorHeader(cx), a.providerDialogFooter(cx)}}
+								return core.View{Style: core.Style{Gap: viewkit.PanelGap}, Children: []core.Node{a.providerModelEditorHeader(cx), a.providerManagerActions(cx)}}
 							}
-							return a.providerDialogFooter(cx)
+							return a.providerManagerActions(cx)
 						}, nsgotest.Size(width, 640), nsgotest.Environment(core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop, FontScale: scale, Locale: lang}))
 						screen.Settle()
 						var controls []core.Bounds

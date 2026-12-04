@@ -55,15 +55,8 @@ func (a *app) providerWorkspace() core.Node {
 }
 
 func (a *app) providerWorkspaceEditor(cx *core.Scope) core.Node {
-	h := a.providerManagerState()
-	return core.Scroll{TestID: "settings-content", Style: ui.FillRest, Children: []core.Node{
-		core.View{TestID: "provider-dialog", Style: core.Style{MinWidth: core.Pt(0), FlexGrow: 1, Padding: core.Edges{Right: viewkit.PanelInset, Bottom: viewkit.PanelInset}}, StyleFunc: func() core.Style {
-			if h.tab.Get() != "models" || h.modelForm.Get() || h.modelAdvancedOpen.Get() {
-				return core.Style{}
-			}
-			height := 12 * viewkit.PanelControlSize * core.Points(max(1, cx.Env().FontScale()))
-			return core.Style{Height: core.Pt(height), MinHeight: core.Pt(height)}
-		}, Children: []core.Node{core.Dynamic(a.providerManagerContent)}},
+	return core.View{TestID: "settings-content", Style: ui.FillRest.Merge(core.Style{MinHeight: core.Pt(0), MinWidth: core.Pt(0)}), Children: []core.Node{
+		core.View{TestID: "provider-dialog", Style: ui.FillRest.Merge(core.Style{MinHeight: core.Pt(0), MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset, Bottom: viewkit.PanelInset}}), Children: []core.Node{core.Dynamic(a.providerManagerContent)}},
 	}}
 }
 

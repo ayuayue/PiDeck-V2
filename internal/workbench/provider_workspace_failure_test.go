@@ -169,6 +169,15 @@ func TestProviderWorkspaceFailureKeepsScaledDraftAndRetryReachable(t *testing.T)
 
 func revealEmbeddedProviderControl(t *testing.T, screen *nsgotest.App, selector string) {
 	t.Helper()
+	for node := screen.FindMounted(selector); node != nil; node = node.Parent {
+		if node.Props.TestID == "provider-error-scroll" {
+			return
+		}
+		if node.Props.TestID == "provider-actions" || node.Props.TestID == "provider-model-editor-header" || node.Props.TestID == "provider-model-list-actions" {
+			settingsShellLabelFits(t, screen.Find(selector), screen.Find("id:settings-content").Bounds())
+			return
+		}
+	}
 	screen.ScrollIntoView(selector)
 	if nsgotest.Target() != "windows" {
 		return

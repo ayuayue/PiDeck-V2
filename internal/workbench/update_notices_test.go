@@ -227,8 +227,8 @@ func TestSettingsUpdateGuidanceLayout(t *testing.T) {
 					screen.ScrollIntoView("id:" + id)
 					settingsShellLabelFits(t, screen.Find("id:"+id), screen.Find("id:settings-update-guidance").Bounds())
 				}
-				settingsShellLabelFits(t, screen.Find("id:settings-done"), window)
-				body, footer := screen.Find("id:settings-page").Bounds(), screen.Find("id:settings-done").Bounds()
+				settingsShellLabelFits(t, screen.Find("id:settings-save-hint"), window)
+				body, footer := screen.Find("id:settings-page").Bounds(), screen.Find("id:settings-save-hint").Bounds()
 				if body.Size.Height < 20*core.Points(scale) || body.Origin.Y+body.Size.Height > footer.Origin.Y+1 {
 					t.Fatalf("guidance left no usable settings body: body=%v footer=%v", body, footer)
 				}

@@ -203,7 +203,6 @@ func (a *app) fetchedModelPicker(provider providerInfo, fetched []modelConfig) c
 			if available > limit {
 				content = append(content, ui.Button{Text: apptext.T("加载更多（剩余 %d 个）", available-limit), Variant: ui.ButtonGhost, TestID: "provider-fetched-load-more", OnPress: func() { h.fetchedLimit.Update(func(n int) int { return n + 30 }) }})
 			}
-			content = append(content, ui.Button{Text: apptext.T("添加所选（%d）", selectedCount), Size: ui.SizeSmall, Variant: ui.ButtonPrimary, TestID: "provider-fetched-add-" + provider.ID, Disabled: func() bool { return selectedCount == 0 || a.providerModelWriteBusy.Get() }, OnPress: func() { a.addSelectedProviderModels(provider) }})
 			return core.View{Style: core.Style{Gap: 9, Padding: core.Symmetric(12, 0)}, Children: content}
 		})
 	})

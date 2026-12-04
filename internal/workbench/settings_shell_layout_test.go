@@ -103,7 +103,7 @@ func TestSettingsShellKeepsScaledControlsReachable(t *testing.T) {
 					for _, result := range screen.Query("id:settings-search-results >> role:button") {
 						settingsShellLabelFits(t, result, window)
 					}
-					footer := screen.Find("id:settings-done")
+					footer := screen.Find("id:settings-save-hint")
 					settingsShellLabelFits(t, footer, window)
 					refresh := screen.Find("label:" + apptext.T("重新检测"))
 					settingsShellLabelFits(t, refresh, window)
@@ -133,7 +133,7 @@ func TestSettingsShellKeepsScaledControlsReachable(t *testing.T) {
 					if field := screen.Find("id:settings-search"); field.ID != id || field.Text != "" || !field.Focused {
 						t.Error("clearing settings search lost the input or its focus")
 					}
-					screen.Press("id:settings-done")
+					screen.Press("id:pane-tab-close-settings")
 					screen.WaitForGone("id:settings", 5*time.Second)
 				})
 			}

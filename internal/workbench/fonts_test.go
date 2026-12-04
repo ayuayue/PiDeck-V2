@@ -90,7 +90,7 @@ func TestChatFontSetting(t *testing.T) {
 	// height grows with it.
 	// A missing pi can leave an error toast, which takes Escape before the
 	// pane does. Close settings through its own action.
-	app.Press("id:settings-done")
+	app.Press("id:pane-tab-close-settings")
 	app.WaitForGone("id:settings", 5*time.Second)
 	app.WaitFor("id:composer", 5*time.Second)
 }

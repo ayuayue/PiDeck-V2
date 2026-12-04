@@ -3,8 +3,8 @@
 package workbench
 
 // Checks the split panes: opening one gives it a tab in the tab bar, a
-// second pane replaces it there and both tabs stay, and closing or
-// finishing a pane takes its tab away.
+// second pane replaces it there and both tabs stay, and closing
+// a pane takes its tab away.
 
 import (
 	"encoding/json"
@@ -83,14 +83,21 @@ func TestSplitPanes(t *testing.T) {
 		t.Fatal("closing the tab did not close the pane")
 	}
 
-	// Settings closes from its own button.
+	// Settings has no global save/close action; its tab closes it explicitly.
 	built.openSettingsPane()
 	screen.Advance(50 * time.Millisecond)
 	if len(screen.Query("id:settings")) == 0 {
 		t.Fatal("the settings pane did not show")
 	}
 	shot(screen, "53-pane-settings")
-	screen.Press("id:settings-done")
+	if len(screen.QueryMounted("id:settings-done")) != 0 {
+		t.Fatal("settings still exposes a global completion action")
+	}
+	screen.Find("id:settings-save-hint")
+	if len(screen.Query("id:pane-tab-settings")) != 1 {
+		t.Fatal("settings lost its tab")
+	}
+	screen.Press("id:pane-tab-close-settings")
 	screen.Advance(50 * time.Millisecond)
 	if len(screen.Query("id:settings")) != 0 || len(screen.Query("id:pane-tab-settings")) != 0 {
 		t.Fatal("settings did not close")

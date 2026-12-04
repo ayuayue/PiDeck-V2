@@ -498,7 +498,7 @@ func TestPluginSettingUI(t *testing.T) {
 	app.WaitFor("text:测试插件", 30*time.Second)
 	app.WaitFor("id:plugin-setting-team-flag", 10*time.Second)
 	app.Press("id:plugin-setting-team-flag")
-	app.Press("id:settings-done")
+	app.Press("id:pane-tab-close-settings")
 	app.WaitForGone("id:settings-tab-addons", 5*time.Second)
 	app.Press("id:rail-palette")
 	app.Type("label:命令", "开关检查")
@@ -624,7 +624,7 @@ func TestPluginHookCommand(t *testing.T) {
 	app.Press("label:设置")
 	app.Press("id:settings-tab-addons")
 	app.WaitFor("text:钩子插件", 15*time.Second)
-	app.Press("id:settings-done")
+	app.Press("id:pane-tab-close-settings")
 	app.WaitForGone("id:settings-tab-addons", 5*time.Second)
 	// Opening the first session runs the hook, which toggles the sidebar off.
 	app.Press("id:welcome-primary")
@@ -702,7 +702,7 @@ func TestPluginHookSessionCreated(t *testing.T) {
 	app.Press("label:设置")
 	app.Press("id:settings-tab-addons")
 	app.WaitFor("text:新会话钩子", 15*time.Second)
-	app.Press("id:settings-done")
+	app.Press("id:pane-tab-close-settings")
 	app.WaitForGone("id:settings-tab-addons", 5*time.Second)
 	// Making the first session runs the hook, which toggles the sidebar off.
 	app.Press("id:welcome-primary")

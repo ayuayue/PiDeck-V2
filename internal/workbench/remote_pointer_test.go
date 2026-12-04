@@ -41,6 +41,6 @@ func TestRemoteSettingsNativePointer(t *testing.T) {
 	screen.WaitFor("id:remote-tailcat-check", 15*time.Second)
 	screen.ScrollIntoView("id:remote-tailcat-check")
 	screen.Press("id:remote-tailcat-check")
-	screen.Press("id:settings-done")
+	screen.Press("id:pane-tab-close-settings")
 	screen.WaitForGone("id:settings-tab-remote", 5*time.Second)
 }
