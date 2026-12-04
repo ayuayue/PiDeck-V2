@@ -357,7 +357,7 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 					Children: []core.Node{core.View{Style: core.Style{Gap: 6, Padding: core.Edges{Right: 10, Bottom: 6, Left: 10}},
 						Children: []core.Node{
 							core.Show{When: func() bool { return len(s.images.Get()) > 0 }, Then: func(*core.Scope) core.Node {
-								return core.Func(a.attachments(s))
+								return core.Dynamic(a.attachments(s))
 							}},
 							a.pastedTextStrip(s),
 						}}}}
