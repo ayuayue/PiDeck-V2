@@ -86,17 +86,8 @@ func projectContinuationPiContext(ctx context.Context, branch []continuationPiEn
 		if entry.Type != "context_edit" {
 			continue
 		}
-		target, ok := indices[entry.TargetID]
-		if !ok || target >= indices[entry.ID] || !json.Valid(entry.Replacement) {
-			return nil, errors.New("pi context edit has an invalid target or replacement")
-		}
-		if !bytes.Equal(bytes.TrimSpace(entry.Replacement), []byte("null")) {
-			var replacement struct {
-				Content json.RawMessage `json:"content"`
-			}
-			if json.Unmarshal(entry.Replacement, &replacement) != nil || len(replacement.Content) == 0 || bytes.Equal(bytes.TrimSpace(replacement.Content), []byte("null")) {
-				return nil, errors.New("pi context edit has no replacement content")
-			}
+		if err := validateContinuationPiContextEdit(entry, indices); err != nil {
+			return nil, err
 		}
 		edits[entry.TargetID] = entry // Last retained edit wins, as in pi.
 	}
@@ -143,6 +134,22 @@ func projectContinuationPiContext(ctx context.Context, branch []continuationPiEn
 		projected = append(projected, continuationPiContextEntry{SourceID: entry.ID, Message: message})
 	}
 	return projected, nil
+}
+
+func validateContinuationPiContextEdit(entry continuationPiEntry, indices map[string]int) error {
+	target, ok := indices[entry.TargetID]
+	if !ok || target >= indices[entry.ID] || !json.Valid(entry.Replacement) {
+		return errors.New("pi context edit has an invalid target or replacement")
+	}
+	if !bytes.Equal(bytes.TrimSpace(entry.Replacement), []byte("null")) {
+		var replacement struct {
+			Content json.RawMessage `json:"content"`
+		}
+		if json.Unmarshal(entry.Replacement, &replacement) != nil || len(replacement.Content) == 0 || bytes.Equal(bytes.TrimSpace(replacement.Content), []byte("null")) {
+			return errors.New("pi context edit has no replacement content")
+		}
+	}
+	return nil
 }
 
 func continuationPiContextMessage(entry continuationPiEntry) (piMessage, bool, error) {

@@ -118,28 +118,30 @@ type continuationPiReconciledEntry struct {
 	allowedByBoundary bool
 }
 
-// Reconstruct only the unchanged full display messages for comparison. Context
-// records are handled separately; unsupported records never silently disappear.
+// Original messages and already committed display notes must still match.
+// Newly appended context notes can contribute model context without replacing
+// an older journal snapshot; full message changes still require synchronization.
 func reconcileContinuationPiContext(ctx context.Context, segment continuationSegment, saved []turn, boundary *continuationTurnRef) ([]continuationPiReconciledEntry, error) {
 	branch, before, err := readContinuationPiBranch(ctx, segment.Binding)
 	if err != nil {
 		return nil, err
 	}
-	var display []continuationPiEntry
-	for _, entry := range branch {
-		switch entry.Type {
-		case "compaction", "context_edit", "branch_summary", "custom_message":
-		default:
-			display = append(display, entry)
+	fullDisplay, err := continuationPiDisplayHistory(ctx, branch)
+	if err != nil {
+		return nil, err
+	}
+	savedIDs := make(map[string]bool, len(saved))
+	for _, t := range saved {
+		if t.continuationSource == nil {
+			return nil, errors.New("pi display journal has no native provenance")
 		}
+		savedIDs[t.continuationSource.TurnID] = true
 	}
-	messages, err := continuationPiBranchMessages(ctx, display)
-	if err != nil {
-		return nil, err
-	}
-	full, err := continuationPiHistoryTurns(messages)
-	if err != nil {
-		return nil, err
+	var full []turn
+	for _, t := range fullDisplay {
+		if !t.System || savedIDs[t.ID] {
+			full = append(full, t)
+		}
 	}
 	if len(full) != len(saved) {
 		return nil, errors.New("pi native messages differ from the committed display journal; refresh required")

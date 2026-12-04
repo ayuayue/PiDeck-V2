@@ -56,8 +56,9 @@ func TestSessionContinuationPiContextCompactionRetainsOnlyNativeRange(t *testing
 	if err != nil || !bytes.Equal(after, original) {
 		t.Fatal("context reading changed native data")
 	}
-	if _, _, err := readContinuationPiHistory(context.Background(), binding); err == nil {
-		t.Fatal("context-only support bypassed the full-history adoption gate")
+	history, _, err := readContinuationPiHistory(context.Background(), binding)
+	if err != nil || len(history) != 4 || history[0].Prompt != "summarized-secret" || !history[2].System || history[2].sourceEntryID != "c1" {
+		t.Fatalf("full display history was replaced by compacted context: %v", err)
 	}
 }
 

@@ -112,11 +112,7 @@ func readContinuationPiHistory(ctx context.Context, binding continuationNativeBi
 	if err != nil {
 		return nil, empty, err
 	}
-	messages, err := continuationPiBranchMessages(ctx, branch)
-	if err != nil {
-		return nil, empty, err
-	}
-	turns, err := continuationPiHistoryTurns(messages)
+	turns, err := continuationPiDisplayHistory(ctx, branch)
 	if err != nil {
 		return nil, empty, err
 	}

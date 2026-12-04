@@ -36,7 +36,11 @@ func (st *store) adoptContinuationPi(ctx context.Context, sessionID, segmentID s
 	if len(turns) > 0 {
 		m.Segments[0].FirstTurn = turns[0].ID
 		m.Segments[0].LastTurn = turns[len(turns)-1].ID
-		m.Segments[0].Model = turns[len(turns)-1].Model
+		for _, t := range turns {
+			if t.Model != "" {
+				m.Segments[0].Model = t.Model
+			}
+		}
 	}
 	if err := m.validate(); err != nil {
 		return m, source, err
