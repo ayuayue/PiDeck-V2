@@ -254,16 +254,31 @@ func (h *remoteHost) setEasyTierIP(ip string) {
 // access at once: a hand rotation is a decision, not a schedule, and there is
 // no grace window it was promised.
 func (h *remoteHost) rotateToken() {
+	h.setToken(randomToken())
+}
+
+// setToken applies a manually chosen token with no grace for older tokens.
+// Invalid input leaves the token, its lifetime and stored config unchanged.
+func (h *remoteHost) setToken(token string) bool {
+	if !validRemoteToken(token) {
+		return false
+	}
 	h.mu.Lock()
-	h.token, h.tokenIssued = randomToken(), h.now().UnixMilli()
+	if h.token == token {
+		h.mu.Unlock()
+		return true
+	}
+	h.token, h.tokenIssued = token, h.now().UnixMilli()
 	h.prevToken, h.prevReplaced = "", 0
-	token, issued := h.token, h.tokenIssued
+	issued := h.tokenIssued
 	h.mu.Unlock()
 	h.app.cfg.RemoteToken = token
 	h.app.cfg.RemoteTokenIssued = issued
-	h.app.st.edit(func(c *config) { c.RemoteToken = token; c.RemoteTokenIssued = issued })
+	h.app.st.change(func(c *config) { c.RemoteToken = token; c.RemoteTokenIssued = issued })
+	h.app.saveConfigAsync()
 	h.publish()
 	h.armTokenRotation()
+	return true
 }
 
 // currentToken is the token a request must present.

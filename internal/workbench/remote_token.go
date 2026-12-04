@@ -23,6 +23,20 @@ const (
 	remoteTokenGrace = remoteTokenTTL
 )
 
+// validRemoteToken accepts visible ASCII so a token works unchanged in both
+// a URL and an HTTP Authorization header, without whitespace trimming.
+func validRemoteToken(token string) bool {
+	if token == "" {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		if token[i] < '!' || token[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
 // rotateAtLocked is when the token on screen is replaced, 0 while rotation
 // is off. The caller holds h.mu.
 func (h *remoteHost) rotateAtLocked() int64 {

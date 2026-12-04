@@ -31,6 +31,7 @@ func (a *app) settingsRemote() core.Node {
 			return core.View{Style: core.Style{Padding: core.All(16)}, Children: []core.Node{
 				ui.Text(apptext.T("远程服务不可用"), 12.5, ui.Regular, colors.Muted)}}
 		}
+		tokenSettings := core.NewHolder(cx, func(*core.Scope) core.Node { return a.remoteTokenSettings() })
 		probe := newRelayProbe(cx)
 		applyRelay := func(v string) {
 			probe.invalidate()
@@ -183,12 +184,6 @@ func (a *app) settingsRemote() core.Node {
 				}, Children: children}
 			}
 
-			token := st.Token
-			emptyToken := token == ""
-			if emptyToken {
-				token = "启用后生成"
-			}
-
 			publicLink := a.remote.publicLink()
 			relayLink := a.remote.relayLink()
 			relayStatus, relayTone := apptext.T("未开启"), colors.Faint
@@ -218,20 +213,7 @@ func (a *app) settingsRemote() core.Node {
 						setDivider(),
 						setRow("端口", "手机连接地址里的端口，需在防火墙中放行。", portInput.Place()),
 						setDivider(),
-						core.View{Style: core.Style{Gap: 5, Padding: core.Symmetric(6, 2)}, Children: []core.Node{
-							setRow("访问令牌", "手机端连接时需要；重新生成会让旧手机失效。", nil),
-							core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
-								core.Text{Content: token, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle,
-									Style:     core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
-									StyleFunc: ui.Colored(colors.Muted)},
-								ui.Button{Text: apptext.T("复制"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, Disabled: func() bool { return emptyToken },
-									OnPress: func() { a.copyText(a.remote.state.GetUntracked().Token, "访问令牌") }},
-								ui.Button{Text: apptext.T("重新生成"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: func() {
-									a.remote.rotateToken()
-									a.toast(ui.ToastInfo, "访问令牌已重新生成", "旧手机会在下一次请求时断开。")
-								}},
-							}},
-						}},
+						tokenSettings.Place(),
 						setDivider(),
 						setRow("访问令牌过期", "开启后电脑每天换一个令牌：仍在连着的手机和网页会自动接上新令牌，断开超过一天的设备需要重新复制连接链接。",
 							ui.Switch{Checked: func() bool { return st.TokenExpire }, Label: apptext.T("访问令牌过期"), TestID: "remote-token-expire",
