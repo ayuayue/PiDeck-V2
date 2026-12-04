@@ -40,9 +40,25 @@ func TestSessionContinuationCodexProtocolFixture(t *testing.T) {
 		result := any(map[string]any{})
 		switch msg.Method {
 		case "initialize":
+			if path := os.Getenv("PIDECK_CONTINUATION_CODEX_LAUNCH_PACKET"); path != "" {
+				cwd, err := os.Getwd()
+				if err != nil {
+					t.Fatal(err)
+				}
+				packet, _ := json.Marshal(map[string]string{"home": os.Getenv("CODEX_HOME"), "cwd": cwd})
+				if err := os.WriteFile(path, packet, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "initialize-hang" {
+				continue
+			}
 		case "initialized":
 			continue
 		case "thread/start":
+			if mode == "open-disconnect" {
+				return
+			}
 			var p struct {
 				Cwd string `json:"cwd"`
 			}
@@ -52,7 +68,7 @@ func TestSessionContinuationCodexProtocolFixture(t *testing.T) {
 			if mode == "wrong-cwd" {
 				p.Cwd = filepath.Join(p.Cwd, "different")
 			}
-			result = map[string]any{"thread": map[string]any{"id": "native-target", "cwd": p.Cwd, "path": ""}}
+			result = map[string]any{"thread": map[string]any{"id": "native-target", "cwd": p.Cwd, "path": os.Getenv("PIDECK_CONTINUATION_CODEX_THREAD_PATH")}}
 		case "model/list":
 			result = map[string]any{"data": []any{}}
 		case "turn/start":

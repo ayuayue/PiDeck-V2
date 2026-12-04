@@ -108,6 +108,10 @@ func (c *acpClient) initializeCodex(ctx context.Context) error {
 }
 
 func (c *acpClient) openCodex(savedID, cwd string) (acpModeState, error) {
+	return c.openCodexContext(context.Background(), savedID, cwd)
+}
+
+func (c *acpClient) openCodexContext(ctx context.Context, savedID, cwd string) (acpModeState, error) {
 	var out struct {
 		Thread struct {
 			ID    string      `json:"id"`
@@ -133,7 +137,7 @@ func (c *acpClient) openCodex(savedID, cwd string) (acpModeState, error) {
 		params["config"] = map[string]string{"model_reasoning_effort": x.settings.effort}
 	}
 	x.addPermissionSettings(params)
-	if err := c.call(method, params, &out, 60*time.Second); err != nil {
+	if err := c.callContext(ctx, method, params, &out, 60*time.Second); err != nil {
 		return acpModeState{}, err
 	}
 	if out.Thread.ID == "" || (savedID != "" && savedID != out.Thread.ID) {
@@ -142,7 +146,10 @@ func (c *acpClient) openCodex(savedID, cwd string) (acpModeState, error) {
 	if out.Thread.Cwd != "" && !samePath(out.Thread.Cwd, cwd) {
 		return acpModeState{}, errors.New("Codex returned an unexpected working directory")
 	}
-	models := c.codexModels(out.Provider)
+	models := c.codexModels(ctx, out.Provider)
+	if err := ctx.Err(); err != nil {
+		return acpModeState{}, err
+	}
 	x.mu.Lock()
 	x.thread, x.cwd, x.path = out.Thread.ID, cwd, out.Thread.Path
 	x.model, x.effort, x.models = out.Model, out.Effort, models
@@ -152,7 +159,7 @@ func (c *acpClient) openCodex(savedID, cwd string) (acpModeState, error) {
 		var page struct {
 			Data []codexTurn `json:"data"`
 		}
-		if err := c.call("thread/turns/list", map[string]any{"threadId": savedID, "limit": 16, "itemsView": "full"}, &page, 5*time.Second); err == nil {
+		if err := c.callContext(ctx, "thread/turns/list", map[string]any{"threadId": savedID, "limit": 16, "itemsView": "full"}, &page, 5*time.Second); err == nil {
 			out.Thread.Turns = page.Data
 			slices.Reverse(out.Thread.Turns)
 		}
@@ -165,7 +172,7 @@ func (c *acpClient) openCodex(savedID, cwd string) (acpModeState, error) {
 	return state, nil
 }
 
-func (c *acpClient) codexModels(provider string) []codexModel {
+func (c *acpClient) codexModels(ctx context.Context, provider string) []codexModel {
 	var result []codexModel
 	params := map[string]any{"limit": 100}
 	if provider != "" {
@@ -177,7 +184,7 @@ func (c *acpClient) codexModels(provider string) []codexModel {
 			Data []codexModel `json:"data"`
 			Next string       `json:"nextCursor"`
 		}
-		if err := c.call("model/list", params, &page, 3*time.Second); err != nil {
+		if err := c.callContext(ctx, "model/list", params, &page, 3*time.Second); err != nil {
 			break
 		}
 		result = append(result, page.Data...)

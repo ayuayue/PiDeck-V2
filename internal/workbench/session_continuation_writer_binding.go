@@ -15,6 +15,11 @@ import (
 func (lease *continuationWriterLease) addBinding(ctx context.Context, st *store, binding continuationNativeBinding) error {
 	lease.mu.Lock()
 	defer lease.mu.Unlock()
+	return lease.addBindingLocked(ctx, st, binding)
+}
+
+// The caller holds lease.mu through target startup and binding publication.
+func (lease *continuationWriterLease) addBindingLocked(ctx context.Context, st *store, binding continuationNativeBinding) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

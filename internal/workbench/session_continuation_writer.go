@@ -114,7 +114,23 @@ func (lease *continuationWriterLease) Close() error {
 // The caller holds lease.mu. Exact bindings fence accidental use by another
 // account/cwd/session even when conservative native lock keys overlap.
 func (lease *continuationWriterLease) validate(st *store, c continuationSwitch) error {
-	if lease.closed || lease.sessionID != c.Manifest.SessionID {
+	var bindings []continuationNativeBinding
+	for _, id := range []string{c.Handoff.SourceSegmentID, c.Handoff.TargetSegmentID} {
+		for _, segment := range c.Manifest.Segments {
+			if segment.ID == id {
+				bindings = append(bindings, segment.Binding)
+			}
+		}
+	}
+	if len(bindings) != 2 {
+		return errors.New("native writer switch is missing a binding")
+	}
+	return lease.validateBindings(st, c.Manifest.SessionID, bindings)
+}
+
+// The launcher checks the source before the new target native ID exists.
+func (lease *continuationWriterLease) validateBindings(st *store, sessionID string, bindings []continuationNativeBinding) error {
+	if lease.closed || lease.sessionID != sessionID {
 		return errors.New("native writer lease is closed or belongs to another session")
 	}
 	root, err := os.Stat(st.dir)
@@ -135,15 +151,10 @@ func (lease *continuationWriterLease) validate(st *store, c continuationSwitch) 
 			}
 		}
 	}
-	for _, id := range []string{c.Handoff.SourceSegmentID, c.Handoff.TargetSegmentID} {
+	for _, expected := range bindings {
 		found := false
-		for _, segment := range c.Manifest.Segments {
-			if segment.ID != id {
-				continue
-			}
-			for _, binding := range lease.bindings {
-				found = found || binding == segment.Binding
-			}
+		for _, binding := range lease.bindings {
+			found = found || binding == expected
 		}
 		if !found {
 			return errors.New("native writer does not cover the switch bindings")

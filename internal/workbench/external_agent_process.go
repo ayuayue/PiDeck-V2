@@ -5,6 +5,7 @@ package workbench
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +18,7 @@ func startACP(dir, command string, args, env []string, onUpdate func(acpUpdate),
 	return startExternalAgent(dir, command, args, env, nil, acpHooks{update: onUpdate, permission: onPermission, exit: onExit})
 }
 
-func startExternalAgent(dir, command string, args, env []string, codex *codexSession, hooks acpHooks) (*acpClient, error) {
+func externalAgentCommand(dir, command string, args, env []string) (*exec.Cmd, error) {
 	if strings.TrimSpace(command) == "" {
 		return nil, fmt.Errorf("没有 ACP 命令")
 	}
@@ -29,6 +30,20 @@ func startExternalAgent(dir, command string, args, env []string, codex *codexSes
 	cmd.Env = append(cmd.Env, agentProxy.env()...)
 	cmd.Env = append(cmd.Env, env...)
 	cmd.Env = append(cmd.Env, "PIDECK_V2=1")
+	return cmd, nil
+}
+
+func startExternalAgent(dir, command string, args, env []string, codex *codexSession, hooks acpHooks) (*acpClient, error) {
+	cmd, err := externalAgentCommand(dir, command, args, env)
+	if err != nil {
+		return nil, err
+	}
+	return startExternalAgentCommand(cmd, codex, hooks)
+}
+
+// The prepared command freezes the executable and child environment. Native
+// continuations derive their profile from this same command before starting it.
+func startExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHooks) (*acpClient, error) {
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
