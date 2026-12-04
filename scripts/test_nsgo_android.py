@@ -1,4 +1,5 @@
 """Regression checks for matching NSGo Java/Go runtime builds."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,7 @@ class AndroidBuildTests(unittest.TestCase):
 
     def test_phone_build_downloads_nsgo_on_a_cold_cache(self):
         import build_android_local
+        from test_android_tailcat import android_elf, fixture_assets
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             module = root / "nsgo"
@@ -59,6 +61,8 @@ class AndroidBuildTests(unittest.TestCase):
             go_download = ["go", "mod", "download", selected["Path"]]
             responses = [json.dumps(selected), "", json.dumps(selected | {"Dir": str(module)})]
             with mock.patch.object(build_android_local, "ROOT", root), \
+                 mock.patch.object(build_android_local.android_tailcat, "prepare_assets", return_value=fixture_assets()), \
+                 mock.patch.object(build_android_local.android_tailcat, "EXECUTABLE_SHA256", hashlib.sha256(android_elf()).hexdigest()), \
                  mock.patch.object(builder, "android_tools", return_value=(root / "android.jar", root / "d8.jar")), \
                  mock.patch.object(builder, "jdk_home", return_value=root / "jdk"), \
                  mock.patch.object(builder, "run", side_effect=responses) as run, \

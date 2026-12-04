@@ -216,6 +216,7 @@ class RuntimeBuilderTests(unittest.TestCase):
                 self.assertEqual(linked.returncode, 0, linked.stdout + linked.stderr)
             sources += sorted(generated.rglob("R.java"))
             sources += sorted((root / "android/runtime/tests").rglob("*.java"))
+            sources.append(root / "android/local/RuntimeControlView.java")
             result = subprocess.run(
                 [str(javac), "-encoding", "UTF-8", "-source", "8", "-target", "8", "-bootclasspath", os.pathsep.join((str(android_jar), str(aapt2.parent / "core-lambda-stubs.jar"))),
                  "-d", temp, *map(str, sources)],
@@ -227,12 +228,17 @@ class RuntimeBuilderTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             java = javac.with_name("java.exe" if os.name == "nt" else "java")
-            contract = subprocess.run(
-                [str(java), "-cp", os.pathsep.join((temp, str(android_jar))), "dev.nsgo.pideckv2.runtime.PhoneBridgeCancellationTest"],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False,
-            )
-            self.assertEqual(contract.returncode, 0, contract.stdout + contract.stderr)
-            self.assertIn("PIDECK_CANCEL_CONTRACT_OK", contract.stdout)
+            for name, marker in [
+                ("PhoneBridgeCancellationTest", "PIDECK_CANCEL_CONTRACT_OK"),
+                ("TailcatTunnelContractTest", "PIDECK_TAILCAT_CONTRACT_OK"),
+            ]:
+                with self.subTest(contract=name):
+                    contract = subprocess.run(
+                        [str(java), "-cp", os.pathsep.join((temp, str(android_jar))), "dev.nsgo.pideckv2.runtime." + name],
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False,
+                    )
+                    self.assertEqual(contract.returncode, 0, contract.stdout + contract.stderr)
+                    self.assertIn(marker, contract.stdout)
 
 
 if __name__ == "__main__":

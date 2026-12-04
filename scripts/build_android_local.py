@@ -14,6 +14,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
+import android_tailcat
 import nsgo_android
 from build_android_runtime import BuildError, validate_manifest
 from urllib.parse import urlsplit, urlunsplit
@@ -25,7 +26,7 @@ RUNTIME_MANIFEST_URL = "https://github.com/ayuayue/PiDeck/releases/download/andr
 ASSET_HOOK = '''
 	assetRoot := os.Getenv("PIDECK_LOCAL_RUNTIME_ASSETS")
 	if assetRoot == "" { return nil, fmt.Errorf("local runtime assets directory is required") }
-	for _, name := range []string{"runtime-source.json", "strings.json"} {
+	for _, name := range []string{"runtime-source.json", "strings.json", "tailcat", "tailcat.json", "tailcat-LICENSE", "tailcat-THIRD_PARTY_NOTICES.md"} {
 		data, err := os.ReadFile(filepath.Join(assetRoot, name))
 		if err != nil { return nil, err }
 		files = append(files, apk.File{Name: "assets/pideck-runtime/" + name, Data: data})
@@ -56,6 +57,22 @@ def verify_apk_bundle(apk, expected):
             raise BuildError("local APK runtime download source differs from its input")
         if any(name.endswith(("/runtime.zip", "/PiDeck-Runtime-linux-arm64.zip")) for name in names):
             raise BuildError("the local APK must download its runtime instead of embedding a ZIP")
+        if any(Path(name).name.startswith("tailcat") and name.endswith((".tar.gz", ".tgz", ".zip")) for name in names):
+            raise BuildError("the local APK must embed raw Tailcat, not its release archive")
+        tailcat = {}
+        for name, limit in android_tailcat.ASSET_LIMITS.items():
+            asset = "assets/pideck-runtime/" + name
+            try:
+                info = packaged.getinfo(asset)
+            except KeyError as error:
+                raise BuildError(f"local APK is missing its Tailcat asset: {name}") from error
+            if not 0 < info.file_size <= limit:
+                raise BuildError(f"local APK Tailcat asset size limit exceeded: {name}")
+            tailcat[name] = packaged.read(info)
+        try:
+            android_tailcat.validate_assets(tailcat)
+        except ValueError as error:
+            raise BuildError(f"local APK Tailcat validation failed: {error}") from error
         dex = packaged.read("classes.dex")
         for name in (b"Ldev/nsgo/pideckv2/runtime/RuntimeControlView;", b"Ldev/nsgo/pideckv2/runtime/RuntimeService;"):
             if name not in dex:
@@ -90,10 +107,15 @@ def string_catalog(root=ROOT):
     return catalogs
 
 
-def write_assets(directory, source):
+def write_assets(directory, source, tailcat_assets=None):
+    if tailcat_assets is None:
+        tailcat_assets = android_tailcat.prepare_assets(ROOT / ".nsgo/android-local/tailcat")
+    android_tailcat.validate_assets(tailcat_assets)
     directory.mkdir(parents=True)
     (directory / "runtime-source.json").write_text(json.dumps(source), encoding="utf-8")
     (directory / "strings.json").write_text(json.dumps(string_catalog(), ensure_ascii=False), encoding="utf-8")
+    for name in android_tailcat.ASSET_NAMES:
+        (directory / name).write_bytes(tailcat_assets[name])
 
 
 def run(command, environment, timeout=300):

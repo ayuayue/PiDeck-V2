@@ -25,6 +25,8 @@ func (a *app) remoteTailcatSetup(remoteRunning bool) core.Node {
 		var note string
 		var actions []core.Node
 		switch {
+		case state.resetting:
+			note = apptext.T("正在重置 Tailcat 配对…")
 		case state.checking:
 			note = apptext.T("正在检测 Tailcat…")
 		case !state.checked:
@@ -38,12 +40,23 @@ func (a *app) remoteTailcatSetup(remoteRunning bool) core.Node {
 			actions = []core.Node{install, check}
 		case state.phase == tailcatStarting:
 			note = apptext.T("正在启动 Tailcat 隧道…")
-			actions = []core.Node{action(apptext.T("停止"), "stop", h.stopTailcat)}
+			actions = []core.Node{action(apptext.T("停止"), "stop", func() { h.setTailcatEnabled(false) })}
 		case state.phase == tailcatStopping:
 			note = apptext.T("正在停止 Tailcat 隧道…")
 		case state.phase == tailcatListening:
-			note = apptext.T("在访问设备上安装 Tailcat 并运行连接命令，保持终端开启，再用同一设备的浏览器打开链接。")
+			note = apptext.T("Android 本地版可扫码直连；其他设备可运行连接命令，再打开浏览器链接。")
 			actions = []core.Node{
+				action(apptext.T("手机扫码连接"), "qr", func() {
+					if link := h.tailcatPairingLink(); link != "" {
+						a.showQR(link)
+					}
+				}),
+				action(apptext.T("复制配对链接"), "pair", func() {
+					if link := h.tailcatPairingLink(); link != "" {
+						a.cx.SetClipboard(link)
+						a.toast(ui.ToastSuccess, "已复制", "")
+					}
+				}),
 				action(apptext.T("复制连接命令"), "command", func() {
 					if live := h.tailcat.view.GetUntracked(); live.phase == tailcatListening {
 						a.cx.SetClipboard(tailcatForwardCommand(live.address, live.port))
@@ -56,13 +69,15 @@ func (a *app) remoteTailcatSetup(remoteRunning bool) core.Node {
 						a.toast(ui.ToastSuccess, "已复制", "")
 					}
 				}),
-				action(apptext.T("停止"), "stop", h.stopTailcat),
+				action(apptext.T("停止"), "stop", func() { h.setTailcatEnabled(false) }),
 			}
 		default:
 			note = apptext.T("已安装 Tailcat，可以为 PiDeck 远程服务启动隧道。")
 			switch {
 			case !remoteRunning:
 				note = apptext.T("已安装 Tailcat。先在上方开启「允许手机连接」，再启动隧道。")
+			case state.identityFailed:
+				note = apptext.T("无法创建或读取 Tailcat 身份。请检查目录权限；已有身份损坏时请使用重置入口。")
 			case state.timedOut:
 				note = apptext.T("Tailcat 启动超时。请检查网络后重试。")
 			case state.failed:
@@ -72,12 +87,21 @@ func (a *app) remoteTailcatSetup(remoteRunning bool) core.Node {
 			start.Disabled = func() bool { return !remoteRunning }
 			actions = []core.Node{start, check}
 		}
+		if !state.resetting && !state.checking && state.checked {
+			actions = append(actions, action(apptext.T("重置 Tailcat 配对"), "reset", h.confirmResetTailcat))
+		}
 		rows := []core.Node{core.Text{Content: note, Style: core.Style{FontSize: 11, LineHeight: 16}, StyleFunc: ui.Colored(colors.Muted)}}
 		if len(actions) != 0 {
 			rows = append(rows, core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: actions})
 		}
+		if state.enabled {
+			rows = append(rows, ui.Text(apptext.T("已记住启用状态；下次打开 PiDeck 并开启远程服务时会恢复隧道。停止后仍保留配对身份。"), 10.5, ui.Regular, colors.Faint))
+			if state.phase == tailcatIdle && !state.resetting {
+				rows = append(rows, action(apptext.T("停止"), "disable", func() { h.setTailcatEnabled(false) }))
+			}
+		}
 		if state.phase == tailcatListening {
-			rows = append(rows, ui.Text(apptext.T("连接命令和浏览器链接都含凭据，请只分享给可信的使用者。"), 10.5, ui.Regular, colors.Faint))
+			rows = append(rows, ui.Text(apptext.T("二维码、配对链接、连接命令和浏览器链接均含凭据，请只分享给可信的使用者。"), 10.5, ui.Regular, colors.Faint))
 		}
 		return core.View{Style: core.Style{Gap: 5, Padding: core.Symmetric(4, 2)}, Children: rows}
 	})

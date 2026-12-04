@@ -647,14 +647,16 @@ func (a *mobileApp) chooseLanguage(code string) {
 // saveLook keeps the connection, the language, the look and the last
 // project in remote.json.
 func (a *mobileApp) saveLook() {
-	saved := mobileSaved{Server: a.server.GetUntracked(), Token: a.token.GetUntracked(),
+	saved := mobileSaved{Server: a.server.GetUntracked(), Token: a.token.GetUntracked(), Tailcat: a.tailcat.saved,
 		Recent: append([]mobileRecent(nil), a.recent.GetUntracked()...), Language: a.language.GetUntracked(),
 		Appearance: a.appearance.GetUntracked(), Project: a.initProject.GetUntracked(), Sound: a.soundOn.GetUntracked(),
 		SoundName: a.soundName.GetUntracked(), Notify: a.notifyOn.GetUntracked()}
 	if a.usingLocalHost() {
 		saved.Local = true
 		saved.Server, saved.Token, saved.Project = a.local.remote.Server, a.local.remote.Token, a.local.project
+		saved.Tailcat = a.local.remote.Tailcat
 	}
+	secrets := a.tailcat.secrets
 	generation := a.saveGeneration.Add(1)
 	go func() {
 		err := func() error {
@@ -663,7 +665,11 @@ func (a *mobileApp) saveLook() {
 			if a.saveGeneration.Load() != generation {
 				return nil
 			}
-			return saveMobileSaved(a.cx, saved)
+			protected, err := protectTailcatSaved(secrets, saved)
+			if err != nil {
+				return err
+			}
+			return saveMobileSaved(a.cx, protected)
 		}()
 		if err == nil || a.saveGeneration.Load() != generation {
 			return

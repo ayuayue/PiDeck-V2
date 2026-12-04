@@ -9,6 +9,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.view.View;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 // NSGo reflects the setter and listener; no app process, credentials or lifecycle
 // management crosses into the HTTP-only Go client.
@@ -21,7 +22,7 @@ public final class RuntimeControlView extends View {
     private long lastRequest;
     private String lastState="",error="",pending="";
     private final ServiceConnection connection=new ServiceConnection(){
-        @Override public void onServiceConnected(ComponentName name,IBinder binder){runtime=(RuntimeService.LocalBinder)binder;if(!pending.isEmpty()){String request=pending;pending="";setRequest(request);}publish();}
+        @Override public void onServiceConnected(ComponentName name,IBinder binder){if(!attached)return;runtime=(RuntimeService.LocalBinder)binder;if(!pending.isEmpty()){String request=pending;pending="";setRequest(request);}publish();}
         @Override public void onServiceDisconnected(ComponentName name){runtime=null;publish();}
     };
     private final Runnable refresh=new Runnable(){
@@ -43,8 +44,10 @@ public final class RuntimeControlView extends View {
     }
     public void setRequest(String raw){
         if(raw==null||raw.isEmpty())return;
+        boolean tailcatRequest=false;
         try{
             JSONObject request=new JSONObject(raw);long id=request.getLong("id");
+            tailcatRequest=request.optString("action").startsWith("tailcat_");
             if(id<=lastRequest)return;
             if(runtime==null){pending=raw;return;}
             lastRequest=id;
@@ -52,18 +55,29 @@ public final class RuntimeControlView extends View {
             if(action.equals("import_auth")||action.equals("import_models")){
                 runtime.importConfiguration(action.equals("import_auth")?"auth.json":"models.json",request.getString("content"));
             }else{
-                String command;
+                Intent intent=new Intent(getContext(),RuntimeService.class);
                 switch(action){
-                    case "install": command=RuntimeService.ACTION_INSTALL;break;
-                    case "start": command=RuntimeService.ACTION_START;break;
-                    case "stop": command=RuntimeService.ACTION_STOP;break;
-                    case "update": command=RuntimeService.ACTION_UPDATE;break;
+                    case "install": intent.setAction(RuntimeService.ACTION_INSTALL);break;
+                    case "start": intent.setAction(RuntimeService.ACTION_START);break;
+                    case "stop": intent.setAction(RuntimeService.ACTION_STOP);break;
+                    case "update": intent.setAction(RuntimeService.ACTION_UPDATE);break;
+                    case "tailcat_connect":
+                        String content=request.getString("content");
+                        if(content.length()>8192)throw new IllegalArgumentException("Tailcat request exceeds limit");
+                        JSONTokener json=new JSONTokener(content);Object decoded=json.nextValue();
+                        if(!(decoded instanceof JSONObject)||json.nextClean()!=0)throw new IllegalArgumentException("Invalid Tailcat request");
+                        JSONObject target=(JSONObject)decoded;Object port=target.get("port"),address=target.get("address");
+                        if(target.length()!=2||!(address instanceof String)||!(port instanceof Integer||port instanceof Long)
+                                ||((Number)port).longValue()<1024||((Number)port).longValue()>65535)throw new IllegalArgumentException("Invalid Tailcat target");
+                        TailcatTunnel.validateTarget((String)address,((Number)port).intValue());
+                        intent.setAction(RuntimeService.ACTION_TAILCAT_CONNECT).putExtra("address",(String)address).putExtra("port",((Number)port).intValue());break;
+                    case "tailcat_stop": intent.setAction(RuntimeService.ACTION_TAILCAT_STOP);break;
                     default: throw new IllegalArgumentException("Unsupported local runtime action");
                 }
-                getContext().startForegroundService(new Intent(getContext(),RuntimeService.class).setAction(command));
+                getContext().startForegroundService(intent);
             }
             error="";
-        }catch(Exception failure){error=failure.getMessage();}
+        }catch(Exception failure){error=tailcatRequest?"Cannot apply Tailcat request. Check the address and port, then retry.":failure.getMessage();}
         publish();
     }
     private void publish(){
@@ -77,6 +91,12 @@ public final class RuntimeControlView extends View {
             state.put("status",runtime==null?"":runtime.getStatusText());state.put("error",error);
             state.put("diagnostic",runtime==null?"":runtime.getDiagnostic());
             state.put("connection",runtime==null?"":runtime.getConnectionUri());
+            JSONObject tunnel=runtime==null?new JSONObject():runtime.getTailcatState();
+            if(runtime==null){
+                tunnel.put("available",false);tunnel.put("busy",false);tunnel.put("ready",false);
+                tunnel.put("endpoint","");tunnel.put("error","");tunnel.put("address","");tunnel.put("port",0);
+            }
+            state.put("tailcat",tunnel);
             String json=state.toString();if(!json.equals(lastState)){lastState=json;listener.onRuntime(json);}
         }catch(Exception failure){android.util.Log.w("PiDeck","Cannot publish local runtime state");}
     }

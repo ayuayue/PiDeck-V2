@@ -15,7 +15,7 @@ import (
 
 // configVersion is the shape of config.json this build writes. A file
 // from an older build is migrated on load and written back once.
-const configVersion = 9
+const configVersion = 10
 
 // chatWidthPtMin and chatWidthPtMax were the old chat width slider's
 // range in points; they convert a config written before percentages. The
@@ -130,6 +130,12 @@ func migrateConfig(c *config, raw []byte) bool {
 		// Version 9 adds the pinned tabs. An older file has none, and the
 		// tab list it already saves opens exactly as before.
 		c.Version = 9
+		changed = true
+	}
+	if c.Version < 10 {
+		// Saved Tailcat restoration is opt-in; older temporary tunnels stay off.
+		c.RemoteTailcat = false
+		c.Version = 10
 		changed = true
 	}
 	return normalizeConfig(c) || changed

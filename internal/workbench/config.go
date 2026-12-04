@@ -122,6 +122,8 @@ type config struct {
 	ChatWidth int `json:"chatWidth,omitempty"`
 	// Remote is the phone server: whether it listens, its port and token,
 	// and the EasyTier address when its CLI cannot be read.
+	// RemoteTailcat restores the saved Tailcat tunnel when remote access starts.
+	RemoteTailcat    bool   `json:"remoteTailcat,omitempty"`
 	RemoteEnabled    bool   `json:"remoteEnabled,omitempty"`
 	RemotePort       int    `json:"remotePort,omitempty"`
 	RemoteToken      string `json:"remoteToken,omitempty"`

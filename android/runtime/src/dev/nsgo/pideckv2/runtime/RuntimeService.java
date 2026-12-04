@@ -20,15 +20,22 @@ public final class RuntimeService extends Service {
     static final String ACTION_START="dev.nsgo.pideckv2.runtime.START";
     static final String ACTION_STOP="dev.nsgo.pideckv2.runtime.STOP";
     static final String ACTION_UPDATE="dev.nsgo.pideckv2.runtime.UPDATE";
+    static final String ACTION_TAILCAT_CONNECT="dev.nsgo.pideckv2.runtime.TAILCAT_CONNECT";
+    static final String ACTION_TAILCAT_STOP="dev.nsgo.pideckv2.runtime.TAILCAT_STOP";
     private static final int NOTIFICATION_ID=4208;
     private static final long MAX_DOWNLOAD=1024L*1024*1024;
     private static volatile RuntimeService current;
     private final ExecutorService work=Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService health=Executors.newSingleThreadScheduledExecutor();
     private final AtomicBoolean busy=new AtomicBoolean(false);
+    private final java.util.concurrent.atomic.AtomicInteger cleanup=new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicLong operationEpoch=new java.util.concurrent.atomic.AtomicLong();
     private final Object lifecycle=new Object();
     private final IBinder binder=new LocalBinder();
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private TailcatTunnel tailcat;
+    private boolean foreground,destroyed;
+    private int latestStartId;
     private volatile Future<?> operation;
     private volatile HttpURLConnection download;
     private volatile InputStream activeInput;
@@ -46,6 +53,7 @@ public final class RuntimeService extends Service {
         public boolean isBusy(){return !initialized||busy.get()||stopping;}
         public boolean isInstalled(){return installed;}
         public String getDiagnostic(){RuntimeProcess owned=child;return owned==null?"":owned.diagnostic();}
+        public JSONObject getTailcatState(){return tailcat.state();}
         public void importConfiguration(String name,String content){
             if(!name.equals("auth.json")&&!name.equals("models.json"))throw new IllegalArgumentException("Unsupported configuration");
             enqueue(()->{
@@ -64,21 +72,34 @@ public final class RuntimeService extends Service {
     static RuntimeService current(){return current;}
 
     @Override public void onCreate(){super.onCreate();current=this;status=RuntimeText.get(this, "runtime_stopped");createChannel();
-        work.submit(()->{try{recoverRuntime();installed=new File(getFilesDir(),"runtime/installed.json").isFile();}catch(IOException error){failure(error);}finally{initialized=true;}});
+        tailcat=new TailcatTunnel(this,this::refreshLifetime);
+        work.submit(()->{try{recoverRuntime();installed=new File(getFilesDir(),"runtime/installed.json").isFile();}catch(IOException error){failure(error);}finally{initialized=true;refreshLifetime();}});
     }
     @Override public IBinder onBind(Intent intent){return binder;}
     @Override public int onStartCommand(Intent intent,int flags,int id){
-        if(intent==null){stopSelf(id);return START_NOT_STICKY;}
-        startForeground(NOTIFICATION_ID,notification());
+        latestStartId=id;
+        if(intent==null){refreshLifetime();return START_NOT_STICKY;}
+        startForeground(NOTIFICATION_ID,notification());foreground=true;
         String action=intent.getAction();
-        if(ACTION_STOP.equals(action)){stopRuntime();return START_NOT_STICKY;}
-        if(stopping){return START_NOT_STICKY;}
-        if(ACTION_INSTALL.equals(action)||ACTION_UPDATE.equals(action)) enqueue(()->{installRuntime(null);startHost();});
-        else if(ACTION_IMPORT.equals(action)&&intent.getData()!=null) enqueue(()->installRuntime(intent.getData()));
-        else if(ACTION_START.equals(action)) enqueue(this::startHost);
-        return START_NOT_STICKY;
+        if(ACTION_TAILCAT_CONNECT.equals(action))tailcat.connect(intent.getStringExtra("address"),intent.getIntExtra("port",0));
+        else if(ACTION_TAILCAT_STOP.equals(action))tailcat.stop();
+        else if(ACTION_STOP.equals(action))stopRuntime();
+        else if(!stopping){
+            if(ACTION_INSTALL.equals(action)||ACTION_UPDATE.equals(action)) enqueue(()->{installRuntime(null);startHost();});
+            else if(ACTION_IMPORT.equals(action)&&intent.getData()!=null) enqueue(()->installRuntime(intent.getData()));
+            else if(ACTION_START.equals(action)) enqueue(this::startHost);
+        }
+        refreshLifetime();return START_NOT_STICKY;
+    }
+    private void refreshLifetime(){
+        main.post(()->{
+            if(destroyed||!foreground)return;
+            if(!initialized||busy.get()||stopping||cleanup.get()!=0||child!=null||tailcat.active())return;
+            stopForeground(true);foreground=false;stopSelfResult(latestStartId);
+        });
     }
     @Override public void onDestroy(){
+        destroyed=true;tailcat.close();
         enabled=false;ready=false;stopping=true;RuntimeAccessibilityService.invalidateControl();
         Future<?> task=operation;if(task!=null)task.cancel(true);
         work.shutdownNow();health.shutdownNow();
@@ -99,7 +120,7 @@ public final class RuntimeService extends Service {
     private void enqueue(ThrowingTask task){
         if(stopping||!busy.compareAndSet(false,true))return;
         long ticket=operationEpoch.incrementAndGet();
-        operation=work.submit(()->{try{task.run();}catch(Exception error){if(operationEpoch.get()==ticket&&!stopping&&!Thread.currentThread().isInterrupted())failure(error);}finally{if(operationEpoch.get()==ticket)busy.set(false);}});
+        operation=work.submit(()->{try{task.run();}catch(Exception error){if(operationEpoch.get()==ticket&&!stopping&&!Thread.currentThread().isInterrupted())failure(error);}finally{if(operationEpoch.get()==ticket)busy.set(false);refreshLifetime();}});
     }
     interface ThrowingTask{void run()throws Exception;}
 
@@ -110,8 +131,7 @@ public final class RuntimeService extends Service {
         new Thread(()->{
             closeInput();
             closeBridge();stopChild();hostToken=null;phoneToken=null;
-            busy.set(false);state("runtime_stopped");stopping=false;
-            new Handler(Looper.getMainLooper()).post(()->{stopForeground(true);stopSelf();});
+            busy.set(false);state("runtime_stopped");stopping=false;refreshLifetime();
         },"pideck-runtime-stop").start();
     }
     private void closeInput(){
@@ -130,10 +150,11 @@ public final class RuntimeService extends Service {
         PhoneBridge old;
         synchronized(lifecycle){
             if(child!=owned)return;
-            child=null;ready=false;enabled=false;old=bridge;bridge=null;
+            cleanup.incrementAndGet();child=null;ready=false;enabled=false;old=bridge;bridge=null;
             failure(new IOException(message));
         }
-        RuntimeAccessibilityService.invalidateControl();if(old!=null)old.close();owned.stop();
+        try{RuntimeAccessibilityService.invalidateControl();if(old!=null)old.close();owned.stop();}
+        finally{cleanup.decrementAndGet();refreshLifetime();}
     }
     private void checkCancelled()throws InterruptedIOException{
         if(stopping||Thread.currentThread().isInterrupted())throw new InterruptedIOException("Runtime operation cancelled");
@@ -348,6 +369,10 @@ public final class RuntimeService extends Service {
         Intent launch=getPackageManager().getLaunchIntentForPackage(getPackageName());
         if(launch==null)launch=new Intent(Intent.ACTION_MAIN).setPackage(getPackageName());
         PendingIntent open=PendingIntent.getActivity(this,2,launch,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this,"pideck-runtime").setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(RuntimeText.get(this, "app_name")).setContentText(RuntimeText.get(this, "notification_running")).setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,RuntimeText.get(this, "notification_stop"),stop).build()).build();
+        Notification.Builder builder=new Notification.Builder(this,"pideck-runtime").setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(RuntimeText.get(this, "app_name")).setContentText(RuntimeText.get(this, "notification_running")).setContentIntent(open).setOngoing(true);
+        builder.addAction(new Notification.Action.Builder(null,RuntimeText.get(this, "notification_stop"),stop).build());
+        PendingIntent stopTunnel=PendingIntent.getService(this,3,new Intent(this,RuntimeService.class).setAction(ACTION_TAILCAT_STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        builder.addAction(new Notification.Action.Builder(null,RuntimeText.get(this, "notification_stop")+" Tailcat",stopTunnel).build());
+        return builder.build();
     }
 }

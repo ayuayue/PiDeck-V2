@@ -21,15 +21,16 @@ var androidLocalRuntime string
 const localRuntimeComponent = "pideck-local-runtime"
 
 type localRuntimeStatus struct {
-	Available  bool   `json:"available"`
-	Installed  bool   `json:"installed"`
-	Busy       bool   `json:"busy"`
-	Ready      bool   `json:"ready"`
-	Status     string `json:"status"`
-	Error      string `json:"error"`
-	Diagnostic string `json:"diagnostic"`
-	Connection string `json:"connection"`
-	RequestID  int    `json:"requestId"`
+	Available  bool                 `json:"available"`
+	Installed  bool                 `json:"installed"`
+	Busy       bool                 `json:"busy"`
+	Ready      bool                 `json:"ready"`
+	Status     string               `json:"status"`
+	Error      string               `json:"error"`
+	Diagnostic string               `json:"diagnostic"`
+	Connection string               `json:"connection"`
+	RequestID  int                  `json:"requestId"`
+	Tailcat    tailcatRuntimeStatus `json:"tailcat"`
 }
 
 type mobileLocalRuntime struct {
@@ -37,10 +38,18 @@ type mobileLocalRuntime struct {
 	state       *core.Signal[localRuntimeStatus]
 	request     *core.Signal[string]
 	sequence    int
+	inflight    int
+	requests    []runtimeBridgeRequest
 	connectNext bool
 	startNext   bool
 	remote      mobileRecent
 	project     string
+}
+
+type runtimeBridgeRequest struct {
+	id     int
+	action string
+	raw    string
 }
 
 func newMobileLocalRuntime(cx *core.Scope) mobileLocalRuntime {
@@ -87,16 +96,26 @@ func (a *mobileApp) localRuntimeBridge() core.Node {
 				a.applyLocalRuntime(status)
 			}
 		},
-		OnError: func(err error) { a.local.state.Set(localRuntimeStatus{Error: err.Error()}) },
+		OnError: func(err error) {
+			a.applyLocalRuntime(localRuntimeStatus{Error: err.Error(), Tailcat: tailcatRuntimeStatus{Error: "bridge"}})
+		},
 	}
 }
 
 func (a *mobileApp) applyLocalRuntime(status localRuntimeStatus) {
 	previous := a.local.state.GetUntracked()
-	if status.RequestID == a.local.sequence && status.RequestID > 0 {
+	if status.RequestID == a.local.inflight && status.RequestID > 0 {
 		a.local.request.Set("")
+		a.local.inflight = 0
+		if len(a.local.requests) > 0 {
+			next := a.local.requests[0]
+			a.local.requests = a.local.requests[1:]
+			a.local.inflight = next.id
+			a.local.request.Set(next.raw)
+		}
 	}
 	a.local.state.Set(status)
+	a.applyTailcatRuntime(status)
 	if previous.Ready && status.Available && !status.Ready && a.local.mode.GetUntracked() && a.connected.GetUntracked() {
 		a.disconnect()
 	}
@@ -123,7 +142,7 @@ func (a *mobileApp) applyLocalRuntime(status localRuntimeStatus) {
 func (a *mobileApp) chooseLocalHost(local bool) {
 	if a.local.mode.GetUntracked() != local {
 		if local {
-			a.local.remote = mobileRecent{Server: a.server.GetUntracked(), Token: a.token.GetUntracked()}
+			a.local.remote = mobileRecent{Server: a.server.GetUntracked(), Token: a.token.GetUntracked(), Tailcat: a.tailcat.saved}
 			a.local.project = a.initProject.GetUntracked()
 		}
 		a.disconnect()
@@ -131,7 +150,11 @@ func (a *mobileApp) chooseLocalHost(local bool) {
 		a.local.mode.Set(local)
 		if !local {
 			a.server.Set(a.local.remote.Server)
+			if a.local.remote.Tailcat != "" {
+				a.server.Set("Tailcat")
+			}
 			a.token.Set(a.local.remote.Token)
+			a.tailcat.saved = a.local.remote.Tailcat
 			a.initProject.Set(a.local.project)
 		}
 	} else if a.connected.GetUntracked() || a.busy.GetUntracked() {
@@ -164,13 +187,33 @@ func (a *mobileApp) localRuntimeAction(action, content string) {
 		a.local.startNext = false
 		a.local.connectNext = a.local.mode.GetUntracked()
 	}
+	a.runtimeRequest(action, content)
+}
+
+func (a *mobileApp) runtimeRequest(action, content string) int {
+	if action == "tailcat_stop" {
+		kept := a.local.requests[:0]
+		for _, request := range a.local.requests {
+			if request.action != "tailcat_connect" && request.action != "tailcat_stop" {
+				kept = append(kept, request)
+			}
+		}
+		a.local.requests = kept
+	}
 	a.local.sequence++
 	raw, _ := json.Marshal(struct {
 		ID      int    `json:"id"`
 		Action  string `json:"action"`
 		Content string `json:"content,omitempty"`
 	}{a.local.sequence, action, content})
-	a.local.request.Set(string(raw))
+	request := runtimeBridgeRequest{id: a.local.sequence, action: action, raw: string(raw)}
+	if a.local.inflight == 0 {
+		a.local.inflight = request.id
+		a.local.request.Set(request.raw)
+	} else {
+		a.local.requests = append(a.local.requests, request)
+	}
+	return request.id
 }
 
 func (a *mobileApp) localHostBar(cx *core.Scope) core.Node {

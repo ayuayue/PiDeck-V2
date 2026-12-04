@@ -14,18 +14,30 @@ final class RuntimeProcess {
     private final java.lang.Process process;
     private final CountDownLatch identityReady = new CountDownLatch(1);
     private final StringBuilder diagnostic = new StringBuilder();
+    private final OutputLines sensitiveOutput;
     private volatile Identity identity;
 
-    private RuntimeProcess(java.lang.Process value) { process = value; }
+    interface OutputLine { void accept(String line); }
+
+    private RuntimeProcess(java.lang.Process value, OutputLine output) {
+        process = value; sensitiveOutput = output == null ? null : new OutputLines(output);
+    }
 
     static RuntimeProcess start(List<String> command, Map<String,String> environment, File directory) throws Exception {
+        return startOwned(command, environment, directory, null);
+    }
+    static RuntimeProcess startSensitive(List<String> command, Map<String,String> environment, File directory, OutputLine output) throws Exception {
+        return startOwned(command, environment, directory, Objects.requireNonNull(output));
+    }
+    private static RuntimeProcess startOwned(List<String> command, Map<String,String> environment, File directory, OutputLine output) throws Exception {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Runtime operation cancelled");
         List<String> wrapped = new ArrayList<>();
         Collections.addAll(wrapped, "/system/bin/toybox", "setsid", "/system/bin/sh", "-c",
                 "printf 'PIDECK_GROUP %s\\n' \"$$\"; exec \"$@\"", "pideck-runtime");
         wrapped.addAll(command);
         ProcessBuilder builder = new ProcessBuilder(wrapped).directory(directory).redirectErrorStream(true);
         builder.environment().putAll(environment);
-        RuntimeProcess owned = new RuntimeProcess(builder.start());
+        RuntimeProcess owned = new RuntimeProcess(builder.start(), output);
         Thread reader = new Thread(() -> owned.drain(), "pideck-runtime-output");
         reader.setDaemon(true); reader.start();
         try {
@@ -57,13 +69,38 @@ final class RuntimeProcess {
             } else append(line);
             identityReady.countDown();
             byte[] buffer = new byte[2048]; int count;
-            while ((count = input.read(buffer)) >= 0) append(new String(buffer,0,count,StandardCharsets.UTF_8));
+            while ((count = input.read(buffer)) >= 0) {
+                if (sensitiveOutput != null) sensitiveOutput.accept(buffer, 0, count);
+                else append(new String(buffer,0,count,StandardCharsets.UTF_8));
+            }
         } catch (Exception error) { append(error.getMessage()); }
         finally { identityReady.countDown(); }
     }
 
+    // Sensitive streams never touch diagnostics, even for invalid identity or reader errors.
+    // Discard oversized lines through their newline so a truncated suffix cannot signal ready.
+    static final class OutputLines {
+        private final OutputLine output;
+        private final byte[] line = new byte[1024];
+        private int size;
+        private boolean overflow;
+        OutputLines(OutputLine value) { output = value; }
+        void accept(byte[] bytes, int offset, int count) {
+            for (int i=offset;i<offset+count;i++) {
+                byte value=bytes[i];
+                if (value=='\n') {
+                    if (!overflow) output.accept(new String(line,0,size,StandardCharsets.UTF_8));
+                    size=0;overflow=false;
+                } else if (!overflow) {
+                    if (size==line.length) { size=0;overflow=true; }
+                    else line[size++]=value;
+                }
+            }
+        }
+    }
+
     private synchronized void append(String text) {
-        if (text == null) return;
+        if (text == null || sensitiveOutput != null) return;
         diagnostic.append(text);
         if (diagnostic.length() > 8192) diagnostic.delete(0, diagnostic.length()-8192);
     }

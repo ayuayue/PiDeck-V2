@@ -41,6 +41,10 @@ type remoteClient struct {
 	// onToken records a token the desktop rotated, so the saved connection
 	// keeps working after the app is reopened.
 	onToken func(token string)
+	// Tailcat requests share the tunnel's cancellation lifetime. Other
+	// transports use the existing per-request background deadlines.
+	ctx          context.Context
+	tokenAllowed func(string) bool
 }
 
 // newRemoteClient normalizes an address and token. A pasted connection
@@ -88,7 +92,7 @@ func (c *remoteClient) close() {
 // with the one it replaced.
 func (c *remoteClient) rotate(resp *http.Response) {
 	issued := resp.Header.Get(remotewire.TokenHeader)
-	if issued == "" || issued == c.currentToken() {
+	if issued == "" || issued == c.currentToken() || (c.tokenAllowed != nil && !c.tokenAllowed(issued)) {
 		return
 	}
 	c.tokenMu.Lock()
@@ -106,20 +110,40 @@ func (c *remoteClient) currentToken() string {
 	return c.token
 }
 
+func (c *remoteClient) requestContext() context.Context {
+	if c.ctx != nil {
+		return c.ctx
+	}
+	return context.Background()
+}
+
+func (c *remoteClient) waitRetry() error {
+	timer := time.NewTimer(retryDelay)
+	defer timer.Stop()
+	select {
+	case <-c.requestContext().Done():
+		return c.requestContext().Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
 // do reads a path, once more when the first try never reached the desktop:
 // a phone that changed networks or came back from the background fails the
 // first read, and the next one dials the relay again.
 func (c *remoteClient) do(path string, out any) error {
 	err := c.get(path, out)
 	if err != nil && transient(err) {
-		time.Sleep(retryDelay)
+		if err := c.waitRetry(); err != nil {
+			return err
+		}
 		err = c.get(path, out)
 	}
 	return err
 }
 
 func (c *remoteClient) get(path string, out any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(c.requestContext(), 12*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
@@ -200,7 +224,7 @@ func (c *remoteClient) postWithin(path string, in, out any, limit time.Duration)
 		return err
 	}
 	send := func() (*http.Response, context.CancelFunc, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		ctx, cancel := context.WithTimeout(c.requestContext(), limit)
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(payload))
 		if err != nil {
 			cancel()
@@ -221,7 +245,9 @@ func (c *remoteClient) postWithin(path string, in, out any, limit time.Duration)
 	}
 	resp, cancel, err := send()
 	if err != nil && undialed(err) {
-		time.Sleep(retryDelay)
+		if err := c.waitRetry(); err != nil {
+			return err
+		}
 		resp, cancel, err = send()
 	}
 	if err != nil {

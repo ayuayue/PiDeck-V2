@@ -1,6 +1,6 @@
 # Runtime bundle third-party notices
 
-The APK builder packages a caller-supplied Linux ARM64 runtime archive; it does not download or copy runtime components itself. The party producing that archive must preserve the notices and corresponding source/license offers required by every included component and record exact versions and license texts alongside the archive.
+The standalone runtime APK builder packages a caller-supplied Linux ARM64 runtime archive; it does not download or copy runtime components itself. The party producing that archive must preserve the notices and corresponding source/license offers required by every included component and record exact versions and license texts alongside the archive.
 
 | Component family | License handling required in the supplied bundle |
 | --- | --- |
@@ -10,3 +10,15 @@ The APK builder packages a caller-supplied Linux ARM64 runtime archive; it does 
 | PRoot | Include its GPL license text, source or source-offer materials, and notices for the exact build. |
 
 No DSH code is copied or incorporated by this companion APK or its build script. A runtime archive cannot be considered release-ready until its producer supplies the applicable notices above.
+
+## Local/remote Android APK: Tailcat
+
+`scripts/build_android_local.py` separately bundles the unmodified official
+Tailcat 0.8.0 Android ARM64 executable, outside the downloaded Linux runtime.
+The APK includes `assets/pideck-runtime/tailcat-LICENSE` from
+[TAILCAT_LICENSE.txt](TAILCAT_LICENSE.txt) and
+`assets/pideck-runtime/tailcat-THIRD_PARTY_NOTICES.md` from
+[TAILCAT_THIRD_PARTY_NOTICES.md](TAILCAT_THIRD_PARTY_NOTICES.md). The latter
+records the pinned upstream inputs, linked module versions, copyright
+attributions and dependency license terms. The release tarball stays in the
+build cache and is not bundled in the APK.

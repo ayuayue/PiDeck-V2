@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"example.com/pideck/internal/apptext"
+	"example.com/pideck/internal/remotewire"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/mobile"
 )
@@ -43,13 +44,38 @@ func parseRuntimeLink(raw string) (address, token string, err error) {
 }
 
 func bindRuntimeLinks(a *mobileApp) {
-	if webMode() || runtime.GOOS == "ios" {
+	if webMode() {
 		return
 	}
 	pending := false
 	mobile.OnOpenLinks(a.cx, func(links []string) {
 		for _, raw := range links {
-			if !strings.HasPrefix(raw, "pideck-v2://runtime") {
+			if isTailcatInput(raw) {
+				if _, err := remotewire.ParseTailcatLink(raw); err != nil {
+					a.err.Set(apptext.T("Tailcat 配对链接无效，请在电脑端重新生成。"))
+					continue
+				}
+				if !a.tailcat.enabled {
+					a.err.Set(tailcatUnavailableText())
+					continue
+				}
+				if pending || a.busy.GetUntracked() {
+					continue
+				}
+				pending = true
+				gen := a.gen
+				a.cx.ShowAlert(core.AlertConfig{Title: apptext.T("通过 Tailcat 连接"), Message: apptext.T("将通过 Tailcat 连接电脑。请确认此配对链接由你信任的电脑生成。"), Cancelable: true,
+					Actions: []core.AlertAction{{Label: apptext.T("取消")}, {Label: apptext.T("连接")}}}, func(index int) {
+					a.cx.Post(func() {
+						pending = false
+						if index == 1 && gen == a.gen && !a.busy.GetUntracked() {
+							a.connectTailcat(raw)
+						}
+					})
+				})
+				continue
+			}
+			if runtime.GOOS == "ios" || !strings.HasPrefix(raw, "pideck-v2://runtime") {
 				continue
 			}
 			address, token, err := parseRuntimeLink(raw)
@@ -72,7 +98,7 @@ func bindRuntimeLinks(a *mobileApp) {
 					if a.connected.GetUntracked() {
 						a.disconnect()
 					}
-					a.server.Set(address)
+					a.setConnectionServer(address)
 					a.token.Set(token)
 					a.connect()
 				})

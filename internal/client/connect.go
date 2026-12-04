@@ -40,8 +40,12 @@ var errScanImageDimensionsTooLarge = errors.New("scan image dimensions exceed li
 func (a *mobileApp) connectView(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	field := func(label, placeholder, testID string, value *core.Signal[string], submit func(), extra core.Node) core.Node {
+		change := value.Set
+		if value == a.server {
+			change = a.setConnectionServer
+		}
 		input := core.Input{
-			Value: value.Get, OnChange: value.Set, Placeholder: placeholder, Label: label, TestID: testID,
+			Value: value.Get, OnChange: change, Placeholder: placeholder, Label: label, TestID: testID,
 			OnSubmit: func(string) { submit() },
 			Style:    core.Style{Height: core.Pt(44), Padding: core.Symmetric(0, 12), FontSize: 14, Color: colors.Text()},
 			StyleFunc: func() core.Style {
@@ -124,10 +128,11 @@ func (a *mobileApp) recentList() core.Node {
 		for _, item := range a.recent.Get() {
 			r := item
 			host := serverHostLabel(r.Server)
+			if r.Tailcat != "" {
+				host = "Tailcat"
+			}
 			rows = append(rows, core.View{OnPress: func(core.PressEvent) {
-				a.server.Set(r.Server)
-				a.token.Set(r.Token)
-				a.connect()
+				a.reconnectRecent(r)
 			}, Role: core.RoleButton, Label: r.Name, TestID: "mobile-recent",
 				StyleFunc: func() core.Style {
 					return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 9, MinHeight: core.Pt(46),
@@ -226,6 +231,10 @@ func (a *mobileApp) useScanned(data []byte) {
 
 // connectScanned validates untrusted QR text before putting it in the form.
 func (a *mobileApp) connectScanned(text string) {
+	if isTailcatInput(text) {
+		a.connectTailcat(text)
+		return
+	}
 	client, token, err := newRemoteClient(text, "")
 	if err != nil {
 		a.err.Set(err.Error())
@@ -233,13 +242,13 @@ func (a *mobileApp) connectScanned(text string) {
 	}
 	if token == "" {
 		client.close()
-		a.server.Set(client.source)
+		a.setConnectionServer(client.source)
 		a.token.Set("")
 		a.err.Set(apptext.T("请填写访问令牌，或粘贴完整的连接链接"))
 		return
 	}
 	client.close()
-	a.server.Set(client.source)
+	a.setConnectionServer(client.source)
 	a.token.Set(token)
 	a.connect()
 }
@@ -328,6 +337,17 @@ func (a *mobileApp) connect() {
 	if a.busy.GetUntracked() {
 		return
 	}
+	if isTailcatInput(a.server.GetUntracked()) {
+		a.connectTailcat(a.server.GetUntracked())
+		return
+	}
+	if a.tailcat.saved != "" {
+		a.reconnectRecent(mobileRecent{Tailcat: a.tailcat.saved})
+		return
+	}
+	if a.tailcat.owned {
+		a.stopTailcat()
+	}
 	client, token, err := newRemoteClient(a.server.GetUntracked(), strings.TrimSpace(a.token.GetUntracked()))
 	if err != nil {
 		a.err.Set(err.Error())
@@ -335,8 +355,13 @@ func (a *mobileApp) connect() {
 	}
 	if token == "" {
 		a.err.Set(apptext.T("请填写访问令牌，或粘贴完整的连接链接"))
+		client.close()
 		return
 	}
+	a.connectClient(client, token)
+}
+
+func (a *mobileApp) connectClient(client *remoteClient, token string) {
 	gen := a.gen
 	a.busy.Set(true)
 	a.err.Set("")
@@ -370,12 +395,24 @@ func (a *mobileApp) connect() {
 			a.busy.Set(false)
 			if err != nil {
 				client.close()
+				if remotewire.IsTailcatLink(client.source) {
+					message := tailcatFailedText()
+					if errors.Is(err, errRemoteAuth) {
+						message = remoteErrorText(err)
+					}
+					a.tailcatFailed(message, !errors.Is(err, errRemoteAuth))
+					return
+				}
 				a.err.Set(remoteErrorText(err))
 				return
 			}
 			// A desktop may have rotated its token while this connect was in
 			// flight, and the reply already carried the new one.
 			token = client.currentToken()
+			if !a.acceptTailcatToken(client, token) {
+				client.close()
+				return
+			}
 			client.onToken = func(token string) { a.rememberRotatedToken(client, token) }
 			a.closeSearch()
 			a.closeOptions()
@@ -418,6 +455,12 @@ func (a *mobileApp) rememberRotatedToken(client *remoteClient, token string) {
 		if a.client != client || token == "" || token == a.token.GetUntracked() {
 			return
 		}
+		if !a.acceptTailcatToken(client, token) {
+			return
+		}
+		if remotewire.IsTailcatLink(client.source) {
+			a.server.Set(client.source)
+		}
 		a.token.Set(token)
 		if !a.usingLocalHost() {
 			saved := rememberConnection(a.recent.GetUntracked(), mobileRecent{
@@ -438,13 +481,17 @@ func (a *mobileApp) pasteAndConnect() {
 			a.err.Set(apptext.T("剪贴板里没有链接"))
 			return
 		}
+		if isTailcatInput(text) {
+			a.connectTailcat(text)
+			return
+		}
 		if client, token, err := newRemoteClient(text, ""); err == nil {
 			client.close()
 			if token != "" {
 				a.token.Set(token)
 			}
 		}
-		a.server.Set(text)
+		a.setConnectionServer(text)
 		a.connect()
 	})
 }
@@ -459,6 +506,9 @@ func (a *mobileApp) onConnectPress() {
 // serverHostLabel is the second line of a recent connection: its address,
 // or the relay a pairing link goes through.
 func serverHostLabel(server string) string {
+	if isTailcatInput(server) {
+		return "Tailcat"
+	}
 	if relaywire.IsLink(server) {
 		if link, err := relaywire.Parse(server); err == nil {
 			if u, err := url.Parse(link.Relay); err == nil && u.Host != "" {
@@ -485,6 +535,7 @@ func mobileServerName(ping remotePing, snap remotewire.Snapshot) string {
 func (a *mobileApp) disconnect() { a.disconnectWith("") }
 
 func (a *mobileApp) disconnectWith(message string) {
+	a.stopTailcat()
 	a.gen++
 	a.sessionSeq++
 	a.closeSearch()

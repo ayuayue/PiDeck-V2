@@ -1,25 +1,39 @@
 """Lean local/remote APK packaging, with no network or Android SDK required."""
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 import zipfile
 
 import build_android_local as builder
+from test_android_tailcat import android_elf, fixture_assets
 from test_build_android_runtime import valid_manifest
 
 
 class LocalAPKTests(unittest.TestCase):
+    def setUp(self):
+        pin = mock.patch.object(builder.android_tailcat, "EXECUTABLE_SHA256", hashlib.sha256(android_elf()).hexdigest())
+        pin.start()
+        self.addCleanup(pin.stop)
+        network = mock.patch("urllib.request.OpenerDirector.open", side_effect=AssertionError("network forbidden in tests"))
+        network.start()
+        self.addCleanup(network.stop)
+
     def test_default_source_requires_no_local_bundle(self):
         source = builder.runtime_source()
         self.assertEqual(source["url"], "https://github.com/ayuayue/PiDeck/releases/download/android-runtime-v1/runtime.json")
         self.assertEqual(source["mirrors"], ["https://atomgit.com/ayuayue/PiDeck/releases/download/android-runtime-v1/runtime.json"])
         with tempfile.TemporaryDirectory() as temporary:
             assets = Path(temporary) / "assets"
-            builder.write_assets(assets, source)
-            self.assertEqual(sorted(path.name for path in assets.iterdir()), ["runtime-source.json", "strings.json"])
+            builder.write_assets(assets, source, tailcat_assets=fixture_assets())
+            self.assertEqual(sorted(path.name for path in assets.iterdir()),
+                             sorted(["runtime-source.json", "strings.json", *builder.android_tailcat.ASSET_NAMES]))
             self.assertEqual(json.loads((assets / "runtime-source.json").read_text()), source)
+            for name, content in fixture_assets().items():
+                self.assertEqual((assets / name).read_bytes(), content)
 
     def test_release_manifest_selects_download_endpoint_without_zip(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -42,17 +56,34 @@ class LocalAPKTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             apk = Path(temporary) / "local.apk"
             source = builder.runtime_source()
-            def write_bundle(content, embedded=False):
+            def write_bundle(content, embedded=None, tailcat=None):
                 with zipfile.ZipFile(apk, "w") as output:
                     output.writestr("assets/pideck-runtime/runtime-source.json", json.dumps(content))
                     output.writestr("classes.dex", b"Ldev/nsgo/pideckv2/runtime/RuntimeControlView;Ldev/nsgo/pideckv2/runtime/RuntimeService;")
+                    for name, data in (fixture_assets() if tailcat is None else tailcat).items():
+                        output.writestr("assets/pideck-runtime/" + name, data)
                     if embedded:
-                        output.writestr("assets/pideck-runtime/runtime.zip", b"must not be embedded")
+                        output.writestr("assets/pideck-runtime/" + embedded, b"must not be embedded")
             write_bundle(source)
             builder.verify_apk_bundle(apk, source)
-            write_bundle(source, embedded=True)
-            with self.assertRaisesRegex(builder.BuildError, "embedding"):
-                builder.verify_apk_bundle(apk, source)
+            for embedded, message in (("runtime.zip", "embedding"),
+                                      ("PiDeck-Runtime-linux-arm64.zip", "embedding"),
+                                      (builder.android_tailcat.ARCHIVE_NAME, "release archive")):
+                write_bundle(source, embedded=embedded)
+                with self.assertRaisesRegex(builder.BuildError, message):
+                    builder.verify_apk_bundle(apk, source)
+            assets = fixture_assets()
+            invalid = [{key: value for key, value in assets.items() if key != name} for name in assets]
+            invalid.extend([assets | {"tailcat": android_elf() + b"tampered"},
+                            fixture_assets(android_elf() + b"changed along with metadata"),
+                            assets | {"tailcat": b"not an ELF"},
+                            assets | {"tailcat.json": b'{"version":"other","sha256":"x"}'},
+                            assets | {"tailcat.json": b" " * 1025},
+                            assets | {"tailcat-LICENSE": b"stripped"}])
+            for tailcat in invalid:
+                with self.subTest(assets=list(tailcat)), self.assertRaisesRegex(builder.BuildError, "Tailcat"):
+                    write_bundle(source, tailcat=tailcat)
+                    builder.verify_apk_bundle(apk, source)
             write_bundle({"url": "https://other.invalid/runtime.json"})
             with self.assertRaisesRegex(builder.BuildError, "download source"):
                 builder.verify_apk_bundle(apk, source)
@@ -69,11 +100,14 @@ class LocalAPKTests(unittest.TestCase):
         with self.assertRaises(builder.BuildError):
             builder.patch_manifest(builder.patch_manifest(source))
 
-    def test_packager_refuses_changed_framework_and_requires_small_assets(self):
+    def test_packager_refuses_changed_framework_and_requires_verified_assets(self):
         original = 'return append([]apk.File{{Name: "classes.dex", Data: androidruntime.ClassesDex}}, classes...), nil'
         patched = builder.patch_packager(original)
         self.assertIn('PIDECK_LOCAL_RUNTIME_ASSETS', patched)
         self.assertIn('"runtime-source.json", "strings.json"', patched)
+        for name in builder.android_tailcat.ASSET_NAMES:
+            self.assertIn('"' + name + '"', patched)
+        self.assertNotIn(builder.android_tailcat.ARCHIVE_NAME, patched)
         self.assertNotIn('"runtime.zip"', patched)
         self.assertIn('if err != nil { return nil, err }', patched)
         with self.assertRaises(builder.BuildError):

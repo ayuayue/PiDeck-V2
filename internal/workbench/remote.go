@@ -127,7 +127,7 @@ func newRemoteHost(a *app) *remoteHost {
 	}
 	return &remoteHost{
 		app:     a,
-		tailcat: remoteTailcat{view: core.NewSignal(a.cx, tailcatView{})},
+		tailcat: remoteTailcat{view: core.NewSignal(a.cx, tailcatView{enabled: a.cfg.RemoteTailcat})},
 		state: core.NewSignalFunc(a.cx, remoteView{
 			Enabled: a.cfg.RemoteEnabled, Port: port, Token: a.cfg.RemoteToken,
 			RelayOn: a.cfg.RemoteRelay,
@@ -182,6 +182,7 @@ func (h *remoteHost) issueToken() string {
 	h.mu.Unlock()
 	h.app.cfg.RemoteToken = token
 	h.app.cfg.RemoteTokenIssued = cmd
+	h.invalidateTailcatQR()
 	h.app.st.edit(func(c *config) { c.RemoteToken = token; c.RemoteTokenIssued = cmd })
 	h.publish()
 	h.armTokenRotation()
@@ -274,6 +275,7 @@ func (h *remoteHost) setToken(token string) bool {
 	h.mu.Unlock()
 	h.app.cfg.RemoteToken = token
 	h.app.cfg.RemoteTokenIssued = issued
+	h.invalidateTailcatQR()
 	h.app.st.change(func(c *config) { c.RemoteToken = token; c.RemoteTokenIssued = issued })
 	h.app.saveConfigAsync()
 	h.publish()
@@ -351,6 +353,7 @@ func (h *remoteHost) start() {
 		}
 	}()
 	h.publish()
+	h.restoreTailcat()
 }
 
 // stop closes the listening socket and every phone connection.

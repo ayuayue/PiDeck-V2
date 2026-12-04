@@ -12,9 +12,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
+	"example.com/pideck/internal/remotewire"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -30,23 +30,27 @@ const (
 )
 
 type tailcatView struct {
-	path              string
-	checked, checking bool
-	checkFailed       bool
-	phase             tailcatPhase
-	address           string
-	port              int
-	failed, timedOut  bool
+	path               string
+	checked, checking  bool
+	checkFailed        bool
+	phase              tailcatPhase
+	address            string
+	port               int
+	failed, timedOut   bool
+	identityFailed     bool
+	enabled, resetting bool
 }
 
 // remoteTailcat's job and view are owned by the UI. Workers only post results.
 type remoteTailcat struct {
-	view *core.Signal[tailcatView]
-	run  *tailcatRun
+	view    *core.Signal[tailcatView]
+	run     *tailcatRun
+	restart bool
 }
 
 type tailcatRun struct {
 	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 func (h *remoteHost) tailcatContext() context.Context {
@@ -58,7 +62,7 @@ func (h *remoteHost) tailcatContext() context.Context {
 
 func (h *remoteHost) detectTailcat() {
 	state := h.tailcat.view.GetUntracked()
-	if state.checking || h.tailcat.run != nil {
+	if state.checking || h.tailcat.run != nil || state.resetting {
 		return
 	}
 	state.checking = true
@@ -70,7 +74,12 @@ func (h *remoteHost) detectTailcat() {
 			if ctx.Err() != nil {
 				return
 			}
-			h.tailcat.view.Set(tailcatView{path: path, checked: true, checkFailed: failed})
+			state := h.tailcat.view.GetUntracked()
+			state.path, state.checked, state.checking, state.checkFailed = path, true, false, failed
+			h.tailcat.view.Set(state)
+			if state.enabled {
+				h.launchTailcat()
+			}
 		})
 	}()
 }
@@ -114,44 +123,57 @@ func checkTailcat(ctx context.Context) (path string, failed bool) {
 	return path, cmd.Run() != nil
 }
 
-func (h *remoteHost) startTailcat() {
+func (h *remoteHost) startTailcat() { h.setTailcatEnabled(true) }
+
+func (h *remoteHost) launchTailcat() {
 	state := h.tailcat.view.GetUntracked()
 	remote := h.state.GetUntracked()
-	if !remote.Running || h.tailcat.run != nil || state.checking || state.checkFailed || state.path == "" {
+	if !remote.Running || h.tailcat.run != nil || state.resetting || state.checking || state.checkFailed || state.path == "" {
 		return
 	}
 	ctx, cancel := context.WithCancel(h.tailcatContext())
-	run := &tailcatRun{cancel: cancel}
+	run := &tailcatRun{cancel: cancel, done: make(chan struct{})}
 	h.tailcat.run = run
-	state.phase, state.port, state.failed, state.timedOut = tailcatStarting, remote.Port, false, false
+	state.phase, state.port, state.failed, state.timedOut, state.identityFailed = tailcatStarting, remote.Port, false, false, false
 	h.tailcat.view.Set(state)
 	go func() {
+		defer close(run.done)
 		defer cancel()
-		err := serveTailcat(ctx, state.path, remote.Port, func(address string) {
-			h.app.cx.Post(func() {
-				if h.tailcat.run == run && ctx.Err() == nil {
-					state := h.tailcat.view.GetUntracked()
-					state.phase, state.address = tailcatListening, address
-					h.tailcat.view.Set(state)
-				}
+		identity, err := tailcatIdentity(ctx, state.path, filepath.Join(h.app.dataDir, "tailcat"))
+		if err == nil {
+			err = serveTailcat(ctx, state.path, identity, remote.Port, func(address string) {
+				h.app.cx.Post(func() {
+					if h.tailcat.run == run && ctx.Err() == nil {
+						state := h.tailcat.view.GetUntracked()
+						state.phase, state.address = tailcatListening, address
+						h.tailcat.view.Set(state)
+					}
+				})
 			})
-		})
+		}
 		stopped := ctx.Err() != nil
 		h.app.cx.Post(func() {
 			if h.tailcat.run != run {
 				return
 			}
 			h.tailcat.run = nil
+			h.invalidateTailcatQR()
 			state := h.tailcat.view.GetUntracked()
 			state.failed = !stopped && state.phase != tailcatStopping
 			state.timedOut = state.failed && errors.Is(err, errTailcatStartupTimeout)
+			state.identityFailed = state.failed && errors.Is(err, errTailcatIdentity)
 			state.phase, state.address, state.port = tailcatIdle, "", 0
 			h.tailcat.view.Set(state)
+			if h.tailcat.restart && !state.resetting {
+				h.tailcat.restart = false
+				h.restoreTailcat()
+			}
 		})
 	}()
 }
 
 func (h *remoteHost) stopTailcat() {
+	h.invalidateTailcatQR()
 	if h.tailcat.run == nil {
 		return
 	}
@@ -163,12 +185,12 @@ func (h *remoteHost) stopTailcat() {
 
 var errTailcatStartupTimeout = errors.New("tailcat startup timed out")
 
-func serveTailcat(ctx context.Context, path string, port int, ready func(string)) error {
+func serveTailcat(ctx context.Context, path, identity string, port int, ready func(string)) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	// Pin the target to PiDeck's loopback listener and use a fresh identity.
+	// Serve only PiDeck's loopback port with its saved key and fixed region.
 	target := fmt.Sprintf("%d:127.0.0.1:%d", port, port)
-	cmd := exec.CommandContext(ctx, path, "--json", "--key=new", "serve", target)
+	cmd := exec.CommandContext(ctx, path, "--json", "--key="+identity, "serve", target)
 	hideWindow(cmd)
 	// Tailcat also prints the secret on stderr and can export it via this env var.
 	cmd.Env = append(toolEnvironment(), "TAILCAT_ADDR_FILE=")
@@ -202,10 +224,7 @@ func readTailcatAddress(out io.Reader) (string, error) {
 	if err := json.NewDecoder(io.LimitReader(out, 8192)).Decode(&info); err != nil {
 		return "", err
 	}
-	payload, ok := strings.CutPrefix(info.Address, "tc")
-	if !ok || len(payload) < 16 || strings.ContainsFunc(payload, func(r rune) bool {
-		return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-' || r == '_')
-	}) {
+	if !remotewire.ValidTailcatAddress(info.Address) {
 		return "", errors.New("invalid tailcat address")
 	}
 	return info.Address, nil

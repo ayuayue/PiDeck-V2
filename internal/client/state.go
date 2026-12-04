@@ -24,6 +24,7 @@ import (
 type mobileSaved struct {
 	Server     string         `json:"server"`
 	Token      string         `json:"token"`
+	Tailcat    string         `json:"tailcat,omitempty"`
 	Recent     []mobileRecent `json:"recent,omitempty"`
 	Language   string         `json:"language,omitempty"`
 	Appearance string         `json:"appearance,omitempty"`
@@ -39,15 +40,17 @@ type mobileSaved struct {
 }
 
 type mobileRecent struct {
-	Server string `json:"server"`
-	Token  string `json:"token"`
-	Name   string `json:"name"`
-	At     int64  `json:"at"`
+	Server  string `json:"server"`
+	Token   string `json:"token"`
+	Tailcat string `json:"tailcat,omitempty"`
+	Name    string `json:"name"`
+	At      int64  `json:"at"`
 }
 
 type mobileApp struct {
 	cx             *core.Scope
 	local          mobileLocalRuntime
+	tailcat        mobileTailcat
 	saveGeneration atomic.Uint64
 	saveWriteMu    sync.Mutex
 	// scrolls are the offsets of scroll views under a Dynamic, by key: a
@@ -317,6 +320,7 @@ func newMobileApp(cx *core.Scope) *mobileApp {
 	a := &mobileApp{
 		cx:                  cx,
 		local:               newMobileLocalRuntime(cx),
+		tailcat:             newMobileTailcat(cx),
 		features:            newMobileSessionFeatures(cx),
 		server:              core.NewSignal(cx, ""),
 		recent:              core.NewSignalFunc(cx, []mobileRecent(nil), nil),
@@ -517,7 +521,8 @@ func newMobileApp(cx *core.Scope) *mobileApp {
 		// link still holds its token for a second try.
 		a.pendingRoute = entry.Route
 	}
-	a.local.remote = mobileRecent{Server: saved.Server, Token: saved.Token}
+	a.local.remote = mobileRecent{Server: saved.Server, Token: saved.Token, Tailcat: saved.Tailcat}
+	a.tailcat.saved = saved.Tailcat
 	a.local.project = saved.Project
 	a.local.mode.Set(localRuntimeEnabled() && saved.Local)
 	if a.local.mode.GetUntracked() {
@@ -525,10 +530,13 @@ func newMobileApp(cx *core.Scope) *mobileApp {
 		a.local.connectNext = true
 		a.local.startNext = true
 	}
-	if saved.Server != "" || len(saved.Recent) > 0 {
+	if saved.Server != "" || saved.Tailcat != "" || len(saved.Recent) > 0 {
 		a.recent.Set(saved.Recent)
-		if saved.Server != "" {
+		if saved.Server != "" || saved.Tailcat != "" {
 			a.server.Set(saved.Server)
+			if saved.Tailcat != "" {
+				a.server.Set("Tailcat")
+			}
 			a.token.Set(saved.Token)
 			if !a.local.mode.GetUntracked() {
 				a.connect()

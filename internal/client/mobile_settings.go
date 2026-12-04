@@ -38,7 +38,7 @@ func (a *mobileApp) settingsSheet() core.Node {
 						core.View{StyleFunc: func() core.Style {
 							return core.Style{Gap: 7, Padding: core.All(11), CornerRadius: 10, Background: colors.Inset()}
 						}, Children: []core.Node{
-							field(apptext.T("电脑"), a.server.Get()),
+							field(apptext.T("电脑"), connectionServerLabel(a.server.Get())),
 							field(apptext.T("版本"), apptext.T("%s · 手机端 %s", version, mobileAppVersion())),
 						}},
 					}},
