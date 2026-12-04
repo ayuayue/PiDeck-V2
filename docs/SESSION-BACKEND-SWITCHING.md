@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据与分段历史投影的存储原语已落地，尚未接入会话加载、运行和 UI，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载与历史交接包生成已落地；运行事务和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -258,6 +258,12 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 7. 交接记录保存输入 turn 范围、选中内容摘要哈希、字节数、目标、预算和遗漏；首次发送后不随历史刷新悄悄改变其内容。
 8. 每次实际切换只对新原生分段发送一次交接。普通续聊/重启恢复同一分段不重放交接；切回 pi 创建 P2，重新从当前允许的逻辑历史构建一次交接。
 
+历史选择单元已实现于 [`session_continuation_context.go`](../internal/workbench/session_continuation_context.go) 与 [`session_continuation_context_render.go`](../internal/workbench/session_continuation_context_render.go)：`store.buildSessionHandoff` 只读取指定 manifest 修订下已持久化的分段投影，读取前后检查修订，取消、损坏或半写历史均返回错误，不用可读前缀悄悄构造交接。它仅生成交接记录，不落盘、不启动 Agent、不发送；事务单元仍须在保存与发送处复查修订、原生尾部和运行门禁。
+
+`ContextBoundary` 明确为本轮上下文**首个保留 turn 的包含式引用**；边界缺失或原生引用不一致时报错，不能回退到最早历史。先选边界内最初用户任务，再由近到远选取，最终按原时间顺序呈现。内联包用带逻辑分段/原生 turn 来源及 driver/preset 的 JSON 引用用户与助手内容，整体上限固定 16 KiB，按 JSON 字符串实际编码字节计入说明、标签、遗漏计数、转义和包装；适配器给出的更小历史上限与文本容量同时生效。已知文本容量先扣除调用方提供的指令、工作区和附件预留，再检查完整本轮请求与交接组合；预留必须由目标适配器根据实际能力给出，未知容量不等于已证明目标能够接收，也不能把 bytes 当 tokens。
+
+长用户/助手内容可摘录并带标记，预算紧张时再缩短或整条省略；全部选中与省略来源保存在 handoff 中，内联包包含遗漏计数。系统 turn、推理、系统/压缩 note、原始 persona 包装、审批及子代理运行状态不传；目前工具摘录仅取有限命令工具结果并标记为不可信，未确认结果只传未知状态，不伪造退出码。历史图片只传有限名称与省略计数，本轮图片数据独立复制且不裁剪。生成记录保存历史哈希和 `History + Request.Text` 连同本轮附件的确定性负载哈希，可经现有 handoff 存储冻结；该哈希不冒充目标协议所有指令/封包的校验。交接防重复投递、目标附件能力检查和可恢复发送状态仍属于后续事务与后端单元。
+
 不要让目标 Agent 自动把跨后端历史当作自己执行过的工具记录。首版内联交接会在目标原生客户端中表现为一条带来源说明的上下文和当前请求。
 
 ## 6. 加载、列表与多 Agent 兼容
@@ -333,7 +339,7 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 | --- | --- | --- |
 | 1. 版本化绑定与投影 | 新增 `session_continuation_store.go`、`session_continuation_history.go`；对接现有存储层 | 旧会话零迁移；首次转换保留旧文件；原子写、版本拒绝、损坏恢复与分页成立 |
 | 2. 身份归并与普通加载 | `session_state.go`、`session_startup.go`、`session_actions.go`、`session_parent_tree.go`、`acp_archive_identity.go`、`project_agent_history.go` | 稳定逻辑 ID、native 别名去重，普通树和草稿/标签页恢复不退化 |
-| 3. 历史选择与投递凭证 | 新增 `session_context_handoff.go`；复用现有 turn 解析而非直接复用可编辑 draft | 预算/来源/边界明确；交接只发送一次，当前请求不裁剪 |
+| 3. 历史选择与投递凭证 | 已新增 `session_continuation_context.go`、`session_continuation_context_render.go`；复用已持久化 turn 投影 | 预算/来源/边界与冻结负载生成已实现，当前请求不裁剪；防重复投递留给运行事务 |
 | 4. 运行绑定与事务 | 新增 `session_backend_transition.go`；调整 `session_prompt.go`、`session_engine.go`、`acp_session.go`、`acp_native_history.go`、`codex_session.go` | 准备/绑定/发送状态可恢复，源子任务/通知门禁、迟到事件隔离，未知结果不自动重发 |
 | 5. UI 与宿主协议 | `composer.go`、`session_agent_handoff.go` 及对应 UI；现有 HTTP/remote 会话投影、命令入口 | 同会话/关联会话两个动作明确；客户端只读宿主投影，服务端执行相同门禁 |
 | 6. 文档与验收 | `docs/USER-GUIDE.md`、`docs/ROADMAP.md`、受影响协议文档；实现阶段再同步 | 用户可见行为、范围、原生可见性与协议兼容说明齐备 |
@@ -352,6 +358,8 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 建议依次交付：先打通 pi ↔ 原生 Codex 和持久化恢复，再接 CodeBuddy 的原生可见性，最后完成客户端与多 Agent 树回归。CodeBuddy 实机验收未通过前，不能把它标成已支持。
 
 当前验证：`go test ./internal/workbench -run '^Test(SessionContinuation|StartupSession|ReopenSavedTabs|SessionParent|ACPArchive|NativeAgent)' -count=1` 通过（125 个通过项，含子测试；2 个跳过项），覆盖旧文件保留、Unicode ID、版本/身份保护、并发修订、交接冻结与引用、元数据大小限制、分段分页、幂等追加、超过 32 MiB 的完整输出恢复、坏记录/缺失内容/半写尾部保护、写入失败清理和设置包排除，以及普通启动、扫描先到、归档晚回填、草稿/标题/标签/收藏恢复、原生作用域校验与父子/fork 树。Windows 因缺少创建符号链接权限，符号链接边界用例跳过，不能标为本机实测通过。本轮首次组合测试出现两个既有 ACP 用例的临时目录 `unlinkat` 清理错误；窄跑与最终组合运行通过，清理失败原因尚未定位。`go test ./internal/architecture -run '^(TestDependencyLayers|TestDesktopBuildConstraints)$' -count=1` 通过；此前全架构检查的文件长度失败仍记录为基线 `internal/workbench/acp_session.go` 已有 807 行，该文件未改动，后续运行绑定单元修改它时需按职责拆分。切换 UI、发送事务及原生实机验收尚未执行。
+
+交接单元新增验证：`go test ./internal/workbench -run '^TestSessionContinuation' -count=1` 通过（110 个通过项，含子测试）；本轮新增 30 个交接通过项，覆盖原请求/本轮附件独立副本、确定性哈希与落盘冻结、跨段来源、包含式边界及缺失拒绝、JSON 转义/UTF-8/更小容量/硬上限、工具未知状态与私有字段排除、投影不变、取消、过期修订和半写历史拒绝。符号链接用例仍因本机权限跳过；本轮未修改普通 UI 与原生发送入口，也未重复运行此前的旧 ACP 启动组合。桌面构建约束与依赖守护 2 项通过，新文件均在行数限制内；已知 `acp_session.go` 807 行基线未修改，不将其记为全架构检查通过。
 
 ## 9. 最终验收
 
