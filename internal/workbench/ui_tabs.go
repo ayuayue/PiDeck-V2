@@ -194,7 +194,7 @@ func (a *app) tabCloseItems(id func() string) []core.Node {
 		a.menuRow(a.cx, lucide.X, "关闭其他标签", "", false, func() { a.closeOtherTabs(id()) }),
 		a.menuRow(a.cx, lucide.X, "关闭左侧标签", "", false, func() { a.closeTabsLeft(id()) }),
 		a.menuRow(a.cx, lucide.X, "关闭右侧标签", "", false, func() { a.closeTabsRight(id()) }),
-		a.menuRow(a.cx, lucide.X, "关闭非活动标签", "", false, func() { a.closeInactiveTabs(id()) }),
+		a.menuRow(a.cx, lucide.X, "关闭非活动标签", "", false, func() { a.closeInactiveTabs() }),
 		a.menuSeparator(a.cx),
 		a.menuRow(a.cx, lucide.Folder, "关闭本项目的标签", "", false, func() { a.closeProjectTabs(id(), false) }),
 		a.menuRow(a.cx, lucide.Folders, "关闭其他项目的标签", "", false, func() { a.closeProjectTabs(id(), true) }),

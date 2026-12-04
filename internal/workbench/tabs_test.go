@@ -11,6 +11,7 @@ import (
 
 	"example.com/pideck/internal/apptext"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui/chat"
 )
 
 func TestTabMenuTranslations(t *testing.T) {
@@ -42,9 +43,8 @@ func TestTabMenu(t *testing.T) {
 	app.WaitUntil(10*time.Second, func() bool { return len(app.Query("id:tab")) == 0 })
 }
 
-// TestCloseTabsLeftAndInactive covers the two extra bulk closes: everything
-// left of the tab whose menu asked, and everything but the active tab.
-func TestCloseTabsLeftAndInactive(t *testing.T) {
+// TestCloseTabsLeft closes everything to the left of the asking tab.
+func TestCloseTabsLeft(t *testing.T) {
 	project := t.TempDir()
 	built, screen := railFixture(t, project)
 	waitProjects(t, screen, 1)
@@ -68,10 +68,88 @@ func TestCloseTabsLeftAndInactive(t *testing.T) {
 	if got := strings.Join(built.tabs.GetUntracked(), ","); got != "tab-c,tab-d" {
 		t.Fatalf("after closeTabsLeft(tab-c) = %q, want tab-c,tab-d", got)
 	}
-	screen.Post(func() { built.closeInactiveTabs("tab-d") })
-	screen.Settle()
-	if got := strings.Join(built.tabs.GetUntracked(), ","); got != "tab-c" {
-		t.Fatalf("after closeInactiveTabs = %q, want only the active tab-c", got)
+}
+
+func TestCloseInactiveTabsKeepsRunningSessions(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		active string
+		mixed  bool
+		single bool
+	}{
+		{name: "selected idle tab", active: "idle", mixed: true},
+		{name: "selected running tab", active: "running", mixed: true},
+		{name: "all idle tabs", active: "idle"},
+		{name: "single idle tab", active: "idle", single: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := t.TempDir()
+			built, screen := railFixture(t, project)
+			waitProjects(t, screen, 1)
+			ids := []string{"idle"}
+			if tc.mixed {
+				ids = append(ids, "running", "waiting", "compacting", "failed")
+			} else if !tc.single {
+				ids = append(ids, "cold")
+			}
+			screen.Post(func() {
+				ws := built.workspaceOf(project)
+				var list []*session
+				for _, id := range ids {
+					s := built.blankSession(id, ws, id)
+					s.loaded.Set(true)
+					switch id {
+					case "idle":
+						s.readySig.Set(true)
+					case "running":
+						s.readySig.Set(true)
+						s.status.Set(statusRunning)
+						s.turns.Set([]turn{{ID: id, Status: chat.Running}})
+						s.runningSig.Set(true)
+					case "waiting":
+						s.readySig.Set(true)
+						s.status.Set(statusWaiting)
+						s.turns.Set([]turn{{ID: id, Status: chat.Waiting}})
+						s.runningSig.Set(true)
+					case "compacting":
+						s.readySig.Set(true)
+						s.status.Set(statusWaiting)
+					case "failed":
+						s.status.Set(statusFailed)
+						s.turns.Set([]turn{{ID: id, Status: chat.Failed}})
+					}
+					list = append(list, s)
+					built.addTab(id)
+				}
+				ws.Sessions.Set(list)
+				built.selectSession(built.byID[tc.active])
+			})
+			screen.Settle()
+			openMenu(t, screen, "id:tab >> nth=0", "关闭多个标签")
+			screen.Press("id:session-close-tabs-menu")
+			screen.WaitFor("text:关闭非活动标签", 5*time.Second)
+			screen.Press("text:关闭非活动标签")
+			screen.Settle()
+			want := ""
+			if tc.mixed {
+				want = "running,waiting,compacting"
+			}
+			if got := strings.Join(built.tabs.GetUntracked(), ","); got != want {
+				t.Fatalf("after close inactive tabs = %q, want %q", got, want)
+			}
+			wantActive := ""
+			if tc.mixed {
+				wantActive = "running"
+			}
+			if got := built.activeID.GetUntracked(); got != wantActive {
+				t.Errorf("selected tab = %q, want %q", got, wantActive)
+			}
+			for _, id := range ids {
+				if built.byID[id] == nil {
+					t.Errorf("closing the tab removed session %q", id)
+				}
+			}
+		})
 	}
 }
 

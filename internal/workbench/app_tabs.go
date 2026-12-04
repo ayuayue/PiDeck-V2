@@ -279,25 +279,17 @@ func (a *app) closeProjectTabs(id string, others bool) {
 	}
 }
 
-// closeInactiveTabs closes every tab but the active one, which is the tab the
-// window shows. When the active tab is not among them, the tab whose menu asked
-// stays, so the action never closes the only tab it was given.
-func (a *app) closeInactiveTabs(asked string) {
-	tabs := append([]string(nil), a.tabs.GetUntracked()...)
-	if len(tabs) < 2 {
-		return
-	}
-	keep := a.activeID.GetUntracked()
-	if !slices.Contains(tabs, keep) {
-		keep = asked
-	}
-	if !slices.Contains(tabs, keep) {
-		return
-	}
-	for _, t := range tabs {
-		if t != keep {
-			a.closeTab(t)
+// closeInactiveTabs keeps sessions with a turn in flight or an amber status,
+// including approvals and compaction, regardless of which tab is selected.
+func (a *app) closeInactiveTabs() {
+	for _, id := range append([]string(nil), a.tabs.GetUntracked()...) {
+		if s := a.byID[id]; s != nil {
+			status := s.status.GetUntracked()
+			if s.busyNow() || status == statusRunning || status == statusWaiting {
+				continue
+			}
 		}
+		a.closeTab(id)
 	}
 }
 
