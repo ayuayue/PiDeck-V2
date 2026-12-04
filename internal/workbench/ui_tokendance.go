@@ -231,7 +231,7 @@ func (a *app) tdLoginDialog() core.Node {
 			Children: []core.Node{core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 				ui.Spinner{Size: 14},
 				core.Text{ContentFunc: func() string { return a.tdLoginState.Get() }, MaxLines: 3,
-					Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 11, LineHeight: 16},
+					Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11, LineHeight: 16},
 					StyleFunc: ui.Colored(colors.Muted)},
 			}}},
 			Footer: []core.Node{

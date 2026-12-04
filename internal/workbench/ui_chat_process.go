@@ -460,7 +460,7 @@ func (a *app) processGroup(s *session, t func() turn, node func() processNode, l
 			Children: []core.Node{
 				ui.IconOf(func() *core.SVG { return lucide.ListTree() }, 13, colors.Faint),
 				core.Text{ContentFunc: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-					Style: core.Style{FontWeight: ui.Medium, MinWidth: core.Pt(0), FlexShrink: 1},
+					Style: core.Style{FontWeight: ui.Medium, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)},
 					StyleFunc: func() core.Style {
 						return core.Style{FontSize: a.readingRowFont(), LineHeight: a.readingRowLine(), Color: colors.Muted()}
 					}},
@@ -468,7 +468,7 @@ func (a *app) processGroup(s *session, t func() turn, node func() processNode, l
 				// tone: the counts say how much, this says what is happening.
 				core.Show{When: active, Then: func(*core.Scope) core.Node {
 					return core.Text{ContentFunc: activeLabel, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 1},
+						Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)},
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: a.readingDetailFont(), LineHeight: a.readingDetailLine(), Color: colors.Faint()}
 						}}
@@ -494,7 +494,7 @@ func (a *app) processGroup(s *session, t func() turn, node func() processNode, l
 						if auto() {
 							follow.grown()
 						}
-					}, Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 0, Gap: 4,
+					}, Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.NoShrink, Gap: 4,
 						Padding: core.Edges{Left: 12, Right: scrollbarGutter, Bottom: 2}}, Children: []core.Node{
 						a.processRows(s, t, node),
 					}},
@@ -569,7 +569,7 @@ func (a *app) thinkRow(s *session, src stepSource) core.Node {
 		children := []core.Node{
 			ui.Icon(lucide.Brain, sizes.Glyph, func() core.Color { return thinkingTone(cx) }),
 			core.Text{ContentFunc: label, MaxLines: 1,
-				Style: core.Style{FontSize: sizes.Verb, FontWeight: ui.Medium, FlexShrink: 0}, StyleFunc: ui.Colored(colors.Muted)},
+				Style: core.Style{FontSize: sizes.Verb, FontWeight: ui.Medium, FlexShrink: core.NoShrink}, StyleFunc: ui.Colored(colors.Muted)},
 			// A thought holds the time column like a call does: how long the
 			// message spent before it acted, so no row of the block is missing
 			// one.
@@ -579,7 +579,7 @@ func (a *app) thinkRow(s *session, src stepSource) core.Node {
 			core.Show{When: open, Then: func(*core.Scope) core.Node { return core.View{Style: core.Style{FlexGrow: 1}} },
 				Else: func(*core.Scope) core.Node {
 					return core.Text{ContentFunc: preview, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: sizes.Detail,
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: sizes.Detail,
 							LineHeight: a.readingDetailLine()},
 						StyleFunc: ui.Colored(colors.Faint)}
 				}},

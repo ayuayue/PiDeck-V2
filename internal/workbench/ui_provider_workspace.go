@@ -52,7 +52,7 @@ func (a *app) providerWorkspace() core.Node {
 		return core.Scroll{TestID: "settings-content", Style: ui.FillRest.Merge(core.Style{MinHeight: core.Pt(0)}), Children: []core.Node{
 			core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0), Gap: viewkit.PanelGap, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-					ui.Input{Value: a.providerQuery.Get, OnChange: func(v string) { a.providerQuery.Set(v); h.providerLimit.Set(30) }, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Placeholder: apptext.T("搜索供应商名称、协议或地址"), Label: apptext.T("筛选供应商"), TestID: "provider-filter"},
+					ui.Input{Value: a.providerQuery.Get, OnChange: func(v string) { a.providerQuery.Set(v); h.providerLimit.Set(30) }, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Placeholder: apptext.T("搜索供应商名称、协议或地址"), Label: apptext.T("筛选供应商"), TestID: "provider-filter"},
 					ui.Button{Text: apptext.T("添加供应商"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "provider-add", OnPress: func() { a.openProviderWorkspace("", "connection") }},
 				}},
 				a.providerBatchActions(),
