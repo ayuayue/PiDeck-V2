@@ -63,7 +63,12 @@ func (a *app) loadStartupSessions() {
 				}
 			}
 			for _, arch := range archives {
-				a.restoreACPArchive(arch)
+				if s := a.restoreACPArchive(arch); s != nil && s.ID != arch.ID {
+					savedTabs = replaceSessionReference(savedTabs, arch.ID, s.ID)
+					if pendingActive == arch.ID {
+						pendingActive = s.ID
+					}
+				}
 			}
 			a.restoreDraftSessions()
 

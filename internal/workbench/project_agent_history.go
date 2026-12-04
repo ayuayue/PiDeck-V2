@@ -240,7 +240,10 @@ func (a *app) publishProjectAgentHistory(ws *workspace, rows []nativeAgentSessio
 	if !sameSessions(previous, list) {
 		ws.Sessions.Set(list)
 	}
-	a.restoreScannedTabs()
+	// Startup resolves archive IDs before any saved tab is reopened.
+	if !a.startupLoading.GetUntracked() {
+		a.restoreScannedTabs()
+	}
 }
 
 func (s *session) nativeHistoryOnly() bool {

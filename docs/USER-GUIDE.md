@@ -251,6 +251,7 @@
   对不上（压缩过或正在跑）才回退
 - **项目会话列表**。展开本机项目，PiDeck 会在后台读取该目录的 Agent 历史，包括 Codex CLI、Claude Code、CodeBuddy、Qoder、Cursor、Kimi Code、Kimi Work、MiniMax、ZCode、OpenCode 和 WorkBuddy。已信任项目还会查询已安装 Agent 提供的 ACP 会话列表，包含自定义预设。发现的会话与 pi 共用侧栏的排序、分页、搜索、置顶和归档。
   点击条目会在普通会话标签中打开。支持恢复的 Agent 可在信任项目后续聊，其他 Agent 的条目显示已有对话或会话信息。重新扫描会复用原条目。
+  同一项目中，ACP 旧归档与原生扫描记录按预设和 Agent 会话 ID 复用为一个条目，保留可对应的详细历史及较新的对话；已有标签、置顶、归档状态与草稿会关联到保留的会话。原始归档文件不删除；以前导入到 pi 的副本仍作为独立会话保留。
 - 已安装 Codex CLI 时，默认账户的 Codex 历史可通过原生 App Server 续聊。已有会话空闲时，从输入框的 Agent 菜单切换到另一 Agent 会打开关联会话。近期提问、回复和当前草稿会出现在新输入框里，发送前可编辑。
 - 导入会话（欢迎页「导入会话」、命令面板「导入会话…」，或项目右键「导入会话…」）：一个对话框扫遍
   Claude Code / Qoder / Codex CLI / Cursor / Kimi Code / Kimi Work / MiniMax / ZCode / OpenCode /

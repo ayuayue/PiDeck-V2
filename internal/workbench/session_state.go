@@ -203,6 +203,10 @@ type session struct {
 	nativeRef    *nativeAgentSession
 	nativeOpened bool
 
+	// acpPermissionAt belongs to the restored snapshot, not discovery time.
+	acpArchiveRestored bool
+	acpPermissionAt    time.Time
+
 	// ACP sessions run an external agent CLI instead of pi.
 	backend        string
 	acpPreset      string

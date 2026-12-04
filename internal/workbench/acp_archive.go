@@ -9,6 +9,7 @@ package workbench
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -168,13 +169,26 @@ func (a *app) restoreACPArchive(arch acpArchive) *session {
 		return nil
 	}
 	if s := a.byID[arch.ID]; s != nil {
+		if s.backend == "acp" && s.acpPreset == arch.Preset && s.acpSID == arch.ACPSessionID &&
+			!s.deleting && samePath(s.WS, arch.Cwd) {
+			a.mergeACPArchive(s, arch)
+		}
 		return s
 	}
 	ws := a.workspaceOf(arch.Cwd)
 	if ws == nil {
 		return nil
 	}
-	title := arch.Title
+	if arch.Preset != "" && arch.ACPSessionID != "" {
+		for _, s := range ws.Sessions.GetUntracked() {
+			if s.backend == "acp" && s.acpPreset == arch.Preset && s.acpSID == arch.ACPSessionID &&
+				s.Target == ws.Target && samePath(s.WS, ws.Path) && !s.deleting {
+				a.mergeACPArchive(s, arch)
+				return s
+			}
+		}
+	}
+	title := firstNonEmpty(a.cfg.Titles[arch.ID], arch.Title)
 	if placeholderTitle(title) {
 		for _, t := range arch.Turns {
 			if name := promptTitle(t.Prompt); name != "" {
@@ -188,12 +202,13 @@ func (a *app) restoreACPArchive(arch acpArchive) *session {
 	s.acpPreset = arch.Preset
 	s.acpSID = arch.ACPSessionID
 	s.External = s.nativeAgentSession()
+	s.acpArchiveRestored, s.acpPermissionAt = true, arch.Updated
 	if arch.Updated.IsZero() {
 		arch.Updated = a.cx.Now()
 	}
 	s.updated.Set(arch.Updated)
 	s.turns.Set(arch.Turns)
-	s.acpPerm = arch.Permissions
+	s.acpPerm = maps.Clone(arch.Permissions)
 	s.personaID = a.cfg.SessionPersonas[s.ID]
 	s.loaded.Set(true)
 	ws.Sessions.Update(func(ss []*session) []*session { return append([]*session{s}, ss...) })

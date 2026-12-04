@@ -93,11 +93,18 @@ func turnsFromNativeMessages(messages []sessionimport.Message) []turn {
 func (a *app) publishNativeHistory(s *session, history []turn) {
 	// A first prompt can be waiting for the resume request. Keep the local
 	// pending turn after the provider's history so it is sent only once.
+	current := s.turns.GetUntracked()
+	var pendingTurn []turn
 	if pending := s.pendingPrompt; pending != nil {
-		if turns := s.turns.GetUntracked(); len(turns) > 0 && turns[len(turns)-1].ID == pending.turnID {
-			history = append(history, turns[len(turns)-1])
+		if len(current) > 0 && current[len(current)-1].ID == pending.turnID {
+			pendingTurn = current[len(current)-1:]
+			current = current[:len(current)-1]
 		}
 	}
+	// Keep archive details for matching turns while accepting the provider's
+	// newer tail. A conflicting provider history remains authoritative.
+	history = mergeACPArchiveTurns(history, current)
+	history = append(history, pendingTurn...)
 	s.turns.Set(history)
 	s.conversation.JumpToLatest()
 	a.saveACPArchive(s)

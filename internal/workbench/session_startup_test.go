@@ -19,6 +19,7 @@ func startupSessionHome(t *testing.T) (home, first, second, file string) {
 	t.Helper()
 	home, first, second = t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("PIDECK_V2_HOME", home)
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", filepath.Join(home, "sessions"))
 	t.Setenv("PIDECK_V2_PI_CONFIG", t.TempDir())
 	t.Setenv("PIDECK_V2_LANG", "zh-CN")
 	cfg := config{Version: configVersion, Theme: "light", ScanPi: false, AutoModelCatalog: false, PiExecutable: filepath.Join(home, "unused-pi"),
