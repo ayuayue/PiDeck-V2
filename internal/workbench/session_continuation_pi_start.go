@@ -11,6 +11,8 @@ import (
 // The target stays private and fenced until a sender takes over. Its empty
 // transcript path is reserved, not a claim that pi has persisted a conversation.
 type continuationPiRuntime struct {
+	store   *store
+	source  continuationSourceFiles
 	client  *piClient
 	lease   *continuationWriterLease
 	plan    *continuationPiPlan
@@ -63,7 +65,7 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 	if err != nil {
 		return nil, c, err
 	}
-	run = &continuationPiRuntime{client: client, lease: lease, plan: plan}
+	run = &continuationPiRuntime{store: st, source: source, client: client, lease: lease, plan: plan}
 	defer func() {
 		if err != nil {
 			stopCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)

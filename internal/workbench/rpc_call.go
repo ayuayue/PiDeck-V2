@@ -94,6 +94,9 @@ func (c *piClient) checkContinuationCall(owner *continuationPiSource, cmd map[st
 	if c.closed {
 		return errors.New("pi 进程已退出")
 	}
+	if c.continuationPrompt != nil {
+		return errContinuationSourceBusy
+	}
 	if owner == nil {
 		if c.continuationSource != nil {
 			return errContinuationSourceBusy

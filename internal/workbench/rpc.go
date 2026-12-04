@@ -273,6 +273,7 @@ type piClient struct {
 	closed  bool
 
 	continuationSource *continuationPiSource // guarded by mu
+	continuationPrompt *continuationPiPrompt // guarded by mu
 
 	resourceReload    *piResourceReload // guarded by mu
 	modelOptionsMu    sync.Mutex
@@ -408,6 +409,7 @@ func (c *piClient) read(r io.Reader) {
 }
 
 func (c *piClient) dispatch(line []byte) {
+	c.observeContinuationPiPrompt(line)
 	var kind struct {
 		Type string `json:"type"`
 	}
@@ -516,7 +518,7 @@ func (c *piClient) write(rec map[string]any) error {
 	if c.closed {
 		return errors.New("pi 进程已退出")
 	}
-	if c.continuationSource != nil {
+	if c.continuationSource != nil || c.continuationPrompt != nil {
 		return errContinuationSourceBusy
 	}
 	_, err = c.in.Write(append(data, '\n'))

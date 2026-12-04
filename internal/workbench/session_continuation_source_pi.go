@@ -25,7 +25,7 @@ func (c *piClient) reserveContinuationPi(generation uint64, sessionID, sessionFi
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || c.continuationSource != nil || len(c.pending) != 0 || c.resourceReload != nil || c.modelOptionsReply != nil {
+	if c.closed || c.continuationSource != nil || c.continuationPrompt != nil || len(c.pending) != 0 || c.resourceReload != nil || c.modelOptionsReply != nil {
 		return nil, errContinuationSourceBusy
 	}
 	r := &continuationPiSource{client: c, generation: generation, sessionID: sessionID, sessionFile: sessionFile}
@@ -51,6 +51,9 @@ func (r *continuationPiSource) release() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	r.invalid = true
+	if p := c.continuationPrompt; p != nil && p.owner == r {
+		p.reject()
+	}
 	if c.continuationSource == r {
 		c.continuationSource = nil
 	}

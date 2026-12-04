@@ -86,7 +86,7 @@ func TestSessionContinuationPiStartupProtocolFixture(t *testing.T) {
 	os.Exit(0)
 }
 
-func continuationPiStartFixture(t *testing.T, mode string) (*store, continuationSwitch, *continuationWriterLease, *continuationPiPlan, continuationSourceFiles, string, string) {
+func continuationPiStartFixture(t *testing.T, mode string, change ...func(*continuationHandoff)) (*store, continuationSwitch, *continuationWriterLease, *continuationPiPlan, continuationSourceFiles, string, string) {
 	t.Helper()
 	root, cwd := t.TempDir(), t.TempDir()
 	nativeID := "new-pi-native"
@@ -117,6 +117,9 @@ func continuationPiStartFixture(t *testing.T, mode string) (*store, continuation
 		t.Fatal(err)
 	}
 	draft.Target = plan.selection
+	for _, apply := range change {
+		apply(&draft)
+	}
 	h, err := st.buildSessionHandoff(context.Background(), m.SessionID, m.Revision, draft, continuationContextBudget{})
 	if err != nil {
 		t.Fatal(err)
