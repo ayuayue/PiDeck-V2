@@ -267,7 +267,7 @@ func (a *app) onGoalTurn(ev appEvent) {
 
 // submitGoalTurn sends the goal's next round.
 func (a *app) submitGoalTurn(s *session) {
-	if s == nil || modeOf(s) != modeGoal || s.goalText == "" || s.goalPaused.GetUntracked() || s.busyNow() {
+	if s == nil || s.continuationInputHeld() || modeOf(s) != modeGoal || s.goalText == "" || s.goalPaused.GetUntracked() || s.busyNow() {
 		return
 	}
 	a.submitTurn(s, goalContinuePrompt(s.goalRounds+1)+"\n\n"+apptext.T("目标：")+"\n"+s.goalText, nil, false)
@@ -275,7 +275,7 @@ func (a *app) submitGoalTurn(s *session) {
 
 // resumeGoal lets a paused goal go on after the user stopped it.
 func (a *app) resumeGoal(s *session) {
-	if s == nil || modeOf(s) != modeGoal || s.goalText == "" || !s.goalPaused.GetUntracked() {
+	if s == nil || s.continuationInputHeld() || modeOf(s) != modeGoal || s.goalText == "" || !s.goalPaused.GetUntracked() {
 		return
 	}
 	s.goalPauseReason = ""
@@ -344,7 +344,7 @@ func (s *session) waitingForAnswer() bool {
 // busy, a picture in image mode.
 func (a *app) send() {
 	s := a.active()
-	if s == nil || s.waitingForAnswer() || s.filesLoading() || s.resourcesReloading() {
+	if s == nil || s.continuationInputHeld() || s.waitingForAnswer() || s.filesLoading() || s.resourcesReloading() {
 		return
 	}
 	if s.commitDraft != nil && s.commitDraft(func() {
@@ -366,7 +366,7 @@ func (a *app) send() {
 // sendDraft sends the draft with one delivery behavior, "" for the
 // session's chosen one.
 func (a *app) sendDraft(s *session, behavior string) {
-	if s == nil || s.orchestrationID != "" || s.waitingForAnswer() || s.filesLoading() || s.resourcesReloading() {
+	if s == nil || s.continuationInputHeld() || s.orchestrationID != "" || s.waitingForAnswer() || s.filesLoading() || s.resourcesReloading() {
 		return
 	}
 	if s.commitDraft != nil && s.commitDraft(func() { a.sendDraft(s, behavior) }) {
@@ -428,7 +428,7 @@ func (a *app) submit(s *session, text string, images []remotewire.Image) {
 
 // queueFollowUp holds a message for the end of the running turn.
 func (a *app) queueFollowUp(s *session, text string, images []remotewire.Image) {
-	if s == nil || (strings.TrimSpace(text) == "" && len(images) == 0) {
+	if s == nil || s.continuationInputHeld() || (strings.TrimSpace(text) == "" && len(images) == 0) {
 		return
 	}
 	msg := newQueuedMessage(a.cx.Now(), text, images)
@@ -440,7 +440,7 @@ func (a *app) queueFollowUp(s *session, text string, images []remotewire.Image) 
 
 // flushFollowUps sends the oldest queued message once the turn is over.
 func (a *app) flushFollowUps(s *session) {
-	if s == nil || s.busyNow() || s.queueWorking() {
+	if s == nil || s.continuationInputHeld() || s.busyNow() || s.queueWorking() {
 		return
 	}
 	list := s.sending.GetUntracked()
@@ -618,7 +618,7 @@ func (a *app) setBackend(s *session, backend, presetID string) {
 // switchBackend is setBackend with the preset found by lookup, so a caller
 // that read the presets off the UI thread hands over what it found.
 func (a *app) switchBackend(s *session, backend, presetID string, lookup func() *acpPreset) {
-	if s == nil || s.orchestrationID != "" {
+	if s == nil || s.continuationInputHeld() || s.orchestrationID != "" {
 		return
 	}
 	if a.backendLocked(s) {

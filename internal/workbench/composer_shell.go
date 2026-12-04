@@ -21,6 +21,9 @@ func shellDraft(text string) (string, bool) {
 // Only the interactive composer dispatches shell commands. Messages from
 // the phone, integrations, templates, queues and agents are still prompts.
 func (a *app) runShellDraft(s *session, script string) {
+	if s == nil || s.continuationInputHeld() {
+		return
+	}
 	if script == "" || len(s.images.GetUntracked()) != 0 {
 		a.toast(ui.ToastInfo, "请输入要运行的命令", "命令输入不接受图片附件。")
 		return

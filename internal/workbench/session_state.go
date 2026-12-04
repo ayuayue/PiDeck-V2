@@ -35,15 +35,16 @@ const (
 // tab keeps the transcript and the draft, reopening it reattaches to the
 // session file.
 type session struct {
-	codexLaunch       codexLaunchSettings
-	deleting          bool   // the owning store is moving this session to its trash
-	deleteReady       func() // a confirmed deletion waiting for startup to settle
-	stopDraft         func()
-	ID                string
-	WS                string
-	File              string
-	continuation      *sessionContinuation
-	continuationError error
+	codexLaunch        codexLaunchSettings
+	deleting           bool   // the owning store is moving this session to its trash
+	deleteReady        func() // a confirmed deletion waiting for startup to settle
+	stopDraft          func()
+	ID                 string
+	WS                 string
+	File               string
+	continuation       *sessionContinuation
+	continuationSource *continuationSourceReservation
+	continuationError  error
 	// Created is when the session began, as its header or a fresh session
 	// says: the card a resting pointer opens reads it. It changes only when
 	// the file is read again, so it is not a signal.

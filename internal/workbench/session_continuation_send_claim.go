@@ -27,9 +27,18 @@ type continuationSourceState struct {
 }
 
 func (state continuationSourceState) check(generation uint64) error {
+	if err := state.checkGraph(generation); err != nil {
+		return err
+	}
+	if !state.BackgroundKnown || state.BackgroundTasks != 0 || state.PendingNotices != 0 {
+		return errContinuationSourceBusy
+	}
+	return nil
+}
+
+func (state continuationSourceState) checkGraph(generation uint64) error {
 	if state.Generation != generation || !state.Loaded || state.Running || state.PendingRequests ||
-		state.Stopping || state.Deleting || state.Worker || !state.BackgroundKnown || state.BackgroundTasks != 0 ||
-		state.PendingNotices != 0 || state.AutomaticContinuation {
+		state.Stopping || state.Deleting || state.Worker || state.AutomaticContinuation {
 		return errContinuationSourceBusy
 	}
 	return nil

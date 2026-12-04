@@ -18,7 +18,7 @@ import (
 // retry starts a branch at the old prompt, so the rejected answer does not
 // feed back into the model. ACP agents without a branch API can resend.
 func (a *app) retry(s *session, t turn) {
-	if s == nil || t.running() || (strings.TrimSpace(t.Prompt) == "" && len(t.Images) == 0) {
+	if s == nil || s.continuationInputHeld() || t.running() || (strings.TrimSpace(t.Prompt) == "" && len(t.Images) == 0) {
 		return
 	}
 	if canBranchTurn(s, t) {
@@ -30,7 +30,7 @@ func (a *app) retry(s *session, t turn) {
 
 // resendTurn sends a turn's prompt again as a new turn.
 func (a *app) resendTurn(s *session, t turn) {
-	if s == nil || (strings.TrimSpace(t.Prompt) == "" && len(t.Images) == 0) {
+	if s == nil || s.continuationInputHeld() || (strings.TrimSpace(t.Prompt) == "" && len(t.Images) == 0) {
 		return
 	}
 	if s.busyNow() {

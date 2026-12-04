@@ -140,7 +140,7 @@ func steerCommand(c *piClient, msg queuedMessage) error {
 }
 
 func (a *app) enqueueSteer(s *session, msg queuedMessage) {
-	if s == nil || s.orchestrationID != "" {
+	if s == nil || s.continuationInputHeld() || s.orchestrationID != "" {
 		return
 	}
 	if backendOf(s) == "acp" {
@@ -200,7 +200,7 @@ func (a *app) restoreQueuedDraft(s *session, msg queuedMessage, editor *core.Ref
 }
 
 func (a *app) editQueue(s *session, id, source string, action queueAction, editor *core.Ref) {
-	if s == nil || s.queueWorking() || (action == queueSwitch && backendOf(s) == "acp") {
+	if s == nil || s.continuationInputHeld() || s.queueWorking() || (action == queueSwitch && backendOf(s) == "acp") {
 		return
 	}
 	if id != "" && source == deliveryFollowUp {
@@ -229,6 +229,9 @@ func (a *app) editQueue(s *session, id, source string, action queueAction, edito
 // pi only exposes clear_queue. Its response, rather than the earlier screen
 // snapshot, decides which messages can still be recalled or re-enqueued.
 func (a *app) editSteering(s *session, id string, action queueAction, editor *core.Ref) {
+	if s == nil || s.continuationInputHeld() {
+		return
+	}
 	c := s.engine
 	known := append([]queuedMessage(nil), s.steering.GetUntracked()...)
 	held := append([]queuedMessage(nil), s.sending.GetUntracked()...)

@@ -15,7 +15,7 @@ import (
 
 // ensureEngine starts pi for a session once, running then on the UI thread.
 func (a *app) ensureEngine(s *session, then func()) {
-	if s == nil || s.nativeHistoryOnly() || (s.orchestrationID != "" && s.agentClosed) || s.deleting || s.agentStopping || s.historyLoading || s.retryPendingNow() {
+	if s == nil || s.continuationInputHeld() || s.nativeHistoryOnly() || (s.orchestrationID != "" && s.agentClosed) || s.deleting || s.agentStopping || s.historyLoading || s.retryPendingNow() {
 		return
 	}
 	s.cancelPrewarm()

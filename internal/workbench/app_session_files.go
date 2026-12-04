@@ -95,7 +95,7 @@ func (a *app) forkSession(s *session, turnID string) {
 }
 
 func canBranchTurn(s *session, t turn) bool {
-	return s != nil && s.backend != "acp" && !s.Target.remote() && s.File != "" && !t.running() &&
+	return s != nil && !s.continuationInputHeld() && s.backend != "acp" && !s.Target.remote() && s.File != "" && !t.running() &&
 		(strings.TrimSpace(t.Prompt) != "" || len(t.Images) > 0)
 }
 

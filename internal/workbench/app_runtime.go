@@ -61,7 +61,10 @@ func (s *session) retryPendingNow() bool { return s.retrying != nil && s.retryin
 func (a *app) composerBlocked(s *session) bool {
 	s.loaded.Get()
 	s.status.Get()
-	return s.agentStopping || s.historyLoading || s.filesLoading() || s.retryPending() || s.resourcesReloading()
+	if s.uiSeq != nil {
+		s.uiSeq.Get()
+	}
+	return s.continuationInputHeld() || s.agentStopping || s.historyLoading || s.filesLoading() || s.retryPending() || s.resourcesReloading()
 }
 
 // active returns the session in front, or nil.

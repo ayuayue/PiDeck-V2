@@ -11,7 +11,7 @@ import (
 )
 
 func (a *app) chooseSessionAgent(source *session, preset *acpPreset) *session {
-	if source == nil || a.byID[source.ID] != source || source.orchestrationID != "" || source.deleting {
+	if source == nil || source.continuationInputHeld() || a.byID[source.ID] != source || source.orchestrationID != "" || source.deleting {
 		return nil
 	}
 	id, backend := "", "pi"
