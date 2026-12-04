@@ -81,6 +81,17 @@ func (s *store) saveSessionContinuation(m sessionContinuation) (sessionContinuat
 	if previous.Revision != m.Revision || (err == nil && previous.Workspace != m.Workspace) {
 		return m, errContinuationConflict
 	}
+	if len(m.Segments) < len(previous.Segments) {
+		return m, errors.New("continuation cannot remove existing segments")
+	}
+	for i, existing := range previous.Segments {
+		next := m.Segments[i]
+		before, after := existing.Binding, next.Binding
+		before.NativePath, after.NativePath = "", ""
+		if existing.ID != next.ID || before != after {
+			return m, errors.New("continuation segment order and native identity are immutable")
+		}
+	}
 	// A manifest cannot publish a reference to a handoff that never made
 	// it to disk. Delivery state has one owner: the handoff record.
 	refs := make(map[string]string)
@@ -205,6 +216,10 @@ func writeContinuationRecord(root *os.Root, name string, value any) error {
 	if len(raw) > continuationRecordBytes {
 		return errors.New("session continuation metadata exceeds size limit")
 	}
+	return writeContinuationBytes(root, name, raw)
+}
+
+func writeContinuationBytes(root *os.Root, name string, raw []byte) error {
 	tmpName := filepath.Join(filepath.Dir(name), ".pideck-"+rand.Text()+".tmp")
 	file, err := root.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

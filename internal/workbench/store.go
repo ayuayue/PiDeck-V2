@@ -29,6 +29,7 @@ type store struct {
 	organization        sessionOrganization
 	draftMu             sync.Mutex
 	continuationMu      sync.Mutex
+	continuationIndexes []continuationProjectionIndex
 	draftSeq            map[string]uint64
 	// metas caches the listing of each session file, keyed by path, so a
 	// rescan only reads files whose size or modification time changed.
