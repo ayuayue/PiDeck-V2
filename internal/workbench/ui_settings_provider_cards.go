@@ -155,27 +155,33 @@ func (a *app) fetchedModelPicker(provider providerInfo, fetched []modelConfig) c
 				if available > limit {
 					continue
 				}
-				label := m.ID
-				if m.Name != "" && m.Name != m.ID {
-					label = m.Name + " · " + m.ID
+				label := m.Name
+				if label == "" {
+					label = m.ID
 				}
-				rows = append(rows, ui.Checkbox{Text: label, TestID: "provider-fetched-model-" + modelTestToken(provider.ID) + "-" + modelTestToken(m.ID), Checked: func() bool { return a.providerFetchedSelected.Get()[m.ID] }, OnChange: func(on bool) {
-					a.providerFetchedSelected.Update(func(current map[string]bool) map[string]bool {
-						next := map[string]bool{}
-						for id, v := range current {
-							next[id] = v
-						}
-						next[m.ID] = on
-						return next
-					})
+				rows = append(rows, core.View{TestID: "provider-fetched-card-" + modelTestToken(m.ID), Style: providerModelCardStyle(cx), StyleFunc: func() core.Style {
+					border := colors.Line()
+					if a.providerFetchedSelected.Get()[m.ID] {
+						border = colors.Accent()
+					}
+					return core.Style{BorderColor: border}
+				}, Children: []core.Node{
+					ui.Checkbox{Text: label, TestID: "provider-fetched-model-" + modelTestToken(provider.ID) + "-" + modelTestToken(m.ID), Checked: func() bool { return a.providerFetchedSelected.Get()[m.ID] }, OnChange: func(on bool) {
+						selectionSet(a.providerFetchedSelected, m.ID, on)
+					}},
+					providerModelCapabilities(cx, m),
 				}})
+			}
+			selectLabel := apptext.T("全选")
+			if query != "" {
+				selectLabel = apptext.T("选择搜索结果")
 			}
 			content := []core.Node{
 				ui.Text(apptext.T("选择要添加的模型"), 13, ui.Semibold, colors.Text),
 				ui.Text(apptext.T("已选 %d 个；搜索不会清除已选项。仅添加勾选的模型。", selectedCount), 11, ui.Regular, colors.Muted),
 				search.Place(),
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8}, Children: []core.Node{
-					ui.Button{Text: apptext.T("选择搜索结果"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-fetched-select-visible", OnPress: func() {
+					viewkit.WrappingButton(ui.Button{Text: selectLabel, Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-fetched-select-visible", Disabled: func() bool { return available == 0 }, OnPress: func() {
 						next := map[string]bool{}
 						for id, v := range a.providerFetchedSelected.GetUntracked() {
 							next[id] = v
@@ -186,11 +192,11 @@ func (a *app) fetchedModelPicker(provider providerInfo, fetched []modelConfig) c
 							}
 						}
 						a.providerFetchedSelected.Set(next)
-					}},
-					ui.Button{Text: apptext.T("清空选择"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-fetched-clear", OnPress: func() { a.providerFetchedSelected.Set(map[string]bool{}) }},
+					}}),
+					viewkit.WrappingButton(ui.Button{Text: apptext.T("取消全选"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-fetched-clear", Disabled: func() bool { return selectedCount == 0 }, OnPress: func() { a.providerFetchedSelected.Set(map[string]bool{}) }}),
 				}},
 			}
-			content = append(content, rows...)
+			content = append(content, core.View{TestID: "provider-fetched-grid", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8, MinWidth: core.Pt(0)}, Children: rows})
 			if available == 0 {
 				content = append(content, ui.Text(apptext.T("没有可添加的新模型；已有模型不会重复添加。"), 11, ui.Regular, colors.Muted))
 			}

@@ -240,8 +240,13 @@ func parseProviderModelList(data []byte, api string) ([]modelConfig, error) {
 		model := modelConfig{ID: id, Name: name}
 		model.ContextWindow = firstInt(object, "contextWindow", "context_window", "contextLength", "context_length", "inputTokenLimit")
 		model.MaxTokens = firstInt(object, "maxTokens", "max_tokens", "maxOutputTokens", "max_output_tokens", "outputTokenLimit")
-		model.Reasoning, _ = object["reasoning"].(bool)
+		model.Reasoning, model.reasoningSet = object["reasoning"].(bool)
+		model.ThinkingLevelMap, _ = object["thinkingLevelMap"].(map[string]any)
+		if !validThinkingLevelMap(model.ThinkingLevelMap) {
+			model.ThinkingLevelMap = nil
+		}
 		if input, ok := object["input"].([]any); ok {
+			model.imagesSet = true
 			for _, modality := range input {
 				if strings.EqualFold(fmt.Sprint(modality), "image") {
 					model.Images = true
@@ -311,42 +316,8 @@ func appendSelectedProviderModels(existing, fetched []modelConfig, selected map[
 }
 
 func mergeCatalogModels(provider string, fetched []modelConfig, catalog []providerConfig) []modelConfig {
-	known := map[string]modelConfig{}
-	for _, cfg := range catalog {
-		if cfg.ID != provider {
-			continue
-		}
-		for _, model := range cfg.Models {
-			known[model.ID] = model
-		}
-		break
-	}
 	for i := range fetched {
-		metadata, ok := known[fetched[i].ID]
-		if !ok {
-			continue
-		}
-		if fetched[i].Name == "" || fetched[i].Name == fetched[i].ID {
-			fetched[i].Name = metadata.Name
-		}
-		if fetched[i].ContextWindow == 0 {
-			fetched[i].ContextWindow = metadata.ContextWindow
-		}
-		if fetched[i].MaxTokens == 0 {
-			fetched[i].MaxTokens = metadata.MaxTokens
-		}
-		if !fetched[i].Reasoning {
-			fetched[i].Reasoning = metadata.Reasoning
-		}
-		if !fetched[i].Images {
-			fetched[i].Images = metadata.Images
-		}
-		if fetched[i].Cost == (modelCost{}) {
-			fetched[i].Cost = metadata.Cost
-		}
-		if fetched[i].Compat == nil {
-			fetched[i].Compat = metadata.Compat
-		}
+		fetched[i] = completeModelCapabilities(provider, fetched[i], catalog)
 	}
 	sortProviderModelsAlphabetically(fetched)
 	return fetched

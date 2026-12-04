@@ -160,6 +160,8 @@ type modelConfig struct {
 	ContextWindow int
 	MaxTokens     int
 	Reasoning     bool
+	// Presence flags keep explicit remote capability values during completion.
+	reasoningSet, imagesSet bool
 	// Images says the model takes image input; pi's input lists "text"
 	// and, when this is set, "image".
 	Images bool

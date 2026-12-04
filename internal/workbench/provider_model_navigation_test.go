@@ -35,8 +35,9 @@ func TestProviderModelEditorsRestoreListContext(t *testing.T) {
 				screen.Press("id:provider-model-select-keep-00")
 				screen.Scroll("id:provider-scroll", 10000)
 				screen.Press("id:provider-model-load-more")
-				screen.Scroll("id:provider-scroll", 650)
 				viewport := screen.Find("id:provider-scroll").WindowFrame()
+				secondPage := screen.FindMounted("id:provider-model-row-keep-34").WindowFrame()
+				screen.Scroll("id:provider-scroll", secondPage.Origin.Y-viewport.Origin.Y-viewkit.PanelInset)
 				var target string
 				for i := 30; i < 60; i++ {
 					id := fmt.Sprintf("keep-%02d", i)

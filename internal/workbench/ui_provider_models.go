@@ -117,16 +117,6 @@ func (a *app) providerManagedModelList(provider providerInfo) core.Node {
 			if starred {
 				favLabel = apptext.T("取消收藏")
 			}
-			meta := m.ID
-			if m.ContextWindow > 0 {
-				meta += " · " + viewkit.Tokens(m.ContextWindow) + apptext.T("上下文")
-			}
-			if m.Reasoning {
-				meta += " · " + apptext.T("推理")
-			}
-			if m.Images {
-				meta += " · " + apptext.T("图片")
-			}
 			isDefault := a.defaultModel.Provider == provider.ID && a.defaultModel.ID == m.ID
 			defaultLabel := apptext.T("设为默认")
 			if isDefault {
@@ -136,15 +126,23 @@ func (a *app) providerManagedModelList(provider providerInfo) core.Node {
 			if a.modelHidden(provider.ID, m.ID) {
 				hideLabel = apptext.T("恢复显示")
 			}
-			rows = append(rows, core.View{TestID: "provider-model-row-" + modelTestToken(m.ID), Style: core.Style{Gap: 4, Padding: core.Symmetric(6, 0), MinWidth: core.Pt(0), Borders: core.Edges{Bottom: 1}}, StyleFunc: func() core.Style { return core.Style{BorderColor: colors.Line()} }, Children: []core.Node{
+			rows = append(rows, core.View{TestID: "provider-model-row-" + modelTestToken(m.ID), Style: providerModelCardStyle(cx), StyleFunc: func() core.Style {
+				border := colors.Line()
+				if h.selectedModels.Get()[m.ID] {
+					border = colors.Accent()
+				}
+				return core.Style{BorderColor: border}
+			}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)}, Children: []core.Node{
 					ui.Checkbox{Label: name, TestID: "provider-model-select-" + modelTestToken(m.ID), Checked: func() bool { return h.selectedModels.Get()[m.ID] }, OnChange: func(on bool) { selectionSet(h.selectedModels, m.ID, on) }},
 					base.Button{TestID: "provider-model-" + m.ID, Label: apptext.T("编辑") + " " + name, OnPress: func(core.PressEvent) { a.editProviderModel(m) }, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pct(0), MinWidth: core.Pt(0), Gap: 2}, StyleFunc: func() core.Style {
 						return core.Style{MinWidth: core.Pt(viewkit.PanelControlSize * core.Points(max(1, cx.Env().FontScale()))), FocusVisible: ui.FocusRing(cx, -2)}
 					}, Children: []core.Node{
-						core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelTextSize, FontWeight: ui.Medium, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
-						core.Text{Content: meta, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelMicroSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+						core.Text{Content: name, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelTextSize, FontWeight: ui.Medium, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 					}},
+				}},
+				providerModelCapabilities(cx, m),
+				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 					viewkit.WrappingButton(ui.Button{Text: apptext.T("高级设置"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "provider-model-advanced-" + modelTestToken(m.ID), OnPress: func() { a.openProviderModelAdvanced(m.ID) }}),
 					ui.IconButton{Icon: lucide.FlaskConical, Label: apptext.T("测试模型"), Tooltip: func() string {
 						return apptext.T("测试模型会发送一次最小请求，可能产生少量费用。")
@@ -190,10 +188,11 @@ func (a *app) providerManagedModelList(provider providerInfo) core.Node {
 			}
 			rows = append(rows, ui.Text(message, 11, ui.Regular, colors.Muted))
 		}
+		content := []core.Node{core.View{TestID: "provider-model-grid", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8, MinWidth: core.Pt(0)}, Children: rows}}
 		if count > limit {
-			rows = append(rows, viewkit.WrappingButton(ui.Button{Text: apptext.T("加载更多（剩余 %d 个）", count-limit), Variant: ui.ButtonGhost, TestID: "provider-model-load-more", OnPress: func() { h.modelLimit.Update(func(n int) int { return n + 30 }) }}))
+			content = append(content, viewkit.WrappingButton(ui.Button{Text: apptext.T("加载更多（剩余 %d 个）", count-limit), Variant: ui.ButtonGhost, TestID: "provider-model-load-more", OnPress: func() { h.modelLimit.Update(func(n int) int { return n + 30 }) }}))
 		}
-		return core.View{Style: core.Style{Gap: 2}, Children: rows}
+		return core.View{Style: core.Style{Gap: 8, MinWidth: core.Pt(0)}, Children: content}
 	})
 }
 
@@ -207,12 +206,13 @@ func (a *app) providerModelForm(cx *core.Scope) core.Node {
 		}})
 	}
 	return core.View{Style: core.Style{Gap: 12}, Children: []core.Node{
+		ui.Text(apptext.T("保存新模型时会从本地目录补全未填写的能力；未知模型可手动配置。"), 11, ui.Regular, colors.Muted),
 		field("模型 ID（必填）", "从供应商模型列表或 API 文档复制，区分大小写。", "provider-model-id", a.providerModelID),
 		field("显示名称（可选）", "仅用于界面显示；留空时显示模型 ID。", "provider-model-name", a.providerModelName),
 		field("上下文窗口（tokens）", "模型一次能处理的总 token 数；留空沿用默认值。", "provider-model-context", a.providerModelContext),
 		field("最大输出（tokens）", "一次回复的最大 token 数；不能超过上下文窗口。", "provider-model-max", a.providerModelMax),
-		ui.Checkbox{Text: apptext.T("支持推理 / 思考"), TestID: "provider-model-reasoning", Checked: a.providerModelReasoning.Get, OnChange: func(v bool) { a.providerModelReasoning.Set(v); h.modelDirty.Set(true) }},
-		ui.Checkbox{Text: apptext.T("支持图片输入"), TestID: "provider-model-images", Checked: a.providerModelImages.Get, OnChange: func(v bool) { a.providerModelImages.Set(v); h.modelDirty.Set(true) }},
+		ui.Checkbox{Text: apptext.T("支持推理 / 思考"), TestID: "provider-model-reasoning", Checked: a.providerModelReasoning.Get, OnChange: func(v bool) { a.providerModelReasoning.Set(v); h.modelReasoningEdited = true; h.modelDirty.Set(true) }},
+		ui.Checkbox{Text: apptext.T("支持图片输入"), TestID: "provider-model-images", Checked: a.providerModelImages.Get, OnChange: func(v bool) { a.providerModelImages.Set(v); h.modelImagesEdited = true; h.modelDirty.Set(true) }},
 		ui.Checkbox{Text: apptext.T("显示价格与兼容性选项"), TestID: "provider-model-advanced", Checked: advanced.Get, OnChange: advanced.Set},
 		core.Show{When: advanced.Get, Then: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Gap: 12}, Children: []core.Node{

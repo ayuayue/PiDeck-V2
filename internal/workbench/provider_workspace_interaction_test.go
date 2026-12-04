@@ -116,4 +116,24 @@ func TestProviderWorkspaceRemoteModelSelectionSurvivesSearchAndPaging(t *testing
 			t.Errorf("search/paging changed selected models: %v", selected)
 		}
 	})
+	screen.ScrollIntoView("id:provider-fetched-select-visible")
+	screen.Press("id:provider-fetched-select-visible")
+	onNativeUI(t, screen, a, func() {
+		if selected := a.providerFetchedSelected.GetUntracked(); len(selected) != 42 || !selected["remote-41"] {
+			t.Errorf("select all omitted models outside the initial page: %v", selected)
+		}
+	})
+	screen.Type("id:provider-fetched-filter-fixture", "remote-41")
+	screen.Press("id:provider-fetched-clear")
+	onNativeUI(t, screen, a, func() {
+		if selected := a.providerFetchedSelected.GetUntracked(); len(selected) != 0 {
+			t.Errorf("deselect all left hidden models selected: %v", selected)
+		}
+	})
+	screen.Press("id:provider-fetched-select-visible")
+	onNativeUI(t, screen, a, func() {
+		if selected := a.providerFetchedSelected.GetUntracked(); len(selected) != 1 || !selected["remote-41"] {
+			t.Errorf("selecting search results picked unrelated models: %v", selected)
+		}
+	})
 }

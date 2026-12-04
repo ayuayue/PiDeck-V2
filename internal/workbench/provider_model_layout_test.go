@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,13 +12,13 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-func TestProviderModelRowsKeepSettingsVisibleAndCompact(t *testing.T) {
+func TestProviderModelCardsKeepCapabilitiesAndActionsVisible(t *testing.T) {
 	for _, width := range []core.Points{1520, 900} {
 		t.Run(fmt.Sprintf("width-%.0f", width), func(t *testing.T) {
 			a, screen := startNativeSettingsApp(t)
 			cfg := readProviderConfigs()[0]
 			cfg.Models = []modelConfig{
-				{ID: "long-reasoning-model-with-a-detailed-version-id", Name: "A deliberately long model name with reasoning and image support", Reasoning: true, Images: true, ContextWindow: 128000},
+				{ID: "long-reasoning-model-with-a-detailed-version-id", Name: "A deliberately long model name with reasoning and image support", Reasoning: true, Images: true, ContextWindow: 128000, MaxTokens: 16000, ThinkingLevelMap: map[string]any{"xhigh": "extra"}},
 				{ID: "second-model", Name: "Second model"},
 			}
 			for i := 2; i < 14; i++ {
@@ -44,16 +45,24 @@ func TestProviderModelRowsKeepSettingsVisibleAndCompact(t *testing.T) {
 			const token = "long-reasoning-model-with-a-detailed-version-id"
 			screen.WaitFor("id:provider-model-"+token, 5*time.Second)
 			row := screen.Find("id:provider-model-row-" + token).WindowFrame()
-			if row.Size.Height > viewkit.PanelControlSize+viewkit.PanelInset {
-				t.Errorf("model row height = %.1f; want at most %.1f", row.Size.Height, viewkit.PanelControlSize+viewkit.PanelInset)
+			second := screen.Find("id:provider-model-row-second-model").WindowFrame()
+			if width == 1520 && (second.Origin.Y != row.Origin.Y || second.Origin.X <= row.Origin.X) {
+				t.Errorf("wide model list did not place cards side by side: first=%+v second=%+v", row, second)
+			}
+			for _, field := range []struct{ id, value string }{
+				{"identity", token}, {"context", "128k"}, {"output", "16k"}, {"images", "支持"}, {"thinking", "xhigh"},
+			} {
+				node := screen.Find("id:provider-model-" + field.id + "-" + token)
+				if !strings.Contains(node.Text, field.value) || node.MaxLines != 0 {
+					t.Errorf("card did not expose %s: text=%q maxLines=%d", field.id, node.Text, node.MaxLines)
+				}
 			}
 			screen.WaitFor("id:provider-model-advanced-"+token, 5*time.Second)
 			viewport := screen.Find("id:provider-scroll").WindowFrame()
-			name := screen.Find("id:provider-model-" + token).WindowFrame()
 			for _, action := range []string{"advanced", "test", "favorite", "default", "more"} {
 				frame := screen.Find("id:provider-model-" + action + "-" + token).WindowFrame()
-				if frame.Origin.X < name.Origin.X+name.Size.Width-1 || frame.Origin.Y < row.Origin.Y || frame.Origin.Y+frame.Size.Height > row.Origin.Y+row.Size.Height {
-					t.Errorf("%s is outside the action column: frame=%+v name=%+v row=%+v", action, frame, name, row)
+				if frame.Origin.X < row.Origin.X || frame.Origin.X+frame.Size.Width > row.Origin.X+row.Size.Width+1 || frame.Origin.Y < row.Origin.Y || frame.Origin.Y+frame.Size.Height > row.Origin.Y+row.Size.Height+1 {
+					t.Errorf("%s is outside its model card: frame=%+v row=%+v", action, frame, row)
 				}
 				if right := frame.Origin.X + frame.Size.Width; right > viewport.Origin.X+viewport.Size.Width-viewkit.PanelInset+1 {
 					t.Errorf("%s overlaps the scroll gutter: right=%.1f viewport=%+v", action, right, viewport)

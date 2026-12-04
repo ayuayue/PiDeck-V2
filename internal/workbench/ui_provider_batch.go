@@ -26,16 +26,25 @@ func (a *app) modelBatchActions(provider providerInfo) core.Node {
 				matching++
 			}
 		}
+		selectLabel := apptext.T("全选")
+		if query != "" {
+			selectLabel = apptext.T("选择搜索结果")
+		}
 		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
 			core.Text{Content: apptext.T("%d 个模型", matching), TestID: "provider-model-count", Style: core.Style{FontSize: viewkit.PanelMicroSize, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(ui.ColorsOf(cx).Muted)},
-			viewkit.WrappingButton(ui.Button{Text: apptext.T("选择搜索结果"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-model-select-visible", Disabled: func() bool { return matching == 0 }, OnPress: func() {
+			viewkit.WrappingButton(ui.Button{Text: selectLabel, Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-model-select-visible", Disabled: func() bool { return matching == 0 }, OnPress: func() {
+				next := map[string]bool{}
+				for id, on := range h.selectedModels.GetUntracked() {
+					next[id] = on
+				}
 				for _, m := range provider.Models {
 					if query == "" || strings.Contains(strings.ToLower(m.ID+" "+m.Name), query) {
-						selectionSet(h.selectedModels, m.ID, true)
+						next[m.ID] = true
 					}
 				}
+				h.selectedModels.Set(next)
 			}}),
-			viewkit.WrappingButton(ui.Button{Text: apptext.T("清空选择"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-model-clear-selection", Disabled: func() bool { return len(ids) == 0 }, OnPress: func() { h.selectedModels.Set(map[string]bool{}) }}),
+			viewkit.WrappingButton(ui.Button{Text: apptext.T("取消全选"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-model-clear-selection", Disabled: func() bool { return len(ids) == 0 }, OnPress: func() { h.selectedModels.Set(map[string]bool{}) }}),
 			viewkit.WrappingButton(ui.Button{Text: apptext.T("删除所选模型（%d）", len(ids)), Size: ui.SizeSmall, Variant: ui.ButtonGhost, TestID: "provider-model-delete-selected", Disabled: func() bool { return len(ids) == 0 || h.busy.Get() }, OnPress: func() {
 				a.askConfirm(apptext.T("删除所选模型？"), apptext.T("将从 %s 删除以下模型：%s。会话记录会保留。", provider.ID, strings.Join(ids, ", ")), apptext.T("删除所选模型"), func() {
 					a.runProviderModelMutation(provider.ID, "所选模型已删除", func() error {

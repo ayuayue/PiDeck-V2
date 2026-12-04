@@ -35,6 +35,7 @@ type providerManagerState struct {
 	transferForm                                                    *providerTransferForm
 	modelAdvancedOpen                                               *core.Signal[bool]
 	modelAdvanced                                                   *providerModelAdvancedForm
+	modelReasoningEdited, modelImagesEdited                         bool
 }
 
 func (a *app) providerManagerState() *providerManagerState {
@@ -294,6 +295,8 @@ func (a *app) resetModelForm() {
 	a.modelCompatRev.Update(func(n int) int { return n + 1 })
 	if a.providerManager != nil {
 		a.providerManager.modelDirty.Set(false)
+		a.providerManager.modelReasoningEdited = false
+		a.providerManager.modelImagesEdited = false
 	}
 }
 
@@ -408,9 +411,13 @@ func (a *app) saveProviderModel() {
 		m.Compat[k] = v
 	}
 	provider, editing := a.providerID.GetUntracked(), a.providerModelEditing.GetUntracked()
+	m.reasoningSet, m.imagesSet = h.modelReasoningEdited, h.modelImagesEdited
 	h.busy.Set(true)
 	h.problem.Set("")
 	go func() {
+		if editing == "" {
+			m = completeModelCapabilities(provider, m, readCatalogProviders())
+		}
 		err := writeProviderModel(provider, editing, m)
 		var referenceErr error
 		if err == nil && editing != "" && editing != m.ID {
