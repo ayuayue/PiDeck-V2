@@ -1,0 +1,121 @@
+//go:build !js && !android && !ios
+
+package workbench
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// The runtime caller reserves native input and proves source idleness first,
+// then keeps this writer lease until that native process is retired. Importing
+// finished disk history alone does not prove there are no native background jobs.
+func (st *store) adoptContinuationPi(ctx context.Context, sessionID, segmentID string,
+	binding continuationNativeBinding, lease *continuationWriterLease) (m sessionContinuation, source continuationSourceFiles, err error) {
+	if !validContinuationID(sessionID) || !validContinuationID(segmentID) || lease == nil {
+		return m, source, errors.New("pi conversion requires valid logical identities and a writer lease")
+	}
+	lease.mu.Lock()
+	defer lease.mu.Unlock()
+	if err := lease.validateBindings(st, sessionID, []continuationNativeBinding{binding}); err != nil {
+		return m, source, err
+	}
+	turns, native, err := readContinuationPiHistory(ctx, binding)
+	if err != nil {
+		return m, source, err
+	}
+	m = sessionContinuation{Version: sessionContinuationVersion, SessionID: sessionID, Workspace: binding.Cwd,
+		ActiveSegmentID: segmentID, Segments: []continuationSegment{{ID: segmentID, Binding: binding}}}
+	if binding.NativeSessionID != sessionID {
+		m.Segments[0].Aliases = []string{binding.NativeSessionID}
+	}
+	if len(turns) > 0 {
+		m.Segments[0].FirstTurn = turns[0].ID
+		m.Segments[0].LastTurn = turns[len(turns)-1].ID
+		m.Segments[0].Model = turns[len(turns)-1].Model
+	}
+	if err := m.validate(); err != nil {
+		return m, source, err
+	}
+	st.continuationMu.Lock()
+	defer st.continuationMu.Unlock()
+	metadata, err := st.lockContinuationMetadata(ctx, sessionID)
+	if err != nil {
+		return m, source, err
+	}
+	defer metadata.Close()
+	manifests, failures := st.readSessionContinuationEntries()
+	if len(failures) != 0 {
+		return m, source, errors.New("cannot convert while the continuation catalog has unreadable identities")
+	}
+	for _, existing := range manifests {
+		if existing.SessionID == sessionID {
+			return m, source, errContinuationConflict
+		}
+	}
+	claims := continuationClaimErrors(append(manifests, m))
+	if err := claims[sessionID]; err != nil {
+		return m, source, err
+	}
+	data, err := os.OpenRoot(st.dir)
+	if err != nil {
+		return m, source, err
+	}
+	defer data.Close()
+	if err := data.MkdirAll("session-continuations", 0o700); err != nil {
+		return m, source, err
+	}
+	destination := filepath.Join("session-continuations", sessionID)
+	if _, err := data.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+		return m, source, errors.New("pi conversion destination already exists or cannot be inspected")
+	}
+	// Keep incomplete work outside the startup catalog. One directory rename
+	// publishes the complete manifest, journal and blobs together.
+	if err := data.MkdirAll("session-continuation-staging", 0o700); err != nil {
+		return m, source, err
+	}
+	stageName := filepath.Join("session-continuation-staging", rand.Text())
+	if err := data.Mkdir(stageName, 0o700); err != nil {
+		return m, source, err
+	}
+	defer data.RemoveAll(stageName) // Only the scratch directory created above.
+	stage, err := data.OpenRoot(stageName)
+	if err != nil {
+		return m, source, err
+	}
+	defer stage.Close()
+	index := &store{}
+	for _, t := range turns {
+		if err := ctx.Err(); err != nil {
+			return m, source, err
+		}
+		raw, record, err := continuationTurnRecord(sessionID, segmentID, t)
+		if err != nil {
+			return m, source, err
+		}
+		if _, err := index.appendContinuationRecord(stage, sessionID, segmentID, raw, record); err != nil {
+			return m, source, err
+		}
+	}
+	m, err = saveContinuationManifest(stage, m)
+	if err != nil {
+		return m, source, err
+	}
+	source = continuationSourceFiles{sessionID: sessionID, revision: m.Revision,
+		segments: append([]continuationSegment(nil), m.Segments...), files: []continuationNativeFile{native}}
+	if err := source.check(ctx, m); err != nil {
+		return m, source, err
+	}
+	if err := stage.Close(); err != nil {
+		return m, source, err
+	}
+	if err := data.Rename(filepath.Join(stageName, sessionID), destination); err != nil {
+		return m, source, fmt.Errorf("publish pi conversion: %w", err)
+	}
+	st.forgetContinuationProjection(sessionID, segmentID)
+	return m, source, nil
+}
