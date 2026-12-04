@@ -98,9 +98,22 @@ func finishContinuationSwitch(root *os.Root, c continuationSwitch) (continuation
 func (s *store) recoverInterruptedContinuationSwitch(ctx context.Context, sessionID string) (continuationSwitch, error) {
 	s.continuationMu.Lock()
 	defer s.continuationMu.Unlock()
+	if !validContinuationID(sessionID) {
+		return continuationSwitch{}, errors.New("invalid switch session identity")
+	}
 	if err := ctx.Err(); err != nil {
 		return continuationSwitch{}, err
 	}
+	owner, err := s.lockContinuationResource(ctx, "runtime\x00"+sessionID)
+	if err != nil {
+		return continuationSwitch{}, err
+	}
+	defer owner.Close()
+	lease, err := s.lockContinuationMetadata(ctx, sessionID)
+	if err != nil {
+		return continuationSwitch{}, err
+	}
+	defer lease.Close()
 	root, err := s.continuationRoot(false)
 	if err != nil {
 		return continuationSwitch{}, err

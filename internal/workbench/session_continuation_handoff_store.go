@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -44,6 +45,11 @@ func (s *store) saveSessionHandoff(h continuationHandoff) (continuationHandoff, 
 	}
 	s.continuationMu.Lock()
 	defer s.continuationMu.Unlock()
+	lease, err := s.lockContinuationMetadata(context.Background(), h.SessionID)
+	if err != nil {
+		return h, err
+	}
+	defer lease.Close()
 	root, err := s.continuationRoot(true)
 	if err != nil {
 		return h, err

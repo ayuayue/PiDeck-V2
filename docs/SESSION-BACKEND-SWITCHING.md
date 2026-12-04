@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成与持久化切换状态机已落地；原生运行绑定、实际发送和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地；原生运行绑定、实际发送和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -187,11 +187,11 @@ session-continuations/<logicalSessionID>/
 
 元数据单元已提供版本 1 的 manifest 与 handoff 读写原语，manifest 已接入普通启动加载，发送事务尚未接入。记录在 `store.dir/session-continuations/` 下按需创建；查询旧会话不会创建目录或迁移数据。ID 复用 `validPiSessionID` 并补充单路径分量与跨平台保留名检查，支持符合原规则的 Unicode ID；所有实际文件操作限制在 `os.Root` 内。同目录独占临时文件写完并同步后原子重命名，文件使用 `0600`、新目录使用 `0700`；单个元数据/交接 JSON 上限为 32 MiB，超限报错，不裁剪，分段显示投影不使用这个上限。
 
-manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订校验拒绝过期写入。已有分段不能被删除、重排或改绑到另一原生身份；原生文件位置可更新，新的原生身份必须追加新段。交接请求、所选历史、来源和目标作用域首次保存后冻结，只允许后续更新投递阶段与原生 turn 确认；manifest 仅引用已落盘且来源/目标一致的交接。未知版本、未知字段、损坏记录或身份错配会报错并保护原文件，目录扫描同时返回其他可读记录与逐项错误。跨进程写租约和运行事务仍属于后续单元，不能将当前修订校验作为这些能力已完成的依据。
+manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订校验拒绝过期写入，实际保存与分段追加还获取同一数据根目录内的跨进程元数据锁。已有分段不能被删除、重排或改绑到另一原生身份；原生文件位置可更新，新的原生身份必须追加新段。交接请求、所选历史、来源和目标作用域首次保存后冻结，只允许后续更新投递阶段与原生 turn 确认；manifest 仅引用已落盘且来源/目标一致的交接。未知版本、未知字段、损坏记录或身份错配会报错并保护原文件，目录扫描同时返回其他可读记录与逐项错误。原生 writer 租约与实际运行适配仍分层实现，不能将元数据互斥作为后端请求已安全投递的依据。
 
 分段投影单元已提供已结束 turn 的追加与分页读写，保留原 turn/step/tool ID、原生 entry 与 prompt 关联、历史问答结果、嵌套工具、图片及子代理引用；不保存待处理审批回调或准备状态。每行带版本、逻辑/分段 ID、连续序号和内容 SHA-256，同一 turn 的同内容重复保存为幂等操作，变更已冻结内容则报冲突。大于 256 KiB 的序列化快照先原子保存到自有 `blobs/`，日志仅记内容引用，超过元数据 32 MiB 上限的工具输出也能完整保存；完整快照不受旧 ACP 归档的裁剪规则影响。
 
-分页游标绑定逻辑/分段 ID、序号、文件偏移及边界探针，拒绝错段、截短或边界变化后的续读；只在读取对应页时加载并校验大条目。单页最多 128 轮，宿主保留最多 8 段的追加索引，自己的追加更新索引，其他追加在核对边界后只扫描新尾部。未知版本、未知字段、顺序错误、校验失败或缺失内容返回明确错误；仍可返回此前完整可读的轮次，游标不越过错误记录。半写尾部保留原样并拒绝继续追加，不自动截断或静默跳过。该索引只协调同一 store 的写入，不是跨进程租约。
+分页游标绑定逻辑/分段 ID、序号、文件偏移及边界探针，拒绝错段、截短或边界变化后的续读；只在读取对应页时加载并校验大条目。单页最多 128 轮，宿主保留最多 8 段的追加索引，自己的追加更新索引，其他追加在核对边界后只扫描新尾部。未知版本、未知字段、顺序错误、校验失败或缺失内容返回明确错误；仍可返回此前完整可读的轮次，游标不越过错误记录。半写尾部保留原样并拒绝继续追加，不自动截断或静默跳过。该追加索引仍是进程内缓存；追加操作另持有跨进程元数据锁，不能将缓存视为原生运行租约。
 
 这些文件含会话内容，属于会话数据：沿用设置备份的现有允许清单，**不收录到设置包**；诊断包的固定条目也**不收录正文、交接或原生路径**。后续如增加故障摘要，只可输出版本、状态和脱敏标识，不能直接打包这些文件。
 
@@ -249,11 +249,17 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 
 - `prepareContinuationSwitch` 重验 manifest 修订、待处理事务、来源活动分段、预算与历史/请求哈希，先保存冻结 handoff，再发布 manifest 的 pending 引用。同一 ID 的孤立 handoff 不自动复用；准备写入失败不能成为发送许可。
 - `bindContinuationSwitch` 接收适配层已经创建并核实作用域的真实 native 绑定。先提交目标分段与活动 manifest，再标记 `target_ready`；两步之间中断时，恢复只补齐就绪状态，不重复创建目标。取消尚未发送的事务会回到源段并保留原始请求、未使用的目标段与所有原生文件。
-- `advanceContinuationSwitch` 要求逻辑 ID、handoff ID、generation、manifest 修订与 handoff 修订组成的 token 全部匹配；单个宿主 store 内的并发调用只有一个能从就绪态取得 `sending`。存储层同时拒绝阶段跳跃、终态重开、修改已确认 native turn ID，以及通过清空 pending 或切回源绑定遗忘未解决的投递。
+- `advanceContinuationSwitch` 要求逻辑 ID、handoff ID、generation、manifest 修订与 handoff 修订组成的 token 全部匹配；进入 `sending` 必须通过 `claimContinuationSend`，同时持有覆盖源/目标原生绑定的 writer 租约并取得当前源运行检查结果。存储层同时拒绝阶段跳跃、终态重开、修改已确认 native turn ID，以及通过清空 pending 或切回源绑定遗忘未解决的投递。
 - `recoverInterruptedContinuationSwitch` 由运行所有者确认原发送者已经停止后调用；普通历史打开和 UI 刷新不能把活跃发送标为未知。持久状态若停在 `sending`，只转为 `delivery_unknown`；未知态需要目标适配层提供正向 native turn 确认后才能进入 `accepted`，没有自动重发或回滚发送路径。`accepted` 与 `completed` 必须保留同一个非空 native turn 确认。
 - 结束或发送前取消时，先持久化终态，再清理 pending/恢复活动源段；中断后只重复元数据收尾。此单元的 `failed` 仅用于发送前取消或失败，发送后的“明确未消费”判据仍待各原生协议适配，不能凭普通错误字符串推断。
 
-上述 token/CAS 只协调同一 store 实例，不提供跨进程原生写入租约。源任务与通知门禁、源文件尾部重验、目标容量与附件校验、实际 native 确认来源校验、代次与运行事件绑定及启动恢复调用方仍待运行单元实现；不能据此宣称已经实现真实后端的 exactly-once 投递。
+元数据写入以同一数据根目录下 `session-continuation-locks/<key-hash>.lock` 的内核文件锁协调多个 store 与进程，锁忙立即拒绝；不根据 PID、时间戳或超时偷锁，也不删除锁文件。Windows 使用 `LockFileEx`，Unix 使用 `flock`，关闭句柄或进程退出释放。锁键保守忽略大小写，防止大小写别名绕过同一目录的互斥；这可能让大小写敏感文件系统上的不同身份也相互等待。读取旧会话不创建锁目录，成功的元数据写入保持原有 CAS 与原子替换。
+
+`acquireContinuationWriter` 在同一数据根目录内取得逻辑会话及原生 driver/profile/native ID 的写所有权；preset 和 cwd 不参与原生锁键，避免两个别名写入同一原生身份，已知原生路径还经绝对路径与符号链接解析取得路径锁。租约核对实际数据根与源/目标完整绑定，部分获取失败只释放自身句柄；运行适配必须从原生启动前一直保留到写入与进程停止得到确认，不能因前台回复结束就释放。该约束只协调使用这些锁的 PiDeck 实例，不覆盖不同应用数据根、未遵守锁的原生客户端或任意硬链接文件别名。
+
+`claimContinuationSend` 在租约与元数据锁下核对 token、代次、当前源已加载/空闲、权限或待发请求、停止/删除/worker、已知原生后台任务计数、待投通知及自动续接；检查缺失、未知、失败或取消均不保存 `sending`。调用方必须在真实适配器的事件/命令保留区内提供当前检查，并保持该保留区直到实际写入结果确定；此原语本身不查询 CLI，也不执行请求。恢复还获取逻辑运行锁，拒绝把仍有所有者的发送标为未知；原所有者进程退出不代表其原生子进程已经停止，恢复调用方仍须证明这一点。
+
+源文件尾部重验、目标容量与附件校验、实际 native 确认来源校验、代次与运行事件绑定及启动恢复调用方仍待运行单元实现；不能据此宣称已经实现真实后端的 exactly-once 投递。
 
 ### 5.5 上下文交接规则
 
@@ -350,7 +356,7 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 | 1. 版本化绑定与投影 | 新增 `session_continuation_store.go`、`session_continuation_history.go`；对接现有存储层 | 旧会话零迁移；首次转换保留旧文件；原子写、版本拒绝、损坏恢复与分页成立 |
 | 2. 身份归并与普通加载 | `session_state.go`、`session_startup.go`、`session_actions.go`、`session_parent_tree.go`、`acp_archive_identity.go`、`project_agent_history.go` | 稳定逻辑 ID、native 别名去重，普通树和草稿/标签页恢复不退化 |
 | 3. 历史选择与投递凭证 | 已新增 `session_continuation_context.go`、`session_continuation_context_render.go`；复用已持久化 turn 投影 | 预算/来源/边界与冻结负载生成已实现，当前请求不裁剪；防重复投递留给运行事务 |
-| 4. 运行绑定与事务 | 已新增 `session_continuation_transaction.go`、`session_continuation_transaction_recovery.go`、`session_continuation_phase.go`；后续调整 `session_prompt.go`、`session_engine.go`、`acp_session.go`、`acp_native_history.go`、`codex_session.go` | 持久化阶段与中断恢复已实现；真实进程绑定、源子任务/通知门禁、迟到事件隔离和发送仍待接入 |
+| 4. 运行绑定与事务 | 已新增 `session_continuation_transaction.go`、`session_continuation_transaction_recovery.go`、`session_continuation_phase.go`、`session_continuation_lock*.go`、`session_continuation_writer.go`、`session_continuation_send_claim.go`；后续调整 `session_prompt.go`、`session_engine.go`、`acp_session.go`、`acp_native_history.go`、`codex_session.go` | 持久化阶段、中断恢复、跨进程元数据锁、writer 租约与源检查许可原语已实现；真实进程与通知检查、迟到事件隔离和发送仍待接入 |
 | 5. UI 与宿主协议 | `composer.go`、`session_agent_handoff.go` 及对应 UI；现有 HTTP/remote 会话投影、命令入口 | 同会话/关联会话两个动作明确；客户端只读宿主投影，服务端执行相同门禁 |
 | 6. 文档与验收 | `docs/USER-GUIDE.md`、`docs/ROADMAP.md`、受影响协议文档；实现阶段再同步 | 用户可见行为、范围、原生可见性与协议兼容说明齐备 |
 
@@ -374,6 +380,8 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 切换状态机新增验证：`go test ./internal/workbench -run '^TestSessionContinuation(Switch|Handoff|Context|RoundTrip|Rejects|Protects|Revision|Projection|Atomic|Metadata|Private|Settings)' -count=1` 通过（117 个通过项，含子测试；其中新增状态机 25 个通过项），覆盖按原生作用域绑定、连续切换保留逻辑 ID、过期代次/修订与旧事务回调、同 store 并发发送竞争、发送未知态不可重发/取消/遗忘、正向确认与 native turn ID 不可改写、发送前取消保留原生文件、绑定/终态两文件提交之间中断后的元数据恢复、冻结负载损坏拒绝及取消上下文。桌面约束与依赖守护 2 项通过；没有运行原生 CLI 或模型。
 
 本轮 `^TestSessionContinuation` 组合回归未通过：现有 `TestSessionContinuationStartupRestoresOneOrdinarySession/startup-first`、`TestSessionContinuationRestorationPreservesLiveWorker` 曾在测试清理时出现 `TempDir RemoveAll cleanup: unlinkat ... session-drafts: The directory is not empty.`；后者单独运行通过，最后一次组合运行仍在前者及其父测试失败，2 个符号链接用例仍因权限跳过。相关加载测试本轮没有改动；草稿写入与测试清理的时序原因尚未定位，本轮保留失败记录，不把窄范围状态机通过等同于整个加载组合通过。
+
+跨进程写入与发送许可单元新增验证：`go test ./internal/workbench -run '^TestSessionContinuation(Lease|Writer|Switch|Handoff|Context|RoundTrip|Rejects|Protects|Revision|Projection|Atomic|Metadata|Private|Settings)' -count=1` 通过（175 个通过项，含子测试）。覆盖独立 store 的 CAS 竞争、所有现有持久写入口的元数据锁、同原生 ID 跨 preset/cwd 的互斥、已知原生路径别名、大小写锁键归一、部分获取失败释放、错误作用域/关闭租约/过期检查拒绝、子任务/通知/自动续接与未知状态拒绝、活跃 writer 阻止中断恢复；独立测试进程实际持锁、竞争失败、进程退出后锁释放均在本机 Windows 通过。桌面约束与依赖守护 2 项通过；Unix 分支未在本轮构建或实机验证，未运行真实原生 CLI，也未重跑上述已有草稿目录清理失败的加载组合。新代码未解除普通会话只读门禁，尚未接实际发送与 UI。
 
 ## 9. 最终验收
 

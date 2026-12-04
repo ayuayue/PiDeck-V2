@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +37,11 @@ func (s *store) appendContinuationTurn(sessionID, segmentID string, t turn) (cur
 			s.forgetContinuationProjection(sessionID, segmentID)
 		}
 	}()
+	lease, err := s.lockContinuationMetadata(context.Background(), sessionID)
+	if err != nil {
+		return cursor, err
+	}
+	defer lease.Close()
 	root, err := s.continuationRoot(true)
 	if err != nil {
 		return cursor, err

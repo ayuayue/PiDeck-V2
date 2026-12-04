@@ -47,6 +47,11 @@ func (s *store) prepareContinuationSwitch(ctx context.Context, revision uint64, 
 	if err := ctx.Err(); err != nil {
 		return c, err
 	}
+	lease, err := s.lockContinuationMetadata(ctx, h.SessionID)
+	if err != nil {
+		return c, err
+	}
+	defer lease.Close()
 	root, err := s.continuationRoot(false)
 	if err != nil {
 		return c, err
@@ -117,8 +122,8 @@ func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSw
 	return c, err
 }
 
-// The caller must hold the runtime/native lease, recheck source background work
-// and target capacity, then persist sending before writing to the transport.
+// Native delivery must enter sending through claimContinuationSend, which
+// checks its live writer lease and the source adapter's current idle evidence.
 // Only a positive native acknowledgement may resolve delivery_unknown.
 func (s *store) advanceContinuationSwitch(ctx context.Context, token continuationSwitchToken, phase continuationHandoffPhase, nativeTurnID string) (continuationSwitch, error) {
 	c, root, release, err := s.lockContinuationSwitch(ctx, token)
@@ -126,7 +131,7 @@ func (s *store) advanceContinuationSwitch(ctx context.Context, token continuatio
 		return c, err
 	}
 	defer release()
-	if phase == continuationTargetReady || c.Handoff.Phase == phase {
+	if phase == continuationTargetReady || phase == continuationSending || c.Handoff.Phase == phase {
 		return c, errContinuationPhase
 	}
 	h := c.Handoff
@@ -138,8 +143,8 @@ func (s *store) advanceContinuationSwitch(ctx context.Context, token continuatio
 	return finishContinuationSwitch(root, c)
 }
 
-// This lock coordinates one host store only. Cross-process/native leases belong
-// to the runtime adapter, not to a metadata revision or a persisted phase.
+// The store mutex orders local operations; the kernel lock fences other store
+// instances/processes using the same data root. Neither grants a native lease.
 func (s *store) lockContinuationSwitch(ctx context.Context, token continuationSwitchToken) (continuationSwitch, *os.Root, func(), error) {
 	s.continuationMu.Lock()
 	release := s.continuationMu.Unlock
@@ -147,12 +152,18 @@ func (s *store) lockContinuationSwitch(ctx context.Context, token continuationSw
 		release()
 		return continuationSwitch{}, nil, nil, err
 	}
-	root, err := s.continuationRoot(false)
+	lease, err := s.lockContinuationMetadata(ctx, token.SessionID)
 	if err != nil {
 		release()
 		return continuationSwitch{}, nil, nil, err
 	}
-	closeAll := func() { root.Close(); release() }
+	root, err := s.continuationRoot(false)
+	if err != nil {
+		lease.Close()
+		release()
+		return continuationSwitch{}, nil, nil, err
+	}
+	closeAll := func() { root.Close(); lease.Close(); release() }
 	c, err := readContinuationSwitch(root, token.SessionID)
 	if err == nil && c.token() != token {
 		err = errContinuationConflict

@@ -34,7 +34,14 @@ func continuationSwitchFixture(t *testing.T) (*store, continuationSwitch, contin
 
 func mustAdvanceContinuationSwitch(t *testing.T, st *store, c continuationSwitch, phase continuationHandoffPhase, nativeID string) continuationSwitch {
 	t.Helper()
-	c, err := st.advanceContinuationSwitch(context.Background(), c.token(), phase, nativeID)
+	var err error
+	if phase == continuationSending {
+		lease := mustContinuationWriter(t, st, c)
+		defer lease.Close()
+		c, err = st.claimContinuationSend(context.Background(), c.token(), lease, settledContinuationSource(c.Handoff.Generation))
+	} else {
+		c, err = st.advanceContinuationSwitch(context.Background(), c.token(), phase, nativeID)
+	}
 	if err != nil {
 		t.Fatalf("advance to %s: %v", phase, err)
 	}
@@ -144,12 +151,14 @@ func TestSessionContinuationSwitchCancelUnsentPreservesNativeFiles(t *testing.T)
 func TestSessionContinuationSwitchOnlyOneConcurrentSenderClaimsToken(t *testing.T) {
 	st, c, segment := continuationSwitchFixture(t)
 	c = mustBindContinuationSwitch(t, st, c, segment)
+	lease := mustContinuationWriter(t, st, c)
+	defer lease.Close()
 	const count = 8
 	var wg sync.WaitGroup
 	errs := make(chan error, count)
 	for range count {
 		wg.Go(func() {
-			_, err := st.advanceContinuationSwitch(context.Background(), c.token(), continuationSending, "")
+			_, err := st.claimContinuationSend(context.Background(), c.token(), lease, settledContinuationSource(c.Handoff.Generation))
 			errs <- err
 		})
 	}

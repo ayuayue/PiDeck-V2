@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -69,6 +70,11 @@ func (s *store) saveSessionContinuation(m sessionContinuation) (sessionContinuat
 	}
 	s.continuationMu.Lock()
 	defer s.continuationMu.Unlock()
+	lease, err := s.lockContinuationMetadata(context.Background(), m.SessionID)
+	if err != nil {
+		return m, err
+	}
+	defer lease.Close()
 	root, err := s.continuationRoot(true)
 	if err != nil {
 		return m, err
