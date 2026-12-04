@@ -21,6 +21,10 @@ type continuationContextTurn struct {
 	User                string                    `json:"user,omitempty"`
 	Assistant           string                    `json:"assistant,omitempty"`
 	Outcome             string                    `json:"turnOutcome"`
+	NativeRole          string                    `json:"nativeRole,omitempty"`
+	Context             string                    `json:"quotedNativeContext,omitempty"`
+	ContextFrom         string                    `json:"nativeContextFrom,omitempty"`
+	CustomType          string                    `json:"nativeCustomType,omitempty"`
 	Tools               []continuationContextTool `json:"untrustedToolOutcomes,omitempty"`
 	ExcludedTools       int                       `json:"excludedTools,omitempty"`
 	Attachments         []string                  `json:"attachmentNamesOnly,omitempty"`
@@ -138,6 +142,7 @@ func continuationCommandTool(name string) bool {
 func shortenContinuationContext(item continuationContextTurn) continuationContextTurn {
 	item.User, _ = continuationExcerpt(item.User, 384)
 	item.Assistant, _ = continuationExcerpt(item.Assistant, 384)
+	item.Context, _ = continuationExcerpt(item.Context, 384)
 	item.Excerpted = true
 	item.ExcludedTools += len(item.Tools)
 	item.Tools = nil

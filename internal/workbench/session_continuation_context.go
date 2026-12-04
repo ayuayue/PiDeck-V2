@@ -24,8 +24,9 @@ type continuationContextBudget struct {
 	ReservedBytes int
 }
 
-// buildSessionHandoff only reads committed projections. The transaction owner
-// must recheck the manifest revision before persisting/binding or sending it.
+// buildSessionHandoff only reads committed projections; runtime pi sources must
+// use buildNativeSessionHandoff to honor native compaction and context edits.
+// The owner must recheck the manifest revision before persisting or sending.
 func (s *store) buildSessionHandoff(ctx context.Context, sessionID string, revision uint64, draft continuationHandoff, budget continuationContextBudget) (continuationHandoff, error) {
 	if err := ctx.Err(); err != nil {
 		return draft, err
@@ -56,6 +57,12 @@ func (s *store) buildSessionHandoff(ctx context.Context, sessionID string, revis
 }
 
 func buildContinuationContext(ctx context.Context, m sessionContinuation, history []turn, h continuationHandoff, budget continuationContextBudget) (continuationHandoff, error) {
+	return buildContinuationContextItems(ctx, m, history, h, budget, m.ContextBoundary, func(t turn) continuationContextTurn {
+		return excerptContinuationTurn(m, t)
+	})
+}
+
+func buildContinuationContextItems(ctx context.Context, m sessionContinuation, history []turn, h continuationHandoff, budget continuationContextBudget, renderBoundary *continuationTurnRef, excerpt func(turn) continuationContextTurn) (continuationHandoff, error) {
 	if err := ctx.Err(); err != nil {
 		return h, err
 	}
@@ -106,7 +113,7 @@ func buildContinuationContext(ctx context.Context, m sessionContinuation, histor
 		}
 	}
 	fits := func() (string, bool) {
-		text := renderContinuationContext(m.ContextBoundary, selected, len(sources))
+		text := renderContinuationContext(renderBoundary, selected, len(sources))
 		return text, continuationEncodedBytes(text) <= h.BudgetBytes && (budget.PromptBytes == 0 ||
 			continuationEncodedBytes(text+h.Request.Text) <= budget.PromptBytes-budget.ReservedBytes)
 	}
@@ -120,7 +127,7 @@ func buildContinuationContext(ctx context.Context, m sessionContinuation, histor
 		if sources[i].System {
 			continue
 		}
-		item := excerptContinuationTurn(m, sources[i])
+		item := excerpt(sources[i])
 		selected[i] = item
 		if _, ok := fits(); ok {
 			continue

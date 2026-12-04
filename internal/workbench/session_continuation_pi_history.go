@@ -116,6 +116,17 @@ func readContinuationPiHistory(ctx context.Context, binding continuationNativeBi
 	if err != nil {
 		return nil, empty, err
 	}
+	turns, err := continuationPiHistoryTurns(messages)
+	if err != nil {
+		return nil, empty, err
+	}
+	if err := checkContinuationPiFile(ctx, binding.NativePath, before); err != nil {
+		return nil, empty, err
+	}
+	return turns, before, nil
+}
+
+func continuationPiHistoryTurns(messages []piMessage) ([]turn, error) {
 	turns := turnsFromMessages(messages)
 	requests, results, stops := map[string]piMessage{}, map[string]piMessage{}, map[string]string{}
 	requestID := ""
@@ -137,7 +148,7 @@ func readContinuationPiHistory(ctx context.Context, binding continuationNativeBi
 		request := requests[turns[i].ID]
 		turns[i].Images = continuationPiImages(request.blocks())
 		if turns[i].ID == "" || turns[i].running() {
-			return nil, empty, errors.New("pi history contains an unowned turn")
+			return nil, errors.New("pi history contains an unowned turn")
 		}
 		switch stops[turns[i].ID] {
 		case "aborted":
@@ -154,15 +165,12 @@ func readContinuationPiHistory(ctx context.Context, binding continuationNativeBi
 				}
 				// A verified tool result may report cancellation independently.
 				if tool.Status == chat.Running || tool.Status == chat.Waiting {
-					return nil, empty, errors.New("pi history has unfinished tool state")
+					return nil, errors.New("pi history has unfinished tool state")
 				}
 			}
 		}
 	}
-	if err := checkContinuationPiFile(ctx, binding.NativePath, before); err != nil {
-		return nil, empty, err
-	}
-	return turns, before, nil
+	return turns, nil
 }
 
 func checkContinuationPiFile(ctx context.Context, path string, before continuationNativeFile) error {
