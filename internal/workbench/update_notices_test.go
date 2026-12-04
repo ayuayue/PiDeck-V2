@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -103,6 +104,105 @@ func TestUpdateBadgesAndBrandDetails(t *testing.T) {
 	screen.Settle()
 	if len(screen.Query("id:settings-update-count")) != 0 || len(screen.Query("id:about-update-app")) != 0 {
 		t.Fatal("up-to-date report retained an update badge or version details")
+	}
+}
+
+func TestSettingsUpdateGuidance(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless updater snapshot coverage")
+	}
+	t.Setenv("PIDECK_V2_HOME", t.TempDir())
+	previous := apptext.CurrentLanguage()
+	apptext.SetLanguage(apptext.LangZhCN)
+	t.Cleanup(func() { apptext.SetLanguage(previous) })
+	var built *app
+	screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		built = newApp(cx)
+		return built.view()
+	}, nsgotest.Size(1100, 640), nsgotest.Environment(core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop}),
+		nsgotest.UpdaterState(core.UpdaterState{Managed: core.UpdaterSelf, Available: "9.9.0"}))
+	t.Cleanup(built.closeDiag)
+	screen.Post(func() {
+		info := built.env.GetUntracked()
+		info.PiPath, info.PiVersion, info.Probing, info.PiError = "pi", "1.6.1", false, ""
+		built.env.Set(info)
+		built.piUpdate.Set(piUpdateState{Path: "pi", Installed: "1.6.1", Latest: "1.7.0"})
+		// Keyboard/menu entry keeps the last section, unlike the badged rail button.
+		built.openSettingsSection("general")
+		built.openSettingsPane()
+	})
+	screen.Settle()
+	for id, want := range map[string]string{
+		"settings-update-app-version": "9.9.0", "settings-update-pi-version": "1.6.1",
+		"settings-update-app-source": "GitHub Releases", "settings-update-pi-source": "npm",
+	} {
+		if got := screen.Find("id:" + id).Text; !strings.Contains(got, want) {
+			t.Fatalf("%s = %q, want %q", id, got, want)
+		}
+	}
+	screen.Press("id:settings-update-pi-open")
+	if built.settingsTab.GetUntracked() != "env" {
+		t.Fatal("pi guidance did not open runtime settings")
+	}
+	screen.WaitFor("id:pi-version-update", time.Second)
+	screen.Press("id:settings-update-app-open")
+	if built.settingsTab.GetUntracked() != "about" {
+		t.Fatal("PiDeck guidance did not open app update settings")
+	}
+	screen.WaitFor("id:about-update-app-open", time.Second)
+	// Installing pi removes just its guidance; completing both removes the banner.
+	screen.Post(func() {
+		info := built.env.GetUntracked()
+		info.PiVersion = "1.7.0"
+		built.env.Set(info)
+	})
+	screen.Settle()
+	if len(screen.Query("id:settings-update-pi-open")) != 0 || len(screen.Query("id:settings-update-app-open")) != 1 {
+		t.Fatal("settings guidance did not follow the remaining update")
+	}
+	screen.Update = func(bool) core.UpdateCheck { return core.UpdateCheck{Managed: core.UpdaterSelf} }
+	screen.Post(func() { updater.CheckInBackground(built.cx) })
+	screen.Settle()
+	if len(screen.Query("id:settings-update-guidance")) != 0 {
+		t.Fatal("completed updates left settings guidance behind")
+	}
+}
+
+func TestSettingsUpdateGuidanceLayout(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless updater snapshot coverage")
+	}
+	previous := apptext.CurrentLanguage()
+	t.Cleanup(func() { apptext.SetLanguage(previous) })
+	for _, width := range []float32{700, 1100} {
+		for _, scale := range []float32{1, 2} {
+			t.Run(fmt.Sprintf("width%g/font%g", width, scale), func(t *testing.T) {
+				t.Setenv("PIDECK_V2_HOME", t.TempDir())
+				t.Setenv("PIDECK_V2_LANG", "fr-FR")
+				var built *app
+				screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+					built = newApp(cx)
+					info := built.env.GetUntracked()
+					info.PiPath, info.PiVersion, info.Probing, info.PiError = "pi", "1.6.1", false, ""
+					built.env.Set(info)
+					built.piUpdate.Set(piUpdateState{Path: "pi", Installed: "1.6.1", Latest: "1.7.0"})
+					return built.settingsPane()
+				}, nsgotest.Size(core.Points(width), 640), nsgotest.Environment(core.Environment{
+					OS: core.OSWindows, Idiom: core.IdiomDesktop, FontScale: scale, Locale: "fr-FR",
+				}), nsgotest.UpdaterState(core.UpdaterState{Managed: core.UpdaterSelf, Available: "9.9.0"}))
+				t.Cleanup(built.closeDiag)
+				window := screen.Find("id:settings").Bounds()
+				for _, id := range []string{"settings-update-app-open", "settings-update-pi-open"} {
+					screen.ScrollIntoView("id:" + id)
+					settingsShellLabelFits(t, screen.Find("id:"+id), screen.Find("id:settings-update-guidance").Bounds())
+				}
+				settingsShellLabelFits(t, screen.Find("id:settings-done"), window)
+				body, footer := screen.Find("id:settings-page").Bounds(), screen.Find("id:settings-done").Bounds()
+				if body.Size.Height < 20*core.Points(scale) || body.Origin.Y+body.Size.Height > footer.Origin.Y+1 {
+					t.Fatalf("guidance left no usable settings body: body=%v footer=%v", body, footer)
+				}
+			})
+		}
 	}
 }
 

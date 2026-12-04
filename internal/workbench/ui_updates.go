@@ -59,6 +59,45 @@ func (a *app) openUpdateSettings(section string) {
 	a.openSettingsPane()
 }
 
+// settingsUpdateGuidance stays visible across settings sections and entry points.
+// The same version owners drive the rail badge and these actionable explanations.
+func (a *app) settingsUpdateGuidance() core.Node {
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		_ = a.langRev.Get()
+		state, pi, info := updater.Status(cx), a.piUpdate.Get(), a.env.Get()
+		if state.Available == "" && !pi.available(info) {
+			return nil
+		}
+		colors := ui.ColorsOf(cx)
+		rows := []core.Node{ui.Text(apptext.T("可用更新"), viewkit.PanelTextSize, ui.Semibold, colors.Text)}
+		row := func(id, version, source, label, section string) core.Node {
+			return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+					core.Text{TestID: id + "-version", Content: version,
+						Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Text)},
+					core.Text{TestID: id + "-source", Content: source,
+						Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)},
+				}},
+				viewkit.WrappingButton(ui.Button{Text: label, TestID: id + "-open", Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
+					OnPress: func() { a.openSettingsSection(section) }}),
+			}}
+		}
+		if state.Available != "" {
+			rows = append(rows, row("settings-update-app", "PiDeck · "+apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available),
+				apptext.T("PiDeck 应用 · 来源：GitHub Releases"), apptext.T("前往关于更新"), "about"))
+		}
+		if pi.available(info) {
+			rows = append(rows, row("settings-update-pi", "pi · "+apptext.T("已安装 %s，npm 最新版 %s。", info.PiVersion, pi.Latest),
+				apptext.T("pi 运行时 · 来源：npm"), apptext.T("前往运行环境更新"), "env"))
+		}
+		return core.Scroll{TestID: "settings-update-guidance", Style: core.Style{MaxHeight: core.Pct(40), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1), Margin: core.Edges{Top: 12, Right: 20, Left: 20}},
+			Children: []core.Node{core.View{Style: core.Style{Gap: 8, Padding: core.All(12), CornerRadius: 8, MinWidth: core.Pt(0)},
+				StyleFunc: func() core.Style {
+					return core.Style{Background: colors.Inset(), BorderWidth: 1, BorderColor: colors.AccentFill()}
+				}, Children: rows}}}
+	})
+}
+
 // updateDetails owns its reactive subtrees so changing a version does not
 // rebuild the surrounding popover or its open runtime disclosure.
 func (a *app) updateDetails(prefix string, compact bool) core.Node {
@@ -92,15 +131,20 @@ func (a *app) updateDetails(prefix string, compact bool) core.Node {
 				label, action = apptext.T("查看更新"), func() { a.openUpdateSettings("about") }
 			}
 			rows = append(rows, row("PiDeck", apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available), prefix+"-app",
-				[]core.Node{core.Text{Content: notes, TestID: prefix + "-app-notes", MaxLines: lines, EllipsizeMode: core.EllipsizeTail,
+				[]core.Node{text(apptext.T("PiDeck 应用 · 来源：GitHub Releases"), prefix+"-app-source"), core.Text{Content: notes, TestID: prefix + "-app-notes", MaxLines: lines, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)}},
 				[]core.Node{ui.Button{Text: label, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: prefix + "-app-open", OnPress: action},
 					ui.Button{Text: apptext.T("发布记录"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: prefix + "-app-releases",
 						OnPress: func() { a.cx.OpenURL(appRepoURL+"/releases", nil) }}}))
 		}
 		if pi.available(info) {
-			rows = append(rows, row("pi", apptext.T("已安装 %s，npm 最新版 %s。", info.PiVersion, pi.Latest), prefix+"-pi", nil,
-				[]core.Node{ui.Button{Text: apptext.T("查看更新"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: prefix + "-pi-open",
+			label := apptext.T("查看更新")
+			if !compact {
+				label = apptext.T("前往运行环境更新")
+			}
+			rows = append(rows, row("pi", apptext.T("已安装 %s，npm 最新版 %s。", info.PiVersion, pi.Latest), prefix+"-pi",
+				[]core.Node{text(apptext.T("pi 运行时 · 来源：npm"), prefix+"-pi-source")},
+				[]core.Node{ui.Button{Text: label, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: prefix + "-pi-open",
 					OnPress: func() { a.openUpdateSettings("env") }},
 					ui.Button{Text: apptext.T("发布记录"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: prefix + "-pi-releases",
 						OnPress: func() { a.cx.OpenURL("https://github.com/badlogic/pi-mono/releases", nil) }}}))

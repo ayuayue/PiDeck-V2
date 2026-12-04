@@ -1,4 +1,9 @@
 {
+  "可用更新": "Available updates",
+  "PiDeck 应用 · 来源：GitHub Releases": "PiDeck app · Source: GitHub Releases",
+  "pi 运行时 · 来源：npm": "pi runtime · Source: npm",
+  "前往关于更新": "Update in About",
+  "前往运行环境更新": "Update in Runtime",
   "自动导入模型失败：%s；可点“拉取模型”重试。": "Could not import models automatically: %s. Select “Fetch models” to retry.",
   "模型目录已同步；新增 %d 个。": "Model catalog synced; %d new models.",
   "TokenDance 目录中没有可用的 OpenAI 兼容模型。": "The TokenDance catalog has no available OpenAI-compatible models.",

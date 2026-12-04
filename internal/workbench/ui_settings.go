@@ -123,6 +123,7 @@ func (a *app) settingsPane() core.Node {
 		}},
 		// content
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+			a.settingsUpdateGuidance(),
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				_ = a.langRev.Get()
 				sec := settingsSections()[0]

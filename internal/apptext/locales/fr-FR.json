@@ -1,4 +1,9 @@
 {
+  "可用更新": "Mises à jour disponibles",
+  "PiDeck 应用 · 来源：GitHub Releases": "Application PiDeck · Source : GitHub Releases",
+  "pi 运行时 · 来源：npm": "Environnement pi · Source : npm",
+  "前往关于更新": "Mettre à jour dans À propos",
+  "前往运行环境更新": "Mettre à jour dans Environnement",
   "自动导入模型失败：%s；可点“拉取模型”重试。": "Échec de l’importation automatique des modèles : %s. Cliquez sur « Récupérer les modèles » pour réessayer.",
   "模型目录已同步；新增 %d 个。": "Catalogue synchronisé ; %d nouveaux modèles.",
   "TokenDance 目录中没有可用的 OpenAI 兼容模型。": "Le catalogue TokenDance ne contient aucun modèle compatible OpenAI disponible.",
