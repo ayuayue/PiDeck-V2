@@ -51,6 +51,47 @@ func (s *store) readContinuationHistory(ctx context.Context, m sessionContinuati
 	return history, nil
 }
 
+// History loading validates persisted switch metadata without recovering it.
+// Read the display journal even when pending is corrupt so its good prefix
+// remains available. Only the metadata lock is taken; no native/runtime writer
+// is claimed, and no phase, binding or pending pointer is changed.
+func (s *store) readContinuationHistoryForLoad(ctx context.Context, m sessionContinuation) ([]turn, error) {
+	history, historyErr := s.readContinuationHistory(ctx, m)
+	return history, errors.Join(historyErr, s.checkContinuationHistorySwitch(ctx, m))
+}
+
+func (s *store) checkContinuationHistorySwitch(ctx context.Context, m sessionContinuation) error {
+	s.continuationMu.Lock()
+	defer s.continuationMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	lease, err := s.lockContinuationMetadata(ctx, m.SessionID)
+	if err != nil {
+		return err
+	}
+	defer lease.Close()
+	root, err := s.continuationRoot(false)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	current, err := readContinuationManifest(root, m.SessionID)
+	if err != nil {
+		return err
+	}
+	if current.Revision != m.Revision {
+		return errContinuationConflict
+	}
+	if current.PendingHandoffID == "" {
+		return nil
+	}
+	if _, err := readContinuationSwitch(root, m.SessionID); err != nil {
+		return fmt.Errorf("read pending continuation switch: %w", err)
+	}
+	return nil
+}
+
 func (a *app) loadContinuationHistory(s *session) {
 	if s.continuation == nil || s.historyLoading || s.loaded.GetUntracked() {
 		return
@@ -59,7 +100,7 @@ func (a *app) loadContinuationHistory(s *session) {
 	generation, st, manifest := s.historyGeneration, a.st, *s.continuation
 	s.historyLoading = true
 	go func() {
-		history, err := st.readContinuationHistory(a.lifetime, manifest)
+		history, err := st.readContinuationHistoryForLoad(a.lifetime, manifest)
 		a.cx.Post(func() {
 			if a.st != st || a.byID[s.ID] != s || s.deleting || s.historyGeneration != generation ||
 				s.continuation == nil || s.continuation.Revision != manifest.Revision {
