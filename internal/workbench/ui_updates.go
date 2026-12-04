@@ -91,7 +91,7 @@ func (a *app) settingsUpdateGuidance() core.Node {
 				apptext.T("pi 运行时 · 来源：npm"), apptext.T("前往运行环境更新"), "env"))
 		}
 		return core.Scroll{TestID: "settings-update-guidance", Style: core.Style{MaxHeight: core.Pct(40), MinHeight: core.Pt(0), FlexShrink: core.Shrink(1), Margin: core.Edges{Top: 12, Right: 20, Left: 20}},
-			Children: []core.Node{core.View{Style: core.Style{Gap: 8, Padding: core.All(12), CornerRadius: 8, MinWidth: core.Pt(0)},
+			Children: []core.Node{core.View{Style: core.Style{Gap: 8, Padding: core.All(12), Margin: core.Edges{Right: scrollbarGutter}, CornerRadius: 8, MinWidth: core.Pt(0)},
 				StyleFunc: func() core.Style {
 					return core.Style{Background: colors.Inset(), BorderWidth: 1, BorderColor: colors.AccentFill()}
 				}, Children: rows}}}

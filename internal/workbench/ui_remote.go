@@ -204,7 +204,7 @@ func (a *app) settingsRemote() core.Node {
 				relayMark = viewkit.ActivityIndicator(viewkit.PanelMicroSize, func() string { return relayStatus }, "remote-relay-progress", a.reduceEffects.Get)
 			}
 			return core.View{
-				Style: core.Style{Padding: core.Edges{Top: 6, Bottom: 20, Right: 2}, Gap: 0},
+				Style: core.Style{Padding: core.Edges{Top: 6, Bottom: 20, Right: scrollbarGutter}, Gap: 0},
 				Children: []core.Node{
 					setGroup("服务",
 						setRow("远程访问", "让手机端连接这台电脑上的项目和会话；关闭后所有手机连接立即断开。",

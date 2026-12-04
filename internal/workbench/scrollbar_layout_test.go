@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/nsgo-dev/nsgo/ui/chat"
 )
 
@@ -26,6 +28,52 @@ func TestSettingsControlsLeaveScrollbarGutter(t *testing.T) {
 		}
 	}
 	shot(screen, "73-settings-scrollbar-gutter")
+}
+
+func TestRemoteSettingsLeaveScrollbarGutter(t *testing.T) {
+	built, screen := startNativeSettingsApp(t)
+	screen.Resize(960, 600)
+	onNativeUI(t, screen, built, func() {
+		built.openSettingsPane()
+		built.settingsTab.Set("remote")
+	})
+	const page = "id:settings-page"
+	screen.WaitFor("id:remote-enabled", 5*time.Second)
+	screen.Scroll(page, 240)
+	if screen.Find(page).Offset.Y <= 0 {
+		t.Fatal("fixture must overflow the remote settings viewport")
+	}
+	for _, selector := range []string{"id:remote-enabled", "id:remote-public-apply", "id:remote-relay"} {
+		screen.ScrollIntoView(selector)
+		settingsScrollbarGutter(t, screen.Find(page).Bounds(), screen.Find(selector))
+	}
+}
+
+func TestSettingsUpdateCardLeavesScrollbarGutter(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless updater snapshot coverage")
+	}
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("PIDECK_V2_HOME", t.TempDir())
+	t.Setenv("PIDECK_V2_PI_CONFIG", t.TempDir())
+	var built *app
+	screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		built = newApp(cx)
+		built.settingsTab.Set("general")
+		return built.settingsPane()
+	}, nsgotest.Size(960, 600), nsgotest.Environment(core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop}),
+		nsgotest.UpdaterState(core.UpdaterState{Managed: core.UpdaterSelf, Available: "9.9.0"}))
+	t.Cleanup(built.closeDiag)
+	settingsScrollbarGutter(t, screen.Find("id:settings-update-guidance").Bounds(), screen.Find("id:settings-update-app-open"))
+}
+
+func settingsScrollbarGutter(t *testing.T, viewport core.Bounds, control *nsgotest.View) {
+	t.Helper()
+	bounds := control.Bounds()
+	gap := viewport.Origin.X + viewport.Size.Width - bounds.Origin.X - bounds.Size.Width
+	if bounds.Size.Width <= 0 || bounds.Origin.X < viewport.Origin.X || gap < scrollbarGutter-1 {
+		t.Errorf("control leaves %.1fpt at the scrollbar edge, want at least %dpt: control=%v viewport=%v", gap, scrollbarGutter-1, bounds, viewport)
+	}
 }
 
 func TestProcessAndToolOutputLeaveScrollbarGutter(t *testing.T) {
