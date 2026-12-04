@@ -294,6 +294,16 @@ type piLocalTools struct {
 }
 
 func startPi(t target, piPath, dir, appSessions, id, sessionFile string, onEvent func(piEvent), onUI func(uiRequest), onExit func(error), local ...piLocalTools) (*piClient, error) {
+	cmd, err := buildPiCommand(t, piPath, dir, appSessions, id, sessionFile, local...)
+	if err != nil {
+		return nil, err
+	}
+	return startPiCommand(cmd, hooks{onEvent: onEvent, onUI: onUI, onExit: onExit})
+}
+
+// Build once so continuation startup can freeze the same command and environment
+// as an ordinary session before publishing its prepared handoff.
+func buildPiCommand(t target, piPath, dir, appSessions, id, sessionFile string, local ...piLocalTools) (*exec.Cmd, error) {
 	if piPath == "" {
 		piPath = "pi"
 	}
@@ -344,6 +354,10 @@ func startPi(t target, piPath, dir, appSessions, id, sessionFile string, onEvent
 		// client keeps using the proxy.
 		cmd.Env = append(cmd.Env, piProxyScopeEnv+"="+piProxyScopeModelOnly)
 	}
+	return cmd, nil
+}
+
+func startPiCommand(cmd *exec.Cmd, callbacks hooks) (*piClient, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -362,7 +376,7 @@ func startPi(t target, piPath, dir, appSessions, id, sessionFile string, onEvent
 
 	c := &piClient{cmd: cmd, in: stdin, pending: map[string]chan response{},
 		stderr: &ringBuffer{limit: 64 << 10}}
-	c.hooks.Store(hooks{onEvent: onEvent, onUI: onUI, onExit: onExit})
+	c.hooks.Store(callbacks)
 
 	go c.read(stdout)
 	go func() { _, _ = io.Copy(c.stderr, stderr) }()
