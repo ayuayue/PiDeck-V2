@@ -266,15 +266,14 @@ func (a *app) turnActivity(s *session, t func() turn) string {
 
 // groupActive is what a group is doing now: the row it holds that is still
 // running, or the thought pi is still writing. Everything else in the group
-// is done, so a group with nothing live reports nothing: the header then
-// keeps its counts only.
+// is done, so a group with nothing live reports nothing.
 func groupActive(s *session, t func() turn, node processNode) (run toolRun, thinking bool, ok bool) {
 	for i := len(node.members) - 1; i >= 0; i-- {
 		m := node.members[i]
 		src := stepSource{s: s, turn: t, id: func() string { return m.step }}
 		runs := blockRuns(src, m.part)
 		for j := len(runs) - 1; j >= 0; j-- {
-			if runs[j].Status == chat.Running {
+			if runs[j].Status == chat.Running || runs[j].Status == chat.Waiting {
 				return runs[j], false, true
 			}
 		}
@@ -299,39 +298,61 @@ func activeTextOf(s *session, t func() turn, node processNode) string {
 		return apptext.T("正在思考")
 	}
 	detail := shorten(run.Detail, 60)
-	phrase := runningPhrase(run.Action)
+	phrase := processActivityRunningLabel(processActivityForTool(run))
 	if detail != "" {
 		return phrase + " " + detail
 	}
 	return phrase
 }
 
-// runningPhrase says a tool's action as it happens. The action labels the
-// row uses are nouns (运行 is a runtime elsewhere), so each one has a
-// phrase of its own; an unknown tool — its name is its action — falls back
-// to the generic one.
-func runningPhrase(action string) string {
-	switch action {
-	case "读取":
-		return apptext.T("正在读取文件")
-	case "写入":
-		return apptext.T("正在写入文件")
-	case "编辑":
-		return apptext.T("正在编辑文件")
-	case "运行":
-		return apptext.T("正在运行命令")
-	case "列目录":
-		return apptext.T("正在列出目录")
-	case "查找", "搜索":
-		return apptext.T("正在搜索")
-	case "联网搜索":
-		return apptext.T("正在联网搜索")
-	case "抓取":
-		return apptext.T("正在抓取网页")
-	case "子代理", "工作流":
-		return apptext.T("正在协调子代理")
+func (a *app) processGroupActivity(s *session, t func() turn, node processNode) []processActivityCount {
+	runs := make([]toolRun, 0)
+	for _, member := range node.members {
+		src := stepSource{s: s, turn: t, id: func() string { return member.step }}
+		runs = append(runs, blockRuns(src, member.part)...)
 	}
-	return apptext.T("正在调用工具")
+	return processActivityCounts(runs)
+}
+
+func (a *app) processGroupCurrentActivity(s *session, t func() turn, node processNode) processActivityKind {
+	run, thinking, ok := groupActive(s, t, node)
+	if ok {
+		if thinking {
+			return ""
+		}
+		return processActivityForTool(run)
+	}
+	return ""
+}
+
+func (a *app) processGroupActiveDetail(s *session, t func() turn, node processNode) string {
+	run, thinking, ok := groupActive(s, t, node)
+	if !ok || thinking {
+		return ""
+	}
+	return shorten(run.Detail, 60)
+}
+
+func (a *app) processGroupRunning(s *session, t func() turn, node processNode) bool {
+	if !t().running() {
+		return false
+	}
+	nodes := processNodes(a.processItems(s, t))
+	for index := len(nodes) - 1; index >= 0; index-- {
+		candidate := nodes[index]
+		if candidate.kind == processGroup && !groupPresent(s, t, candidate) {
+			continue
+		}
+		return candidate.id == node.id
+	}
+	return false
+}
+
+func processGroupTitleLabel(running bool, current processActivityKind, counts []processActivityCount) string {
+	if running {
+		return processActivityRunningLabel(current)
+	}
+	return processActivityDoneLabel(counts)
 }
 
 // groupPresent reports whether a group holds anything to show: thinking or
@@ -420,8 +441,11 @@ func (a *app) processGroup(s *session, t func() turn, node func() processNode, l
 			return s.procOpen(key, auto())
 		}
 		title := func() string {
-			parts := []string{apptext.T("执行过程")}
 			n := node()
+			counts := a.processGroupActivity(s, t, n)
+			running := a.processGroupRunning(s, t, n)
+			label := processGroupTitleLabel(running, a.processGroupCurrentActivity(s, t, n), counts)
+			parts := []string{label}
 			count := 0
 			for _, m := range n.members {
 				count += len(blockRuns(src(m), m.part))
@@ -434,18 +458,14 @@ func (a *app) processGroup(s *session, t func() turn, node func() processNode, l
 			}
 			return strings.Join(parts, " · ")
 		}
-		// active is what the turn is doing in this group now, shown while the
-		// group is its newest and the turn is still working: a thought being
-		// written or a call that runs, so the header never says the same thing
-		// whatever pi is up to.
 		active := func() bool {
-			if !auto() {
+			if !a.processGroupRunning(s, t, node()) || open() {
 				return false
 			}
 			_, _, ok := groupActive(s, t, node())
-			return ok
+			return ok && a.processGroupActiveDetail(s, t, node()) != ""
 		}
-		activeLabel := func() string { return activeTextOf(s, t, node()) }
+		activeLabel := func() string { return a.processGroupActiveDetail(s, t, node()) }
 		header := base.Button{
 			Expanded:  open,
 			LabelFunc: title,
@@ -464,8 +484,6 @@ func (a *app) processGroup(s *session, t func() turn, node func() processNode, l
 					StyleFunc: func() core.Style {
 						return core.Style{FontSize: a.readingRowFont(), LineHeight: a.readingRowLine(), Color: colors.Muted()}
 					}},
-				// What the turn is doing now reads beside the counts, in its own
-				// tone: the counts say how much, this says what is happening.
 				core.Show{When: active, Then: func(*core.Scope) core.Node {
 					return core.Text{ContentFunc: activeLabel, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 						Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)},

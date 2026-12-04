@@ -98,7 +98,7 @@ func TestThinkingTurnUsesOneActivityIndicator(t *testing.T) {
 	const live = "id:transcript-turn-motion-live"
 	const progress = live + " >> role:progressbar"
 	a, screen, s := thinkingChatMotionFixture(t, nsgotest.ManualFrames())
-	screen.Find(live + ` >> id:process-g:motion-live-m0/p0 >> text:"正在思考"`)
+	screen.Find(live + ` >> id:process-g:motion-live-m0/p0 >> text:"正在分析请求 · 1 次思考"`)
 	screen.Find(live + ` >> text:"Checking the next operation."`)
 	if got := len(screen.QueryMounted(progress)); got != 1 {
 		t.Fatalf("live thinking mounts %d progress indicators, want 1", got)

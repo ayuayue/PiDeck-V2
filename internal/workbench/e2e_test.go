@@ -232,15 +232,16 @@ func TestToolTurn(t *testing.T) {
 	// read a tool count, so each is pressed by what only it says.
 	waitApp(app, "id:turn-fold", 180*time.Second)
 	app.Press("id:turn-fold")
-	waitApp(app, "text:执行过程", 10*time.Second)
-	app.Press("text:执行过程")
+	waitApp(app, "text:已读取文件", 10*time.Second)
+	app.Press("text:已读取文件")
 	app.Advance(200 * time.Millisecond)
-	app.WaitFor("role:button 读取", 5*time.Second)
-	// The row is its own button; the output is inside it once open.
-	output := `role:button 读取 >> text:"hello tool"`
-	app.Press("role:button 读取")
+	app.WaitFor("label:读取 note.txt", 5*time.Second)
+	// The accessible label includes the target, which stays unique if the
+	// agent reads other files before the requested note.
+	output := `label:读取 note.txt >> text:"hello tool"`
+	app.Press("label:读取 note.txt")
 	if !waitQuiet(app, output, 3*time.Second) {
-		app.Press("role:button 读取")
+		app.Press("label:读取 note.txt")
 	}
 	app.WaitFor(output, 10*time.Second)
 	app.Advance(300 * time.Millisecond)

@@ -88,7 +88,8 @@ func TestProcessHeaderReadingScale(t *testing.T) {
 				screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 					cx.SetTheme(viewkit.Theme())
 					a = &app{cx: cx, chatFont: core.NewSignal(cx, font), chatLine: core.NewSignal(cx, 1.6)}
-					s := &session{uiSeq: core.NewSignal(cx, 0)}
+					s := &session{uiSeq: core.NewSignal(cx, 0), streamText: core.NewSignal(cx, ""),
+						streamThinking: core.NewSignal(cx, ""), liveTools: core.NewSignalFunc(cx, []toolRun(nil), nil)}
 					tr := turn{ID: "turn", Status: chat.Running, Steps: []turnStep{{ID: "step", Start: time.Now(), Tools: []toolRun{{CallID: "call", Action: "读取", Detail: strings.Repeat("long-file-name-", 8), Status: chat.Running}}}}}
 					node := processNodes([]processItem{blockItem("step", 0)})[0]
 					// Keep the group folded so the regression measures the header independently.

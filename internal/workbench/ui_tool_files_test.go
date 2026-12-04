@@ -52,8 +52,8 @@ func TestToolImagesStayCompactAndOpenDialog(t *testing.T) {
 			Content: marshal([]piContent{{Type: "image", Data: base64.StdEncoding.EncodeToString(assets.LogoPNG)}})},
 	}
 	onNativeUI(t, screen, a, func() { s.turns.Set(turnsFromMessages(messages)) })
-	screen.WaitFor("text:执行过程", 5*time.Second)
-	screen.Press("text:执行过程")
+	screen.WaitFor("text:已读取文件并已调用工具", 5*time.Second)
+	screen.Press("text:已读取文件并已调用工具")
 	screen.WaitFor("id:tool-file-thumbnail", 5*time.Second)
 	screen.WaitFor("id:transcript-image-tile", 5*time.Second)
 	if got := len(screen.Query("id:tool-file-card")); got != 1 {

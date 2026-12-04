@@ -35,7 +35,7 @@ func TestReplyKeepsAllProseVisible(t *testing.T) {
 		t.Fatal("the folded process exposed thinking or tool output")
 	}
 	screen.Press("id:turn-fold")
-	screen.WaitFor("text:执行过程 · 1 次思考", 5*time.Second)
+	screen.WaitFor("text:已完成分析 · 1 次思考", 5*time.Second)
 	if got := len(screen.Query("text:First part of the answer")); got != 1 {
 		t.Fatalf("expanding the process rendered the earlier answer %d times, want 1", got)
 	}

@@ -102,14 +102,14 @@ func TestTurnProcessGroupsOneRunOnScreen(t *testing.T) {
 	})
 	screen.WaitFor("text:读完了", 5*time.Second)
 	screen.Press("text:6 个工具调用")
-	screen.WaitFor("text:执行过程 · 6 个工具调用 · 3 次思考", 5*time.Second)
-	if got := len(screen.Query("text:执行过程 · 6 个工具调用 · 3 次思考")); got != 1 {
+	screen.WaitFor("text:已读取文件 · 6 个工具调用 · 3 次思考", 5*time.Second)
+	if got := len(screen.Query("text:已读取文件 · 6 个工具调用 · 3 次思考")); got != 1 {
 		t.Fatalf("the run heads %d groups, want 1", got)
 	}
-	if got := len(screen.Query("text:执行过程 · 2 个工具调用")); got != 0 {
+	if got := len(screen.Query("text:已读取文件 · 2 个工具调用")); got != 0 {
 		t.Fatalf("a message head a group of its own: %d", got)
 	}
-	screen.Press("text:执行过程 · 6 个工具调用 · 3 次思考")
+	screen.Press("text:已读取文件 · 6 个工具调用 · 3 次思考")
 	screen.WaitUntil(5*time.Second, func() bool { return len(screen.Query("label:读取 readme.md")) == 6 })
 }
 
@@ -132,9 +132,9 @@ func TestTurnProcessSplitsAtProse(t *testing.T) {
 	})
 	screen.WaitFor("text:做完了", 5*time.Second)
 	screen.Press("text:2 个工具调用")
-	screen.WaitFor("text:执行过程 · 1 个工具调用 · 1 次思考", 5*time.Second)
+	screen.WaitFor("text:已读取文件 · 1 个工具调用 · 1 次思考", 5*time.Second)
 	screen.WaitFor("text:我看看另一个文件", 5*time.Second)
-	if got := len(screen.Query(`text:"执行过程 · 1 个工具调用"`)); got != 1 {
+	if got := len(screen.Query(`text:"已读取文件 · 1 个工具调用"`)); got != 1 {
 		t.Fatalf("the calls after the prose head %d groups, want 1", got)
 	}
 }
@@ -155,9 +155,9 @@ func TestRunningTurnKeepsItsGroupOpen(t *testing.T) {
 	})
 	// The turn is running, so its newest group — the calls after the prose it
 	// said — opens by itself; the group it moved past stays closed.
-	screen.WaitFor("text:执行过程 · 1 个工具调用", 5*time.Second)
+	screen.WaitFor("text:正在分析请求 · 1 个工具调用", 5*time.Second)
 	screen.WaitFor("label:读取 readme.md", 5*time.Second)
-	if got := len(screen.Query("text:执行过程 · 1 次思考")); got != 1 {
+	if got := len(screen.Query("text:已完成分析 · 1 次思考")); got != 1 {
 		t.Fatalf("the group it moved past is not headed with its thinking: %d", got)
 	}
 
@@ -200,10 +200,9 @@ func TestRunningProcessGroupShowsNewToolMessages(t *testing.T) {
 			{Name: "read", CallID: "third", Action: "读取", Detail: "third.md", Status: chat.Running},
 		})
 	})
-	screen.WaitFor("text:执行过程 · 3 个工具调用", 5*time.Second)
+	screen.WaitFor("text:正在读取文件 · 3 个工具调用", 5*time.Second)
 	screen.WaitFor("label:读取 second.md", 5*time.Second)
 	screen.WaitFor("label:读取 third.md", 5*time.Second)
-	screen.WaitFor(`text:"正在读取文件 third.md"`, 5*time.Second)
 }
 
 // An open group reads in a window of its own: many calls do not push the
@@ -225,8 +224,8 @@ func TestProcessGroupBodyIsBounded(t *testing.T) {
 	})
 	screen.WaitFor("text:都读完了", 5*time.Second)
 	screen.Press("text:40 个工具调用")
-	screen.WaitFor("text:执行过程 · 40 个工具调用 · 1 次思考", 5*time.Second)
-	screen.Press("text:执行过程 · 40 个工具调用 · 1 次思考")
+	screen.WaitFor("text:已读取文件 · 40 个工具调用 · 1 次思考", 5*time.Second)
+	screen.Press("text:已读取文件 · 40 个工具调用 · 1 次思考")
 	scrollProcessToEnd(t, screen)
 	screen.WaitFor("label:读取 file-39.md", 5*time.Second)
 	// The rows live in a scroll view the window bounds, so the calls a group
@@ -307,7 +306,7 @@ func TestLiveGroupBodyFollowsItsNewestRow(t *testing.T) {
 	readAt := held[0].Offset.Y
 	onNativeUI(t, screen, built, func() { sess.turns.Set([]turn{liveTurn(80)}) })
 	// The new tail is offscreen while the reader stays earlier in the group.
-	screen.WaitFor("text:执行过程 · 80 个工具调用 · 1 次思考", 5*time.Second)
+	screen.WaitFor("text:80 个工具调用 · 1 次思考", 5*time.Second)
 	if body := screen.Query("id:process-body"); len(body) != 1 {
 		t.Fatalf("open bodies = %d, want 1", len(body))
 	} else if d := body[0].Offset.Y - readAt; d > 1 || d < -1 {
@@ -340,7 +339,7 @@ func TestProcessHeaderSaysWhatRunsNow(t *testing.T) {
 		sess.turns.Set([]turn{run})
 		sess.runningSig.Set(true)
 	})
-	screen.WaitFor(`text:"正在读取文件 readme.md"`, 5*time.Second)
+	screen.WaitFor("text:正在读取文件 · 1 个工具调用", 5*time.Second)
 
 	// The call finished and pi is thinking again: the same header follows.
 	onNativeUI(t, screen, built, func() {
@@ -350,12 +349,11 @@ func TestProcessHeaderSaysWhatRunsNow(t *testing.T) {
 		sess.turns.Set([]turn{next})
 		sess.streamThinking.Set("再想想。")
 	})
-	screen.WaitFor(`text:"正在思考"`, 5*time.Second)
-	if screen.Exists(`text:"正在读取文件 readme.md"`) {
+	screen.WaitFor("text:正在分析请求 · 1 个工具调用 · 1 次思考", 5*time.Second)
+	if screen.Exists("text:正在读取文件 · 1 个工具调用") {
 		t.Fatal("a finished call is still reported as running")
 	}
 
-	// Once it answered and ended, the counts stand alone again.
 	onNativeUI(t, screen, built, func() {
 		done := run
 		done.Status = chat.Completed
@@ -368,12 +366,12 @@ func TestProcessHeaderSaysWhatRunsNow(t *testing.T) {
 		sess.turns.Set([]turn{done})
 		sess.runningSig.Set(false)
 	})
-	screen.WaitForGone(`text:"正在思考"`, 5*time.Second)
+	screen.WaitForGone("text:正在分析请求 · 1 个工具调用 · 1 次思考", 5*time.Second)
 	// The finished turn folds its work behind its summary row; opening it
 	// shows the group with its counts and nothing running.
 	screen.WaitFor("id:turn-fold", 5*time.Second)
 	screen.Press("id:turn-fold")
-	screen.WaitFor("text:执行过程 · 1 个工具调用 · 1 次思考", 5*time.Second)
+	screen.WaitFor("text:已读取文件 · 1 个工具调用 · 1 次思考", 5*time.Second)
 }
 
 // A call that runs says how long it has been running, and the figure keeps
@@ -430,7 +428,7 @@ func TestProcessRowsShareOneColumn(t *testing.T) {
 	})
 	screen.WaitFor("text:读完了", 5*time.Second)
 	screen.Press("text:2 个工具调用")
-	screen.Press("text:执行过程 · 2 个工具调用 · 1 次思考")
+	screen.Press("text:已读取文件并执行了命令 · 2 个工具调用 · 1 次思考")
 	screen.WaitFor(`text:"思考"`, 5*time.Second)
 
 	thought := screen.Find(`text:"思考"`).Bounds()
