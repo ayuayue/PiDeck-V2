@@ -101,6 +101,9 @@ func applyModelEntry(entry map[string]any, m modelConfig) {
 	} else {
 		delete(entry, "reasoning")
 	}
+	if m.ThinkingLevelMap != nil && validThinkingLevelMap(m.ThinkingLevelMap) {
+		entry["thinkingLevelMap"] = cloneAdvancedMap(m.ThinkingLevelMap)
+	}
 	input, _ := entry["input"].([]any)
 	kept := make([]any, 0, len(input)+1)
 	for _, value := range input {

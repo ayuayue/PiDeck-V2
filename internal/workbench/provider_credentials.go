@@ -142,6 +142,7 @@ func readCatalogProviders() []providerConfig {
 			mc.MaxTokens = intField(m["maxTokens"])
 			mc.Reasoning, _ = m["reasoning"].(bool)
 			mc.Images = inputHasImage(m["input"])
+			mc.ThinkingLevelMap, _ = m["thinkingLevelMap"].(map[string]any)
 			mc.Cost = readModelCost(m["cost"])
 			mc.Compat = readCompat(m["compat"], compatFlags)
 			if mc.ID == "" {

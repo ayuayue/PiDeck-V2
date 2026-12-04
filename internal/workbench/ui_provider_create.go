@@ -67,8 +67,17 @@ func (a *app) providerCreateDialog(cx *core.Scope) core.Node {
 			problem.Set(apptext.T("供应商 ID 已存在。请打开现有供应商进行配置。"))
 			return
 		}
+		if p, ok := a.providerInfoOf(preset.GetUntracked()); ok && p.Builtin && p.ID == cfg.ID {
+			cfg.Models = append([]modelConfig(nil), p.Models...)
+		}
 		if modelID := strings.TrimSpace(model.GetUntracked()); modelID != "" {
-			cfg.Models = []modelConfig{{ID: modelID}}
+			found := false
+			for _, m := range cfg.Models {
+				found = found || m.ID == modelID
+			}
+			if !found {
+				cfg.Models = append(cfg.Models, modelConfig{ID: modelID})
+			}
 		}
 		saving.Set(true)
 		problem.Set("")

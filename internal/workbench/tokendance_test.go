@@ -14,8 +14,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 // jsonQuote is a JSON string for a value a test writes by hand.
@@ -237,28 +235,27 @@ func TestTokenDanceError(t *testing.T) {
 // TestTokenDanceSettingsRows checks the account block and its dialogs open
 // from the settings page.
 func TestTokenDanceSettingsRows(t *testing.T) {
-	if nsgotest.Target() != "" {
-		t.Skip("driven headless; a platform run is for pixels")
-	}
-	home := t.TempDir()
-	cfgDir := t.TempDir()
-	t.Setenv("PIDECK_V2_HOME", home)
-	t.Setenv("PIDECK_V2_PI_CONFIG", cfgDir)
-	t.Setenv("PI_CODING_AGENT_DIR", cfgDir)
-	app := nsgotest.Start(t, Root, nsgotest.Size(1280, 860))
-	app.Press("label:设置")
-	app.WaitFor("id:settings-tab-models", 10*time.Second)
-	app.Press("id:settings-tab-models")
+	a, app := startNativeSettingsApp(t)
+	onNativeUI(t, app, a, func() {
+		a.openSettingsPane()
+		a.openSettingsSection("models")
+	})
 	app.WaitFor("id:td-key-open", 20*time.Second)
+	app.Screenshot("models-settings/tokendance-account")
 	app.Press("id:td-key-open")
 	app.WaitFor("id:td-key", 5*time.Second)
 	app.Press("id:td-key-save")
 	app.WaitFor("text:先填 API Key。", 5*time.Second)
+	app.Screenshot("models-settings/tokendance-key-validation")
 	app.Press("label:取消")
 	app.WaitForGone("id:td-key", 5*time.Second)
 	app.Press("id:td-recharge-open")
 	app.WaitFor("id:td-recharge", 5*time.Second)
 	app.Press("id:td-pay-amount-30")
+	app.Screenshot("models-settings/tokendance-recharge")
 	app.Press("id:td-pay-close")
 	app.WaitForGone("id:td-recharge", 5*time.Second)
+	app.Resize(1024, 768)
+	app.ScrollIntoView("id:td-login")
+	app.Screenshot("models-settings/tokendance-account-narrow")
 }

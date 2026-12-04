@@ -4,13 +4,14 @@ package workbench
 
 // TokenDance (词元跳动) is the gateway the app offers as a built-in
 // provider: one key covers the model catalog, the account's credit, and
-// topping the account up. Nothing here stores the key; the settings page
-// writes it into pi's own auth.json.
+// topping the account up. The key is stored beside its provider in pi's
+// models.json, matching the provider editor.
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -295,6 +296,8 @@ func tokenDanceKey() string {
 // it is not described there yet, with the compatibility flags this gateway
 // needs. An existing entry is left exactly as the user has it.
 func ensureTokenDanceProvider(apiKey string) error {
+	modelsFileMu.Lock()
+	defer modelsFileMu.Unlock()
 	path := modelsJSONPath()
 	if path == "" {
 		return fmt.Errorf("找不到 pi 的配置目录")
@@ -309,13 +312,22 @@ func ensureTokenDanceProvider(apiKey string) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	if root == nil {
+		return errors.New(apptext.T("models.json 不是有效的 JSON 对象。"))
+	}
 	providers, _ := root["providers"].(map[string]any)
 	if providers == nil {
+		if _, exists := root["providers"]; exists {
+			return errors.New(apptext.T("models.json 的 providers 必须是对象。"))
+		}
 		providers = map[string]any{}
 		root["providers"] = providers
 	}
 	apiKey = strings.TrimSpace(apiKey)
 	entry, _ := providers[tokenDanceProvider].(map[string]any)
+	if _, exists := providers[tokenDanceProvider]; exists && entry == nil {
+		return errors.New(apptext.T("models.json 中没有有效的供应商配置。"))
+	}
 	changed := false
 	if entry == nil {
 		entry = map[string]any{

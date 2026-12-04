@@ -163,7 +163,9 @@ type modelConfig struct {
 	// Images says the model takes image input; pi's input lists "text"
 	// and, when this is set, "image".
 	Images bool
-	Cost   modelCost
+	// ThinkingLevelMap maps user-facing thinking levels to the provider API.
+	ThinkingLevelMap map[string]any
+	Cost             modelCost
 	// Compat holds the compatibility flags the editor shows. A flag the
 	// file does not name is absent, which pi reads as auto-detect.
 	Compat map[string]bool
@@ -232,6 +234,7 @@ func readProviderConfigs() []providerConfig {
 				mc.MaxTokens = intField(m["maxTokens"])
 				mc.Reasoning, _ = m["reasoning"].(bool)
 				mc.Images = inputHasImage(m["input"])
+				mc.ThinkingLevelMap, _ = m["thinkingLevelMap"].(map[string]any)
 				mc.Cost = readModelCost(m["cost"])
 				mc.Compat = readCompat(m["compat"], compatFlags)
 				cfg.Models = append(cfg.Models, mc)

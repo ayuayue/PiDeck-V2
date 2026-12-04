@@ -1,4 +1,11 @@
 {
+  "自动导入模型失败：%s；可点“拉取模型”重试。": "Échec de l’importation automatique des modèles : %s. Cliquez sur « Récupérer les modèles » pour réessayer.",
+  "模型目录已同步；新增 %d 个。": "Catalogue synchronisé ; %d nouveaux modèles.",
+  "TokenDance 目录中没有可用的 OpenAI 兼容模型。": "Le catalogue TokenDance ne contient aucun modèle compatible OpenAI disponible.",
+  "浏览器授权或填入已有密钥，保存后自动导入模型。": "Autorisez l’accès dans le navigateur ou saisissez une clé existante. Les modèles sont importés automatiquement après l’enregistrement.",
+  "登录后自动导入 OpenAI 兼容模型，也可手动刷新；已有自定义模型保留。": "Les modèles compatibles OpenAI sont importés après la connexion. L’actualisation manuelle reste possible ; les modèles personnalisés sont conservés.",
+  "密钥和模型写入 pi 的 models.json，重启 Agent 后生效。": "La clé et les modèles sont enregistrés dans models.json de pi et prennent effet après le redémarrage de l’Agent.",
+  "浏览器确认授权后，应用会保存密钥并自动导入模型。": "Après l’autorisation dans le navigateur, l’application enregistre la clé et importe automatiquement les modèles.",
   "复制文件": "Copier le fichier",
   "复制文件失败": "Impossible de copier le fichier",
   "无效的快捷键": "Raccourci non valide",

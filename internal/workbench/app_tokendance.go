@@ -53,6 +53,9 @@ func (a *app) tdOpenKey() {
 // tdSaveKey checks the key against the account, then stores it beside the
 // provider in models.json, which is where pi's own editor puts it.
 func (a *app) tdSaveKey() {
+	if a.tdKeyBusy.GetUntracked() || a.tdModelBusy.GetUntracked() || a.tdLoginOpen.GetUntracked() {
+		return
+	}
 	key := strings.TrimSpace(a.tdKeyText.GetUntracked())
 	if key == "" {
 		a.tdKeyErr.Set(apptext.T("先填 API Key。"))
@@ -61,21 +64,25 @@ func (a *app) tdSaveKey() {
 	a.tdKeyBusy.Set(true)
 	go func() {
 		balance, err := fetchTokenDanceBalance(key)
+		if err == nil {
+			err = ensureTokenDanceProvider(key)
+		}
+		var added int
+		var modelErr error
+		if err == nil {
+			added, modelErr = installTokenDanceModels()
+		}
 		a.cx.Post(func() {
+			a.tdKeyBusy.Set(false)
 			if err != nil {
-				a.tdKeyBusy.Set(false)
 				a.tdKeyErr.Set(apptext.T("校验没通过：%s", err.Error()))
 				return
 			}
-			if err := ensureTokenDanceProvider(key); err != nil {
-				a.tdKeyBusy.Set(false)
-				a.tdKeyErr.Set(err.Error())
-				return
-			}
-			a.tdKeyBusy.Set(false)
 			a.tdKeyText.Set("")
+			a.tdKeyOpen.Set(false)
 			a.tdBalanceErr.Set("")
 			a.tdBalance.Set(apptext.T("剩余 %s · 已用 %s / 共 %s", yuan(balance.Left), yuan(balance.Used), yuan(balance.Credits)))
+			a.tdModelResult(added, modelErr)
 			a.toast(ui.ToastSuccess, "TokenDance 已就绪", apptext.T("余额 %s", yuan(balance.Left)))
 			a.loadAuth()
 			a.refreshProviders()
@@ -83,40 +90,31 @@ func (a *app) tdSaveKey() {
 	}()
 }
 
+// tdModelResult reports an import failure without discarding a valid login.
+func (a *app) tdModelResult(added int, err error) {
+	if err != nil {
+		a.tdModelMsg.Set(apptext.T("自动导入模型失败：%s；可点“拉取模型”重试。", err.Error()))
+		return
+	}
+	a.tdModelMsg.Set(apptext.T("模型目录已同步；新增 %d 个。", added))
+}
+
 // tdPullModels writes the platform's catalog into models.json.
 func (a *app) tdPullModels() {
+	if a.tdModelBusy.GetUntracked() || a.tdKeyBusy.GetUntracked() || a.tdLoginOpen.GetUntracked() {
+		return
+	}
 	a.tdModelBusy.Set(true)
 	a.tdModelMsg.Set(apptext.T("正在读取模型目录…"))
 	go func() {
-		catalog, err := fetchTokenDanceCatalog()
+		added, err := installTokenDanceModels()
 		a.cx.Post(func() {
+			a.tdModelBusy.Set(false)
 			if err != nil {
-				a.tdModelBusy.Set(false)
 				a.tdModelMsg.Set(apptext.T("读取失败：%s", err.Error()))
 				return
 			}
-			chat := chatModels(catalog)
-			if err := ensureTokenDanceProvider(""); err != nil {
-				a.tdModelBusy.Set(false)
-				a.tdModelMsg.Set(err.Error())
-				return
-			}
-			var existing []modelConfig
-			for _, cfg := range readProviderConfigs() {
-				if cfg.ID == tokenDanceProvider {
-					existing = cfg.Models
-					break
-				}
-			}
-			merged, added, updated, kept := tokenDanceMerge(existing, catalog)
-			if err := saveProviderModels(tokenDanceProvider, merged); err != nil {
-				a.tdModelBusy.Set(false)
-				a.tdModelMsg.Set(apptext.T("写入失败：%s", err.Error()))
-				return
-			}
-			a.tdModelBusy.Set(false)
-			a.tdModelMsg.Set(apptext.T("目录 %d 个模型，其中 %d 个能由这个供应商调用；新增 %d，更新 %d，保留 %d。",
-				len(catalog), len(chat), added, updated, kept))
+			a.tdModelMsg.Set(apptext.T("模型目录已同步；新增 %d 个。", added))
 			a.toast(ui.ToastSuccess, apptext.T("已拉取 %d 个模型", added), apptext.T("重启 Agent 后生效。"))
 			a.refreshProviders()
 		})
@@ -275,9 +273,14 @@ func (a *app) tdCloseRecharge() {
 // comes back on a loopback port, and the key it buys is written beside the
 // provider. No long-lived key is typed by hand.
 func (a *app) tdLogin() {
+	if a.tdLoginOpen.GetUntracked() || a.tdKeyBusy.GetUntracked() || a.tdModelBusy.GetUntracked() {
+		return
+	}
 	a.tdLoginState.Set(apptext.T("正在打开浏览器…"))
 	a.tdLoginOpen.Set(true)
+	a.tdModelBusy.Set(true)
 	go func() {
+		defer a.cx.Post(func() { a.tdModelBusy.Set(false) })
 		verifier, challenge, err := pkcePair()
 		if err != nil {
 			a.cx.Post(func() { a.tdLoginState.Set(err.Error()) })
@@ -314,9 +317,12 @@ func (a *app) tdLogin() {
 			a.cx.Post(func() { a.tdLoginState.Set(err.Error()) })
 			return
 		}
+		a.cx.Post(func() { a.tdLoginState.Set(apptext.T("正在读取模型目录…")) })
+		added, modelErr := installTokenDanceModels()
 		a.cx.Post(func() {
 			a.tdLoginCancel = nil
 			a.tdLoginOpen.Set(false)
+			a.tdModelResult(added, modelErr)
 			a.toast(ui.ToastSuccess, "TokenDance 已就绪", apptext.T("授权完成，Key 已写入 models.json。"))
 			a.tdRefresh()
 			a.refreshProviders()

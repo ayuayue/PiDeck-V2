@@ -32,7 +32,7 @@ func (a *app) tokenDanceGroup() core.Node {
 		if balance == "" {
 			balance = apptext.T("填入 API Key 后显示余额。")
 		}
-		busy := a.tdBusy.Get() || a.tdModelBusy.Get()
+		busy := a.tdBusy.Get() || a.tdModelBusy.Get() || a.tdKeyBusy.Get() || a.tdLoginOpen.Get()
 		control := func(label, testID string, on func()) core.Node {
 			return ui.Button{Text: label, Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: testID,
 				Disabled: func() bool { return busy }, OnPress: on}
@@ -46,13 +46,13 @@ func (a *app) tokenDanceGroup() core.Node {
 					control(apptext.T("刷新"), "td-balance-refresh", a.tdRefresh),
 				}}),
 			setDivider(),
-			setRow("API Key", apptext.T("在 tokendance.space 的「API 密钥」页创建；只写进 pi 的 auth.json。"),
+			setRow("API Key", apptext.T("浏览器授权或填入已有密钥，保存后自动导入模型。"),
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 					ui.Text(keyState, 10.5, ui.Medium, tone),
 					ui.Button{Text: apptext.T("登录…"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "td-login",
-						OnPress: a.tdLogin},
+						Disabled: func() bool { return busy }, OnPress: a.tdLogin},
 					ui.Button{Text: apptext.T("填入密钥…"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "td-key-open",
-						OnPress: a.tdOpenKey},
+						Disabled: func() bool { return busy }, OnPress: a.tdOpenKey},
 				}}),
 			setDivider(),
 			setRow("模型目录", a.tdModelHint(),
@@ -74,7 +74,7 @@ func (a *app) tdModelHint() string {
 	if msg := a.tdModelMsg.Get(); msg != "" {
 		return msg
 	}
-	return apptext.T("拉取平台目录，把 OpenAI 兼容的模型写进 models.json；目录里没有的条目保留。")
+	return apptext.T("登录后自动导入 OpenAI 兼容模型，也可手动刷新；已有自定义模型保留。")
 }
 
 // tdKeyDialog asks for the account's API key and checks it before saving.
@@ -94,7 +94,7 @@ func (a *app) tdKeyDialog() core.Node {
 			Open:         a.tdKeyOpen.Get,
 			OnOpenChange: func(open bool, _ base.Reason) { a.tdKeyOpen.Set(open) },
 			Title:        apptext.T("TokenDance API Key"),
-			Description:  apptext.T("密钥存在 pi 的 auth.json 里，重启 Agent 后 pi 就能用它。"),
+			Description:  apptext.T("密钥和模型写入 pi 的 models.json，重启 Agent 后生效。"),
 			TestID:       "td-key",
 			Style:        core.Style{Width: core.Pt(460)},
 			Children: []core.Node{core.View{Style: core.Style{Gap: 8}, Children: []core.Node{
@@ -225,7 +225,7 @@ func (a *app) tdLoginDialog() core.Node {
 			Open:         a.tdLoginOpen.Get,
 			OnOpenChange: func(open bool, _ base.Reason) { a.tdLoginStop() },
 			Title:        apptext.T("登录 TokenDance"),
-			Description:  apptext.T("浏览器里确认一次，应用会自动拿到 Key 并写进 models.json。"),
+			Description:  apptext.T("浏览器确认授权后，应用会保存密钥并自动导入模型。"),
 			TestID:       "td-login-dialog",
 			Style:        core.Style{Width: core.Pt(420)},
 			Children: []core.Node{core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{

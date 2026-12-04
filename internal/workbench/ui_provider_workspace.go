@@ -88,6 +88,9 @@ func (a *app) providerWorkspace() core.Node {
 					ui.Button{Text: apptext.T("管理 pi 登录与密钥"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "models-manage-credentials", OnPress: func() { a.openSettingsSection("credentials") }},
 					ui.Button{Text: apptext.T("高级：编辑 models.json"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "models-json-edit", OnPress: func() { a.openPiConfigFile("models.json") }},
 				}},
+				core.Show{When: func() bool { return !a.providerOpen.Get() || !h.embedded.Get() }, Then: func(*core.Scope) core.Node {
+					return a.tokenDanceGroup()
+				}},
 			}},
 		}}
 	})
