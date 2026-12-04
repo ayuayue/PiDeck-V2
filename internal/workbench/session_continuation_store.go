@@ -74,6 +74,14 @@ func (s *store) saveSessionContinuation(m sessionContinuation) (sessionContinuat
 		return m, err
 	}
 	defer root.Close()
+	return saveContinuationManifest(root, m)
+}
+
+// The caller holds continuationMu across any related handoff writes.
+func saveContinuationManifest(root *os.Root, m sessionContinuation) (sessionContinuation, error) {
+	if err := m.validate(); err != nil {
+		return m, err
+	}
 	previous, err := readContinuationManifest(root, m.SessionID)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return m, err
@@ -126,6 +134,9 @@ func (s *store) saveSessionContinuation(m sessionContinuation) (sessionContinuat
 		if !sourceFound {
 			return m, errors.New("handoff source segment is missing")
 		}
+	}
+	if err := validateContinuationPendingUpdate(root, previous, m); err != nil {
+		return m, err
 	}
 	if m.Revision == ^uint64(0) {
 		return m, errors.New("continuation revision exhausted")

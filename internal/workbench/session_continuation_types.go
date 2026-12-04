@@ -194,5 +194,5 @@ func (h continuationHandoff) validate() error {
 			return errors.New("invalid continuation history source")
 		}
 	}
-	return nil
+	return validateContinuationHandoffState(h)
 }

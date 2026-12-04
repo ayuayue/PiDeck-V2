@@ -1,0 +1,165 @@
+//go:build !js && !android && !ios
+
+package workbench
+
+import (
+	"context"
+	"errors"
+	"os"
+)
+
+// Tokens fence both metadata revisions and callbacks from an older switch.
+// They do not grant a native writer lease or permission to replay a request.
+type continuationSwitchToken struct {
+	SessionID        string
+	HandoffID        string
+	Generation       uint64
+	ManifestRevision uint64
+	HandoffRevision  uint64
+}
+
+type continuationSwitch struct {
+	Manifest sessionContinuation
+	Handoff  continuationHandoff
+}
+
+func (c continuationSwitch) token() continuationSwitchToken {
+	return continuationSwitchToken{SessionID: c.Manifest.SessionID, HandoffID: c.Handoff.ID,
+		Generation: c.Handoff.Generation, ManifestRevision: c.Manifest.Revision, HandoffRevision: c.Handoff.Revision}
+}
+
+// A frozen, budgeted context must be built before reserving the transaction.
+// No native call is allowed until the prepared handoff and its manifest pointer
+// are durable. Failure may leave an unreferenced handoff, never a send permit.
+func (s *store) prepareContinuationSwitch(ctx context.Context, revision uint64, h continuationHandoff) (continuationSwitch, error) {
+	var c continuationSwitch
+	if err := h.validate(); err != nil {
+		return c, err
+	}
+	if h.Revision != 0 || h.Phase != continuationPrepared {
+		return c, errors.New("switch requires a fresh prepared context")
+	}
+	if err := validateContinuationSwitchContext(h); err != nil {
+		return c, err
+	}
+	s.continuationMu.Lock()
+	defer s.continuationMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
+	root, err := s.continuationRoot(false)
+	if err != nil {
+		return c, err
+	}
+	defer root.Close()
+	c.Manifest, err = readContinuationManifest(root, h.SessionID)
+	if err != nil {
+		return c, err
+	}
+	m := c.Manifest
+	if m.Revision != revision || m.PendingHandoffID != "" || m.ActiveSegmentID != h.SourceSegmentID {
+		return c, errContinuationConflict
+	}
+	for _, segment := range m.Segments {
+		if segment.ID == h.TargetSegmentID {
+			return c, errors.New("switch requires a new target segment")
+		}
+	}
+	if _, err := readContinuationHandoff(root, h.SessionID, h.ID); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return c, err
+		}
+		return c, errContinuationConflict
+	}
+	c.Handoff, err = saveContinuationHandoff(root, h)
+	if err != nil {
+		return c, err
+	}
+	m.PendingHandoffID = h.ID
+	c.Manifest, err = saveContinuationManifest(root, m)
+	return c, err
+}
+
+// The native adapter has already created the target and verified its scope.
+// Publish the native binding before target_ready. A crash between these writes
+// leaves a prepared, bound transaction which recovery can finish without any
+// native create or prompt call. Never delete the abandoned native session.
+func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSwitchToken, segment continuationSegment) (continuationSwitch, error) {
+	c, root, release, err := s.lockContinuationSwitch(ctx, token)
+	if err != nil {
+		return c, err
+	}
+	defer release()
+	if c.Handoff.Phase != continuationPrepared {
+		return c, errContinuationPhase
+	}
+	h := c.Handoff
+	b := segment.Binding
+	selection := continuationBackendSelection{Target: b.Target, Driver: b.Driver, Preset: b.Preset, Profile: b.Profile, Cwd: b.Cwd}
+	if segment.ID != h.TargetSegmentID || segment.HandoffID != h.ID || selection != h.Target ||
+		segment.FirstTurn != "" || segment.LastTurn != "" {
+		return c, errors.New("native target does not match the prepared switch")
+	}
+	for _, existing := range c.Manifest.Segments {
+		if existing.ID == segment.ID {
+			return c, errContinuationConflict
+		}
+	}
+	m := c.Manifest
+	m.Segments = append(m.Segments, segment)
+	m.ActiveSegmentID = segment.ID
+	c.Manifest, err = saveContinuationManifest(root, m)
+	if err != nil {
+		return c, err
+	}
+	h.Phase = continuationTargetReady
+	c.Handoff, err = saveContinuationHandoff(root, h)
+	return c, err
+}
+
+// The caller must hold the runtime/native lease, recheck source background work
+// and target capacity, then persist sending before writing to the transport.
+// Only a positive native acknowledgement may resolve delivery_unknown.
+func (s *store) advanceContinuationSwitch(ctx context.Context, token continuationSwitchToken, phase continuationHandoffPhase, nativeTurnID string) (continuationSwitch, error) {
+	c, root, release, err := s.lockContinuationSwitch(ctx, token)
+	if err != nil {
+		return c, err
+	}
+	defer release()
+	if phase == continuationTargetReady || c.Handoff.Phase == phase {
+		return c, errContinuationPhase
+	}
+	h := c.Handoff
+	h.Phase, h.NativeTurnID = phase, nativeTurnID
+	c.Handoff, err = saveContinuationHandoff(root, h)
+	if err != nil {
+		return c, err
+	}
+	return finishContinuationSwitch(root, c)
+}
+
+// This lock coordinates one host store only. Cross-process/native leases belong
+// to the runtime adapter, not to a metadata revision or a persisted phase.
+func (s *store) lockContinuationSwitch(ctx context.Context, token continuationSwitchToken) (continuationSwitch, *os.Root, func(), error) {
+	s.continuationMu.Lock()
+	release := s.continuationMu.Unlock
+	if err := ctx.Err(); err != nil {
+		release()
+		return continuationSwitch{}, nil, nil, err
+	}
+	root, err := s.continuationRoot(false)
+	if err != nil {
+		release()
+		return continuationSwitch{}, nil, nil, err
+	}
+	closeAll := func() { root.Close(); release() }
+	c, err := readContinuationSwitch(root, token.SessionID)
+	if err == nil && c.token() != token {
+		err = errContinuationConflict
+	}
+	if err != nil {
+		closeAll()
+		return c, nil, nil, err
+	}
+	return c, root, closeAll, nil
+}

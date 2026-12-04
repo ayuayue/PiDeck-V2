@@ -273,9 +273,16 @@ func TestSessionContinuationHandoffCommitOrderAndFrozenPayload(t *testing.T) {
 	if _, err := st.saveSessionHandoff(changed); err == nil {
 		t.Fatal("frozen request was changed")
 	}
+	for _, phase := range []continuationHandoffPhase{continuationTargetReady, continuationSending} {
+		h.Phase = phase
+		h, err = st.saveSessionHandoff(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	h.Phase, h.NativeTurnID = continuationAccepted, "native-turn-4"
 	next, err := st.saveSessionHandoff(h)
-	if err != nil || next.Revision != 2 {
+	if err != nil || next.Revision != 4 {
 		t.Fatalf("acknowledgement save = %+v, %v", next, err)
 	}
 	if _, err := st.saveSessionHandoff(h); !errors.Is(err, errContinuationConflict) {

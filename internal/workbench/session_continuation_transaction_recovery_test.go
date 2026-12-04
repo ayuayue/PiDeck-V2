@@ -1,0 +1,229 @@
+//go:build !js && !android && !ios
+
+package workbench
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func TestSessionContinuationSwitchRecoversEveryInterruptedMetadataCommit(t *testing.T) {
+	for _, phase := range []continuationHandoffPhase{continuationPrepared, continuationFailed, continuationCompleted} {
+		t.Run(string(phase), func(t *testing.T) {
+			st, c, segment := continuationSwitchFixture(t)
+			var err error
+			if phase == continuationPrepared {
+				// Crash after native binding, before the target_ready record.
+				m := c.Manifest
+				m.Segments = append(m.Segments, segment)
+				m.ActiveSegmentID = segment.ID
+				c.Manifest, err = st.saveSessionContinuation(m)
+			} else {
+				c = mustBindContinuationSwitch(t, st, c, segment)
+				if phase == continuationCompleted {
+					c = mustAdvanceContinuationSwitch(t, st, c, continuationSending, "")
+					c = mustAdvanceContinuationSwitch(t, st, c, continuationAccepted, "ack")
+				}
+				// Crash after terminal handoff, before clearing pending/rollback.
+				h := c.Handoff
+				h.Phase = phase
+				c.Handoff, err = st.saveSessionHandoff(h)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch phase {
+			case continuationPrepared:
+				if got.Handoff.Phase != continuationTargetReady || got.Manifest.ActiveSegmentID != segment.ID || got.Manifest.PendingHandoffID != c.Handoff.ID {
+					t.Fatalf("bound prepared recovery = %+v", got)
+				}
+				// Reopening the same transaction cannot create another native target.
+				if _, err := st.bindContinuationSwitch(context.Background(), got.token(), segment); err == nil {
+					t.Fatal("recovered target was recreated")
+				}
+			case continuationFailed:
+				if got.Manifest.ActiveSegmentID != c.Handoff.SourceSegmentID || got.Manifest.PendingHandoffID != "" {
+					t.Fatalf("failed cleanup = %+v", got)
+				}
+			case continuationCompleted:
+				if got.Manifest.ActiveSegmentID != segment.ID || got.Manifest.PendingHandoffID != "" || got.Handoff.NativeTurnID != "ack" {
+					t.Fatalf("completed cleanup = %+v", got)
+				}
+			}
+			if len(got.Manifest.Segments) != 2 || !sameContinuationHandoffPayload(got.Handoff, c.Handoff) {
+				t.Fatal("recovery discarded a native binding or frozen request")
+			}
+		})
+	}
+}
+
+func TestSessionContinuationSwitchPrepareRejectsStalePendingOrTamperedContext(t *testing.T) {
+	for _, problem := range []string{"revision", "pending", "source", "target", "request hash", "history hash", "budget", "orphan"} {
+		t.Run(problem, func(t *testing.T) {
+			st, m, draft := continuationContextFixture(t)
+			h, err := st.buildSessionHandoff(context.Background(), m.SessionID, m.Revision, draft, continuationContextBudget{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			revision := m.Revision
+			switch problem {
+			case "revision":
+				revision++
+			case "pending":
+				if _, err := st.prepareContinuationSwitch(context.Background(), revision, h); err != nil {
+					t.Fatal(err)
+				}
+			case "source":
+				h.SourceSegmentID = "absent"
+			case "target":
+				h.TargetSegmentID = m.ActiveSegmentID
+			case "request hash":
+				h.Request.Text += " changed after budgeting"
+			case "history hash":
+				h.History += " changed"
+				h.HistoryBytes = len(h.History)
+			case "budget":
+				h.BudgetBytes = continuationHistoryBudget + 1
+			case "orphan":
+				// First write succeeded; the manifest pointer never published.
+				if _, err := st.saveSessionHandoff(h); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := st.readSessionContinuation(m.SessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.prepareContinuationSwitch(context.Background(), revision, h); err == nil {
+				t.Fatal("invalid preparation succeeded")
+			}
+			after, err := st.readSessionContinuation(m.SessionID)
+			if err != nil || !reflect.DeepEqual(before, after) {
+				t.Fatalf("failed preparation changed manifest: %+v, %v", after, err)
+			}
+		})
+	}
+}
+
+func TestSessionContinuationSwitchCancellationDoesNotMutateDurableState(t *testing.T) {
+	st, c, segment := continuationSwitchFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := st.bindContinuationSwitch(ctx, c.token(), segment); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled bind = %v", err)
+	}
+	if _, err := st.advanceContinuationSwitch(ctx, c.token(), continuationFailed, ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled advance = %v", err)
+	}
+	if _, err := st.recoverInterruptedContinuationSwitch(ctx, c.Manifest.SessionID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled recovery = %v", err)
+	}
+	fresh := c.Handoff
+	fresh.Revision = 0
+	if _, err := st.prepareContinuationSwitch(ctx, c.Manifest.Revision, fresh); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled preparation = %v", err)
+	}
+	m, err := st.readSessionContinuation(c.Manifest.SessionID)
+	if err != nil || !reflect.DeepEqual(m, c.Manifest) {
+		t.Fatalf("cancelled operation changed manifest: %+v, %v", m, err)
+	}
+	h, err := st.readSessionHandoff(c.Manifest.SessionID, c.Handoff.ID)
+	if err != nil || !reflect.DeepEqual(h, c.Handoff) {
+		t.Fatalf("cancelled operation changed handoff: %+v, %v", h, err)
+	}
+}
+
+func TestSessionContinuationSwitchRecoveryRejectsCorruptFrozenRequest(t *testing.T) {
+	st, c, _ := continuationSwitchFixture(t)
+	path := filepath.Join(st.dir, "session-continuations", c.Manifest.SessionID, "handoffs", c.Handoff.ID+".json")
+	root, err := st.continuationRoot(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := c.Handoff
+	h.Request.Text = "different persisted text with unchanged hash"
+	if err := writeContinuationRecord(root, filepath.Join(h.SessionID, "handoffs", h.ID+".json"), h); err != nil {
+		root.Close()
+		t.Fatal(err)
+	}
+	root.Close()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID); err == nil {
+		t.Fatal("recovery accepted altered frozen request")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(before) != string(after) {
+		t.Fatal("recovery overwrote corrupted evidence")
+	}
+}
+
+func TestSessionContinuationSwitchCannotForgetOrRedirectUnresolvedDelivery(t *testing.T) {
+	st, c, segment := continuationSwitchFixture(t)
+	c = mustBindContinuationSwitch(t, st, c, segment)
+	c = mustAdvanceContinuationSwitch(t, st, c, continuationSending, "")
+	c = mustAdvanceContinuationSwitch(t, st, c, continuationDeliveryUnknown, "")
+	for _, change := range []func(*sessionContinuation){
+		func(m *sessionContinuation) { m.PendingHandoffID = "" },
+		func(m *sessionContinuation) { m.ActiveSegmentID = c.Handoff.SourceSegmentID },
+	} {
+		m := c.Manifest
+		change(&m)
+		if _, err := st.saveSessionContinuation(m); err == nil {
+			t.Fatal("unresolved delivery was forgotten or redirected through raw metadata save")
+		}
+	}
+	m, err := st.readSessionContinuation(c.Manifest.SessionID)
+	if err != nil || !reflect.DeepEqual(m, c.Manifest) {
+		t.Fatalf("failed update changed manifest: %+v, %v", m, err)
+	}
+	// An updated but otherwise unchanged revision fences delayed callbacks.
+	if _, err := st.saveSessionContinuation(m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.advanceContinuationSwitch(context.Background(), c.token(), continuationAccepted, "ack"); !errors.Is(err, errContinuationConflict) {
+		t.Fatalf("stale metadata callback = %v", err)
+	}
+}
+
+func TestSessionContinuationHandoffStorageRejectsSkippingAndReopeningPhases(t *testing.T) {
+	st := &store{dir: t.TempDir()}
+	h, err := st.saveSessionHandoff(handoffFixture("state-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []continuationHandoffPhase{continuationSending, continuationAccepted, continuationCompleted, continuationDeliveryUnknown} {
+		next := h
+		next.Phase = phase
+		if phase == continuationAccepted || phase == continuationCompleted {
+			next.NativeTurnID = "ack"
+		}
+		if _, err := st.saveSessionHandoff(next); !errors.Is(err, errContinuationPhase) {
+			t.Fatalf("prepared skipped to %s: %v", phase, err)
+		}
+	}
+	h.Phase = continuationFailed
+	h, err = st.saveSessionHandoff(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Phase = continuationPrepared
+	if _, err := st.saveSessionHandoff(h); !errors.Is(err, errContinuationPhase) {
+		t.Fatalf("terminal phase reopened: %v", err)
+	}
+	fresh := handoffFixture("fresh-state-test")
+	fresh.Phase, fresh.NativeTurnID = continuationAccepted, "ack"
+	if _, err := st.saveSessionHandoff(fresh); !errors.Is(err, errContinuationPhase) {
+		t.Fatalf("created already-accepted record: %v", err)
+	}
+}

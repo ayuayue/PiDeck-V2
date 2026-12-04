@@ -149,15 +149,22 @@ func buildContinuationContext(ctx context.Context, m sessionContinuation, histor
 	}
 	h.HistoryHash = continuationContentHash([]byte(h.History))
 	// Hash the inline handoff payload and attachments, not only the request.
+	h.PromptHash, err = continuationPromptHash(h)
+	if err != nil {
+		return h, err
+	}
+	return h, h.validate()
+}
+
+func continuationPromptHash(h continuationHandoff) (string, error) {
 	prompt, err := json.Marshal(struct {
 		Text   string             `json:"text"`
 		Images []remotewire.Image `json:"images"`
 	}{Text: h.History + h.Request.Text, Images: h.Request.Images})
 	if err != nil {
-		return h, err
+		return "", err
 	}
-	h.PromptHash = continuationContentHash(prompt)
-	return h, h.validate()
+	return continuationContentHash(prompt), nil
 }
 
 func continuationContextSources(ctx context.Context, m sessionContinuation, history []turn) ([]turn, error) {

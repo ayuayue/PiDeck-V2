@@ -49,6 +49,14 @@ func (s *store) saveSessionHandoff(h continuationHandoff) (continuationHandoff, 
 		return h, err
 	}
 	defer root.Close()
+	return saveContinuationHandoff(root, h)
+}
+
+// The caller holds continuationMu, including compound manifest operations.
+func saveContinuationHandoff(root *os.Root, h continuationHandoff) (continuationHandoff, error) {
+	if err := h.validate(); err != nil {
+		return h, err
+	}
 	previous, err := readContinuationHandoff(root, h.SessionID, h.ID)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return h, err
@@ -58,6 +66,9 @@ func (s *store) saveSessionHandoff(h continuationHandoff) (continuationHandoff, 
 	}
 	if err == nil && !sameContinuationHandoffPayload(previous, h) {
 		return h, errors.New("cannot change frozen handoff payload")
+	}
+	if err := validateContinuationHandoffUpdate(previous, h); err != nil {
+		return h, err
 	}
 	if h.Revision == ^uint64(0) {
 		return h, errors.New("handoff revision exhausted")

@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据、分段历史投影、普通会话只读加载与历史交接包生成已落地；运行事务和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载、历史交接包生成与持久化切换状态机已落地；原生运行绑定、实际发送和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -245,6 +245,16 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 
 重启恢复同样按这些状态处理：已提交活动绑定正常恢复；未发送的准备态可恢复或取消；发送未知态先核对。不能统一丢掉切换事务再把草稿自动发送。
 
+持久化状态机已在 `session_continuation_transaction.go`、`session_continuation_transaction_recovery.go` 与 `session_continuation_phase.go` 落地，当前仅供后续运行入口接入，不会自行启动原生进程或发送请求：
+
+- `prepareContinuationSwitch` 重验 manifest 修订、待处理事务、来源活动分段、预算与历史/请求哈希，先保存冻结 handoff，再发布 manifest 的 pending 引用。同一 ID 的孤立 handoff 不自动复用；准备写入失败不能成为发送许可。
+- `bindContinuationSwitch` 接收适配层已经创建并核实作用域的真实 native 绑定。先提交目标分段与活动 manifest，再标记 `target_ready`；两步之间中断时，恢复只补齐就绪状态，不重复创建目标。取消尚未发送的事务会回到源段并保留原始请求、未使用的目标段与所有原生文件。
+- `advanceContinuationSwitch` 要求逻辑 ID、handoff ID、generation、manifest 修订与 handoff 修订组成的 token 全部匹配；单个宿主 store 内的并发调用只有一个能从就绪态取得 `sending`。存储层同时拒绝阶段跳跃、终态重开、修改已确认 native turn ID，以及通过清空 pending 或切回源绑定遗忘未解决的投递。
+- `recoverInterruptedContinuationSwitch` 由运行所有者确认原发送者已经停止后调用；普通历史打开和 UI 刷新不能把活跃发送标为未知。持久状态若停在 `sending`，只转为 `delivery_unknown`；未知态需要目标适配层提供正向 native turn 确认后才能进入 `accepted`，没有自动重发或回滚发送路径。`accepted` 与 `completed` 必须保留同一个非空 native turn 确认。
+- 结束或发送前取消时，先持久化终态，再清理 pending/恢复活动源段；中断后只重复元数据收尾。此单元的 `failed` 仅用于发送前取消或失败，发送后的“明确未消费”判据仍待各原生协议适配，不能凭普通错误字符串推断。
+
+上述 token/CAS 只协调同一 store 实例，不提供跨进程原生写入租约。源任务与通知门禁、源文件尾部重验、目标容量与附件校验、实际 native 确认来源校验、代次与运行事件绑定及启动恢复调用方仍待运行单元实现；不能据此宣称已经实现真实后端的 exactly-once 投递。
+
 ### 5.5 上下文交接规则
 
 首版使用确定性摘录，不额外启动模型做摘要，不为选择后端调用推理服务：
@@ -340,7 +350,7 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 | 1. 版本化绑定与投影 | 新增 `session_continuation_store.go`、`session_continuation_history.go`；对接现有存储层 | 旧会话零迁移；首次转换保留旧文件；原子写、版本拒绝、损坏恢复与分页成立 |
 | 2. 身份归并与普通加载 | `session_state.go`、`session_startup.go`、`session_actions.go`、`session_parent_tree.go`、`acp_archive_identity.go`、`project_agent_history.go` | 稳定逻辑 ID、native 别名去重，普通树和草稿/标签页恢复不退化 |
 | 3. 历史选择与投递凭证 | 已新增 `session_continuation_context.go`、`session_continuation_context_render.go`；复用已持久化 turn 投影 | 预算/来源/边界与冻结负载生成已实现，当前请求不裁剪；防重复投递留给运行事务 |
-| 4. 运行绑定与事务 | 新增 `session_backend_transition.go`；调整 `session_prompt.go`、`session_engine.go`、`acp_session.go`、`acp_native_history.go`、`codex_session.go` | 准备/绑定/发送状态可恢复，源子任务/通知门禁、迟到事件隔离，未知结果不自动重发 |
+| 4. 运行绑定与事务 | 已新增 `session_continuation_transaction.go`、`session_continuation_transaction_recovery.go`、`session_continuation_phase.go`；后续调整 `session_prompt.go`、`session_engine.go`、`acp_session.go`、`acp_native_history.go`、`codex_session.go` | 持久化阶段与中断恢复已实现；真实进程绑定、源子任务/通知门禁、迟到事件隔离和发送仍待接入 |
 | 5. UI 与宿主协议 | `composer.go`、`session_agent_handoff.go` 及对应 UI；现有 HTTP/remote 会话投影、命令入口 | 同会话/关联会话两个动作明确；客户端只读宿主投影，服务端执行相同门禁 |
 | 6. 文档与验收 | `docs/USER-GUIDE.md`、`docs/ROADMAP.md`、受影响协议文档；实现阶段再同步 | 用户可见行为、范围、原生可见性与协议兼容说明齐备 |
 
@@ -360,6 +370,10 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 当前验证：`go test ./internal/workbench -run '^Test(SessionContinuation|StartupSession|ReopenSavedTabs|SessionParent|ACPArchive|NativeAgent)' -count=1` 通过（125 个通过项，含子测试；2 个跳过项），覆盖旧文件保留、Unicode ID、版本/身份保护、并发修订、交接冻结与引用、元数据大小限制、分段分页、幂等追加、超过 32 MiB 的完整输出恢复、坏记录/缺失内容/半写尾部保护、写入失败清理和设置包排除，以及普通启动、扫描先到、归档晚回填、草稿/标题/标签/收藏恢复、原生作用域校验与父子/fork 树。Windows 因缺少创建符号链接权限，符号链接边界用例跳过，不能标为本机实测通过。本轮首次组合测试出现两个既有 ACP 用例的临时目录 `unlinkat` 清理错误；窄跑与最终组合运行通过，清理失败原因尚未定位。`go test ./internal/architecture -run '^(TestDependencyLayers|TestDesktopBuildConstraints)$' -count=1` 通过；此前全架构检查的文件长度失败仍记录为基线 `internal/workbench/acp_session.go` 已有 807 行，该文件未改动，后续运行绑定单元修改它时需按职责拆分。切换 UI、发送事务及原生实机验收尚未执行。
 
 交接单元新增验证：`go test ./internal/workbench -run '^TestSessionContinuation' -count=1` 通过（110 个通过项，含子测试）；本轮新增 30 个交接通过项，覆盖原请求/本轮附件独立副本、确定性哈希与落盘冻结、跨段来源、包含式边界及缺失拒绝、JSON 转义/UTF-8/更小容量/硬上限、工具未知状态与私有字段排除、投影不变、取消、过期修订和半写历史拒绝。符号链接用例仍因本机权限跳过；本轮未修改普通 UI 与原生发送入口，也未重复运行此前的旧 ACP 启动组合。桌面构建约束与依赖守护 2 项通过，新文件均在行数限制内；已知 `acp_session.go` 807 行基线未修改，不将其记为全架构检查通过。
+
+切换状态机新增验证：`go test ./internal/workbench -run '^TestSessionContinuation(Switch|Handoff|Context|RoundTrip|Rejects|Protects|Revision|Projection|Atomic|Metadata|Private|Settings)' -count=1` 通过（117 个通过项，含子测试；其中新增状态机 25 个通过项），覆盖按原生作用域绑定、连续切换保留逻辑 ID、过期代次/修订与旧事务回调、同 store 并发发送竞争、发送未知态不可重发/取消/遗忘、正向确认与 native turn ID 不可改写、发送前取消保留原生文件、绑定/终态两文件提交之间中断后的元数据恢复、冻结负载损坏拒绝及取消上下文。桌面约束与依赖守护 2 项通过；没有运行原生 CLI 或模型。
+
+本轮 `^TestSessionContinuation` 组合回归未通过：现有 `TestSessionContinuationStartupRestoresOneOrdinarySession/startup-first`、`TestSessionContinuationRestorationPreservesLiveWorker` 曾在测试清理时出现 `TempDir RemoveAll cleanup: unlinkat ... session-drafts: The directory is not empty.`；后者单独运行通过，最后一次组合运行仍在前者及其父测试失败，2 个符号链接用例仍因权限跳过。相关加载测试本轮没有改动；草稿写入与测试清理的时序原因尚未定位，本轮保留失败记录，不把窄范围状态机通过等同于整个加载组合通过。
 
 ## 9. 最终验收
 
