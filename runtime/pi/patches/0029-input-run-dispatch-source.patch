@@ -1,0 +1,476 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 2821d2b8ae7747e30bd50df45a15d712f1c6bee4..a15122dcc9f19c81824ac8e5318620abf8f737a2 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -1273 +1273 @@ export class AgentSession {
+-	private async _emitAgentSettled(): Promise<void> {
++	private async _emitAgentSettled(work: SessionWorkHandle): Promise<void> {
+@@ -1279 +1279,2 @@ export class AgentSession {
+-			await this._extensionRunner.emit({ type: "agent_settled", aborted });
++			const runner = this._extensionRunner;
++			await runner.emit({ type: "agent_settled", aborted }, runner.getDispatchSource(work));
+@@ -2136 +2137 @@ export class AgentSession {
+-		await this._withSessionWork("continuation", () => this._run(trigger, onStarted));
++		await this._withSessionWork("continuation", (work) => this._run(work, trigger, onStarted));
+@@ -2139 +2140,5 @@ export class AgentSession {
+-	private async _run(trigger: BeforeAgentStartTrigger, onStarted?: () => void): Promise<void> {
++	private async _run(
++		work: SessionWorkHandle,
++		trigger: BeforeAgentStartTrigger,
++		onStarted?: () => void,
++	): Promise<void> {
+@@ -2144 +2149 @@ export class AgentSession {
+-			messages = await this._prepareRun(trigger);
++			messages = await this._prepareRun(trigger, work);
+@@ -2172 +2177 @@ export class AgentSession {
+-				if (this._agentRunAbortRequested || !(await this._runBeforeSettleBoundary())) break;
++				if (this._agentRunAbortRequested || !(await this._runBeforeSettleBoundary(work))) break;
+@@ -2182 +2187 @@ export class AgentSession {
+-			await this._emitAgentSettled();
++			await this._emitAgentSettled(work);
+@@ -2192 +2197 @@ export class AgentSession {
+-	private async _prepareRun(trigger: BeforeAgentStartTrigger): Promise<AgentMessage[]> {
++	private async _prepareRun(trigger: BeforeAgentStartTrigger, work: SessionWorkHandle): Promise<AgentMessage[]> {
+@@ -2201 +2206,6 @@ export class AgentSession {
+-		const result = await this._extensionRunner.emitBeforeAgentStart(trigger, this._baseSystemPromptOptions);
++		const runner = this._extensionRunner;
++		const result = await runner.emitBeforeAgentStart(
++			trigger,
++			this._baseSystemPromptOptions,
++			runner.getDispatchSource(work),
++		);
+@@ -2283,2 +2293,3 @@ export class AgentSession {
+-	private async _runBeforeSettleBoundary(): Promise<boolean> {
+-		if (!this._extensionRunner.hasHandlers("agent_before_settle")) return this.agent.hasQueuedMessages();
++	private async _runBeforeSettleBoundary(work: SessionWorkHandle): Promise<boolean> {
++		const runner = this._extensionRunner;
++		if (!runner.hasHandlers("agent_before_settle")) return this.agent.hasQueuedMessages();
+@@ -2288 +2299 @@ export class AgentSession {
+-			const result = await this._extensionRunner.emitBoundary(
++			const result = await runner.emitBoundary(
+@@ -2290,0 +2302 @@ export class AgentSession {
++				runner.getDispatchSource(work),
+@@ -2310,0 +2323 @@ export class AgentSession {
++		work: SessionWorkHandle,
+@@ -2313 +2326,2 @@ export class AgentSession {
+-		if (!this._extensionRunner.hasHandlers("input")) {
++		const runner = this._extensionRunner;
++		if (!runner.hasHandlers("input")) {
+@@ -2317 +2331,7 @@ export class AgentSession {
+-		const inputResult = await this._extensionRunner.emitInput(text, images, source, streamingBehavior);
++		const inputResult = await runner.emitInput(
++			text,
++			images,
++			source,
++			streamingBehavior,
++			runner.getDispatchSource(work),
++		);
+@@ -2360 +2380 @@ export class AgentSession {
+-		await this._withSessionWork("task", () => this._prompt(text, options));
++		await this._withSessionWork("task", (work) => this._prompt(text, work, options));
+@@ -2363 +2383 @@ export class AgentSession {
+-	private async _prompt(text: string, options?: PromptOptions): Promise<void> {
++	private async _prompt(text: string, work: SessionWorkHandle, options?: PromptOptions): Promise<void> {
+@@ -2392 +2412 @@ export class AgentSession {
+-			prepared = await this._preparePrompt(text, options);
++			prepared = await this._preparePrompt(text, work, options);
+@@ -2421,0 +2442 @@ export class AgentSession {
++		work: SessionWorkHandle,
+@@ -2431,0 +2453 @@ export class AgentSession {
++			work,
+@@ -2557 +2579,3 @@ export class AgentSession {
+-		return this._withSessionWork("task", () => this._prepareQueuedUserInput(text, images, behavior, source));
++		return this._withSessionWork("task", (work) =>
++			this._prepareQueuedUserInput(text, images, behavior, source, work),
++		);
+@@ -2564,0 +2589 @@ export class AgentSession {
++		work: SessionWorkHandle,
+@@ -2573,0 +2599 @@ export class AgentSession {
++			work,
+diff --git a/packages/coding-agent/test/agent-session-input-run-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-input-run-dispatch-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..637b5e1f80fb8ecba5635bf6381122e7d47bb442
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-input-run-dispatch-work.test.ts
+@@ -0,0 +1,381 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("AgentSession input and run dispatch admission inheritance", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-input-run-dispatch-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: (currentModel) => {
++					const stream = createAssistantMessageEventStream();
++					queueMicrotask(() =>
++						stream.push({
++							type: "done",
++							reason: "stop",
++							message: {
++								...fauxAssistantMessage("done"),
++								api: currentModel.api,
++								provider: currentModel.provider,
++								model: currentModel.id,
++							},
++						}),
++					);
++					return stream;
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		const bind = () => {
++			const owner = session.sessionWork.registerOwner("test-input-run-dispatch", "managed");
++			observeExtensionDispatchWork(runtime, owner);
++			observeExtensionHandlerWork(runtime, owner);
++		};
++		return { session, bind };
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each([
++		["prompt", "close"],
++		["prompt", "dispose"],
++		["steer", "close"],
++		["steer", "dispose"],
++		["followUp", "close"],
++		["followUp", "dispose"],
++	] as const)(
++		"finishes an accepted %s input dispatch after %s without starting another run",
++		async (method, action) => {
++			const entered = barrier();
++			const release = barrier();
++			const counts: number[] = [];
++			const preflights: Array<[string, number]> = [];
++			const { session, bind } = await createSession((pi) => {
++				pi.on("input", async () => {
++					counts.push(session.sessionWork.snapshot().task);
++					entered.resolve();
++					await release.promise;
++					return { action: "transform", text: "changed" };
++				});
++				pi.on("input", (event) => {
++					counts.push(session.sessionWork.snapshot().task);
++					return event.text === "changed" ? { action: "handled" } : { action: "continue" };
++				});
++			});
++			bind();
++			const original = readFileSync(session.sessionFile!);
++			const native = vi.spyOn(session.agent, "prompt");
++			const sending =
++				method === "prompt"
++					? session.prompt("input", {
++							preflightResult: (result) => {
++								preflights.push([result, session.sessionWork.snapshot().task]);
++							},
++						})
++					: session[method]("input");
++			await entered.promise;
++			if (action === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(counts).toEqual([3]);
++			await expect(session.prompt("unrelated")).rejects.toThrow("admission is closed");
++			await expect(session.extensionRunner.emitInput("unrelated", undefined, "interactive")).rejects.toThrow(
++				"admission is closed",
++			);
++			release.resolve();
++			expect(await sending).toBe(method === "prompt" ? undefined : "handled");
++			expect(counts).toEqual([3, 3]);
++			expect(preflights).toEqual(method === "prompt" ? [["handled", 1]] : []);
++			expect(native).not.toHaveBeenCalled();
++			expect(session.agent.hasQueuedMessages()).toBe(false);
++			expect(readFileSync(session.sessionFile!)).toEqual(original);
++			expectFinished(session);
++		},
++	);
++
++	it("adopts an input already awaiting its first handler and finishes the next handler after close", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const counts: number[] = [];
++		const { session, bind } = await createSession((pi) => {
++			pi.on("input", async () => {
++				entered.resolve();
++				await release.promise;
++			});
++			pi.on("input", () => {
++				counts.push(session.sessionWork.snapshot().task);
++				return { action: "handled" };
++			});
++		});
++		const sending = session.prompt("input");
++		await entered.promise;
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		bind();
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		session.sessionWork.close();
++		release.resolve();
++		await sending;
++		expect(counts).toEqual([3]);
++		expectFinished(session);
++	});
++
++	it.each(["steer", "followUp"] as const)(
++		"preserves transformed %s queue disposition and pending notification ownership",
++		async (method) => {
++			const counts: number[] = [];
++			const { session, bind } = await createSession((pi) => {
++				pi.on("input", () => {
++					counts.push(session.sessionWork.snapshot().task);
++					return { action: "transform", text: "transformed" };
++				});
++			});
++			bind();
++			expect(await session[method]("original")).toBe("queued");
++			expect(counts).toEqual([3]);
++			expect(session.agent.peekQueuedMessages()).toMatchObject([
++				{ role: "user", content: [{ type: "text", text: "transformed" }] },
++			]);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1, continuation: 0 });
++			session.clearQueue();
++			expectFinished(session);
++		},
++	);
++
++	it.each([
++		["before_agent_start", "close"],
++		["before_agent_start", "dispose"],
++		["agent_before_settle", "close"],
++		["agent_before_settle", "dispose"],
++		["agent_settled", "close"],
++		["agent_settled", "dispose"],
++	] as const)(
++		"carries the accepted run root from %s through settlement after %s with a controlled native run",
++		async (phase, action) => {
++			const entered = barrier();
++			const release = barrier();
++			const counts: Array<[string, number, number]> = [];
++			const { session, bind } = await createSession((pi) => {
++				const first = (event: string) => async () => {
++					const state = session.sessionWork.snapshot();
++					counts.push([`${event}:first`, state.task, state.continuation]);
++					if (event === phase) {
++						entered.resolve();
++						await release.promise;
++					}
++				};
++				const second = (event: string) => () => {
++					const state = session.sessionWork.snapshot();
++					counts.push([`${event}:second`, state.task, state.continuation]);
++				};
++				pi.on("before_agent_start", first("before_agent_start"));
++				pi.on("before_agent_start", second("before_agent_start"));
++				pi.on("agent_before_settle", first("agent_before_settle"));
++				pi.on("agent_before_settle", second("agent_before_settle"));
++				pi.on("agent_settled", first("agent_settled"));
++				pi.on("agent_settled", second("agent_settled"));
++			});
++			const native = vi.spyOn(session.agent, "prompt").mockResolvedValue(undefined);
++			const publicCounts: Array<[number, number]> = [];
++			session.subscribe((event) => {
++				if (event.type === "agent_settled") {
++					const state = session.sessionWork.snapshot();
++					publicCounts.push([state.task, state.continuation]);
++				}
++			});
++			bind();
++			const sending = session.prompt("input");
++			await entered.promise;
++			expect(session.isIdle).toBe(phase === "agent_settled");
++			if (action === "close") session.sessionWork.close();
++			else session.dispose();
++			await expect(session.prompt("unrelated")).rejects.toThrow("admission is closed");
++			await expect(session.extensionRunner.emit({ type: "agent_settled", aborted: false })).rejects.toThrow(
++				"admission is closed",
++			);
++			release.resolve();
++			await sending;
++			expect(counts).toEqual([
++				["before_agent_start:first", 3, 1],
++				["before_agent_start:second", 3, 1],
++				["agent_before_settle:first", 3, 1],
++				["agent_before_settle:second", 3, 1],
++				["agent_settled:first", 3, 1],
++				["agent_settled:second", 3, 1],
++			]);
++			expect(publicCounts).toEqual(action === "close" ? [[1, 1]] : []);
++			expect(native).toHaveBeenCalledTimes(1);
++			expectFinished(session);
++		},
++	);
++
++	it.each(["agent_before_settle", "agent_settled"] as const)(
++		"finishes %s and native history after a real controlled-stream run closes admission",
++		async (phase) => {
++			const counts: Array<[string, number]> = [];
++			const { session, bind } = await createSession((pi) => {
++				const first = (event: string) => () => {
++					counts.push([event, session.sessionWork.snapshot().continuation]);
++					if (event === phase) session.sessionWork.close();
++				};
++				pi.on("agent_before_settle", first("agent_before_settle"));
++				pi.on("agent_before_settle", () => {
++					counts.push(["boundary:second", session.sessionWork.snapshot().continuation]);
++				});
++				pi.on("agent_settled", first("agent_settled"));
++				pi.on("agent_settled", () => {
++					counts.push(["settled:second", session.sessionWork.snapshot().continuation]);
++				});
++			});
++			bind();
++			await session.prompt("native input");
++			expect(counts).toEqual([
++				["agent_before_settle", 1],
++				["boundary:second", 1],
++				["agent_settled", 1],
++				["settled:second", 1],
++			]);
++			const messages = SessionManager.open(session.sessionFile!)
++				.getBranch()
++				.filter((entry) => entry.type === "message");
++			expect(messages.filter((entry) => entry.message.role === "user")).toHaveLength(2);
++			expect(messages.filter((entry) => entry.message.role === "assistant")).toHaveLength(2);
++			expectFinished(session);
++		},
++	);
++
++	it.each(["before_agent_start", "agent_before_settle", "agent_settled"] as const)(
++		"retains the %s dispatch through original error reporting after close",
++		async (phase) => {
++			const counts: number[] = [];
++			const errors: string[] = [];
++			const { session, bind } = await createSession((pi) => {
++				const fail = () => {
++					session.sessionWork.close();
++					throw new Error("handler failed");
++				};
++				const next = () => {
++					counts.push(session.sessionWork.snapshot().task);
++				};
++				if (phase === "before_agent_start") {
++					pi.on("before_agent_start", fail);
++					pi.on("before_agent_start", next);
++				} else if (phase === "agent_before_settle") {
++					pi.on("agent_before_settle", fail);
++					pi.on("agent_before_settle", next);
++				} else {
++					pi.on("agent_settled", fail);
++					pi.on("agent_settled", next);
++				}
++			});
++			await session.bindExtensions({
++				onError: (error) => {
++					errors.push(error.error);
++					counts.push(session.sessionWork.snapshot().task);
++				},
++			});
++			vi.spyOn(session.agent, "prompt").mockResolvedValue(undefined);
++			bind();
++			await session.prompt("input");
++			expect(errors).toEqual(["handler failed"]);
++			expect(counts).toEqual([2, 3]);
++			expectFinished(session);
++		},
++	);
++
++	it("preserves a native run rejection while finishing the accepted settled dispatch after close", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const counts: number[] = [];
++		const failure = new Error("native run failed");
++		const { session, bind } = await createSession((pi) => {
++			pi.on("agent_settled", () => {
++				counts.push(session.sessionWork.snapshot().task);
++			});
++		});
++		vi.spyOn(session.agent, "prompt").mockImplementation(async () => {
++			entered.resolve();
++			await release.promise;
++			throw failure;
++		});
++		bind();
++		const sending = session.prompt("input");
++		const rejected = expect(sending).rejects.toBe(failure);
++		await entered.promise;
++		session.sessionWork.close();
++		release.resolve();
++		await rejected;
++		expect(counts).toEqual([3]);
++		expectFinished(session);
++	});
++
++	it("preserves unbound dispatch counts and keeps production coverage unknown", async () => {
++		const counts: number[] = [];
++		const { session } = await createSession((pi) => {
++			pi.on("input", () => {
++				counts.push(session.sessionWork.snapshot().task);
++				return { action: "handled" };
++			});
++		});
++		await session.prompt("input");
++		expect(counts).toEqual([1]);
++		expectFinished(session);
++	});
++});
