@@ -1,0 +1,331 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 95ac47a9df8605f0b7cc7e2ae7665651aa9810cd..6bc3cecb03cc0b5abf37a72f856f1ac4bd823782 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -72,0 +73 @@ import type {
++	McpServersChangeEvent,
+@@ -497,2 +498,7 @@ export class ExtensionRunner {
+-		this.runtime.mcpServers.setChangeListener(() => {
+-			void this.emit({ type: "mcp_servers_change", servers: this.runtime.mcpServers.list() });
++		this.runtime.mcpServers.setChangeListener((work) => {
++			const event: McpServersChangeEvent = { type: "mcp_servers_change", servers: this.runtime.mcpServers.list() };
++			void withExtensionDispatchWork(
++				this.runtime,
++				(invoke) => this._emit(invoke, event, work),
++				work ? this.getDispatchSource(work) : undefined,
++			);
+@@ -1199,0 +1206 @@ export class ExtensionRunner {
++		mcpWork?: SessionWorkHandle,
+@@ -1201 +1208,4 @@ export class ExtensionRunner {
+-		const work = event.type === "mcp_servers_change" ? this.runtime.mcpServers.beginChangeWork() : undefined;
++		const work =
++			event.type === "mcp_servers_change"
++				? (mcpWork?.fork("task") ?? this.runtime.mcpServers.beginChangeWork())
++				: undefined;
+diff --git a/packages/coding-agent/src/core/mcp-servers.ts b/packages/coding-agent/src/core/mcp-servers.ts
+index b2df82a714eccf52d8cbc1eadd0bba6debd04af2..51f82b968536c44b2a4a7ee1a86f5ba034d27d30 100644
+--- a/packages/coding-agent/src/core/mcp-servers.ts
++++ b/packages/coding-agent/src/core/mcp-servers.ts
+@@ -195 +195 @@ export class McpServerRegistry {
+-	private changeListener: (() => void) | undefined;
++	private changeListener: ((work?: SessionWorkHandle) => void) | undefined;
+@@ -215 +215 @@ export class McpServerRegistry {
+-			this.changeListener?.();
++			this.changeListener?.(work);
+@@ -227 +227 @@ export class McpServerRegistry {
+-			this.changeListener?.();
++			this.changeListener?.(work);
+@@ -243 +243 @@ export class McpServerRegistry {
+-	setChangeListener(listener: (() => void) | undefined): void {
++	setChangeListener(listener: ((work?: SessionWorkHandle) => void) | undefined): void {
+diff --git a/packages/coding-agent/test/agent-session-mcp-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-mcp-dispatch-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..930740a407976df19550aa63c1a807716cf2cbd4
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-mcp-dispatch-work.test.ts
+@@ -0,0 +1,285 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI, ExtensionFactory } from "../src/core/extensions/types.ts";
++import { McpServerRegistry } from "../src/core/mcp-servers.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SessionWorkCoordinator, type SessionWorkHandle } from "../src/core/session-work.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++describe("AgentSession MCP dispatch source", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory, bound = true) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-mcp-dispatch-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const runtime = createExtensionRuntime();
++		let api!: ExtensionAPI;
++		const extension = await loadExtensionFromFactory(
++			async (pi) => {
++				api = pi;
++				await factory(pi);
++			},
++			cwd,
++			createEventBus(),
++			runtime,
++		);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		const owner = session.sessionWork.registerOwner("test-mcp-dispatch", "managed");
++		if (bound) {
++			observeExtensionDispatchWork(runtime, owner);
++			observeExtensionHandlerWork(runtime, owner);
++		}
++		return { session, runtime, api, owner };
++	}
++
++	it.each(["register", "unregister"] as const)(
++		"passes the original active %s admission to the listener",
++		(operation) => {
++			const work = new SessionWorkCoordinator(() => ({
++				sessionId: "test",
++				sessionFile: "test.jsonl",
++				generation: "one",
++				foregroundIdle: true,
++			}));
++			const registry = new McpServerRegistry();
++			registry.register({ name: "docs", config: { command: "test-mcp" }, extensionPath: "test" });
++			registry.observeWork(work.registerOwner("mcp", "managed"));
++			let captured: SessionWorkHandle | undefined;
++			let child: SessionWorkHandle | undefined;
++			registry.setChangeListener((source) => {
++				captured = source;
++				work.close();
++				child = source?.fork("task");
++			});
++			if (operation === "register")
++				registry.register({ name: "new", config: { command: "test-mcp" }, extensionPath: "test" });
++			else registry.unregister("docs", "test");
++			expect(captured).toBeDefined();
++			expect(() => captured?.fork("task")).toThrow("stale");
++			expect(work.snapshot().task).toBe(1);
++			child?.finish();
++			expect(work.snapshot().task).toBe(0);
++		},
++	);
++
++	it.each(["register", "replace", "unregister", "unbound"] as const)(
++		"finishes accepted %s after snapshot construction closes admission",
++		async (operation) => {
++			const pending = deferred();
++			cleanups.push(pending.resolve);
++			const counts: number[] = [];
++			const servers: string[][] = [];
++			const bound = operation !== "unbound";
++			const { session, runtime, api } = await createSession((pi) => {
++				if (operation === "replace" || operation === "unregister") pi.registerMcpServer("docs", { command: "old" });
++				pi.on("mcp_servers_change", async (event) => {
++					counts.push(session.sessionWork.snapshot().task);
++					servers.push(event.servers.map((item) => ("command" in item.config ? item.config.command : item.name)));
++					await pending.promise;
++				});
++			}, bound);
++			const original = readFileSync(session.sessionFile!);
++			const list = runtime.mcpServers.list.bind(runtime.mcpServers);
++			const snapshots = vi.spyOn(runtime.mcpServers, "list");
++			if (operation !== "unregister") snapshots.mockImplementationOnce(list);
++			snapshots.mockImplementationOnce(() => {
++				session.sessionWork.close();
++				return list();
++			});
++			if (operation === "unregister") api.unregisterMcpServer("docs");
++			else api.registerMcpServer("docs", { command: "new" });
++			expect(counts).toEqual([bound ? 4 : 2]);
++			expect(servers).toEqual([operation === "unregister" ? [] : ["new"]]);
++			expect(session.isIdle).toBe(true);
++			expect(session.sessionWork.snapshot().task).toBe(bound ? 3 : 1);
++			await session.abort();
++			expect(() => api.registerMcpServer("late", { command: "late" })).toThrow("admission is closed");
++			await expect(session.extensionRunner.emit({ type: "mcp_servers_change", servers: [] })).rejects.toThrow(
++				"admission is closed",
++			);
++			pending.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++			expect(readFileSync(session.sessionFile!)).toEqual(original);
++		},
++	);
++
++	it.each(["synchronous", "asynchronous"] as const)(
++		"keeps the accepted source through %s error reporting after close",
++		async (mode) => {
++			const pending = deferred();
++			cleanups.push(pending.resolve);
++			const failure = new Error("MCP handler failed");
++			const { session, runtime, api } = await createSession((pi) => {
++				pi.on("mcp_servers_change", async () => {
++					if (mode === "asynchronous") await pending.promise;
++					throw failure;
++				});
++			});
++			const errors: string[] = [];
++			const counts: number[] = [];
++			await session.bindExtensions({
++				onError: (error) => {
++					errors.push(error.error);
++					counts.push(session.sessionWork.snapshot().task);
++				},
++			});
++			const list = runtime.mcpServers.list.bind(runtime.mcpServers);
++			vi.spyOn(runtime.mcpServers, "list")
++				.mockImplementationOnce(list)
++				.mockImplementationOnce(() => {
++					session.sessionWork.close();
++					return list();
++				});
++			api.registerMcpServer("docs", { command: "test-mcp" });
++			pending.resolve();
++			await flushEvents();
++			expect(errors).toEqual([failure.message]);
++			expect(counts).toEqual([2]);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it("keeps overlapping registry changes independent after close", async () => {
++		const waits = [deferred(), deferred()];
++		for (const wait of waits) cleanups.push(wait.resolve);
++		const seen: string[][] = [];
++		const { session, api } = await createSession((pi) => {
++			pi.on("mcp_servers_change", async (event) => {
++				const index = seen.length;
++				seen.push(event.servers.map((item) => item.name));
++				await waits[index].promise;
++			});
++		});
++		api.registerMcpServer("one", { command: "one" });
++		api.registerMcpServer("two", { command: "two" });
++		expect(seen).toEqual([["one"], ["one", "two"]]);
++		expect(session.sessionWork.snapshot().task).toBe(6);
++		session.sessionWork.close();
++		waits[1].resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		waits[0].resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it("does not reuse a finished mutation source while its detached dispatch remains active", async () => {
++		const pending = deferred();
++		cleanups.push(pending.resolve);
++		const { session, api } = await createSession((pi) => {
++			pi.on("mcp_servers_change", () => pending.promise);
++		});
++		const sources = vi.spyOn(session.extensionRunner, "getDispatchSource");
++		api.registerMcpServer("docs", { command: "test-mcp" });
++		const source = sources.mock.results[0]?.value;
++		expect(source).toBeDefined();
++		if (!source) throw new Error("MCP dispatch lost its mutation source");
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		session.sessionWork.close();
++		await expect(session.extensionRunner.emit({ type: "mcp_servers_change", servers: [] }, source)).rejects.toThrow(
++			"stale",
++		);
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		pending.resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it("preserves a synchronous snapshot failure and the already applied registry mutation", async () => {
++		const failure = new Error("snapshot failed");
++		const handler = vi.fn();
++		const { session, runtime, api } = await createSession((pi) => {
++			pi.on("mcp_servers_change", handler);
++		});
++		const list = runtime.mcpServers.list.bind(runtime.mcpServers);
++		vi.spyOn(runtime.mcpServers, "list")
++			.mockImplementationOnce(list)
++			.mockImplementationOnce(() => {
++				session.sessionWork.close();
++				throw failure;
++			});
++		expect(() => api.registerMcpServer("docs", { command: "test-mcp" })).toThrow(failure);
++		expect(runtime.mcpServers.get("docs")?.config).toEqual({ command: "test-mcp" });
++		expect(handler).not.toHaveBeenCalled();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it("holds the original mutation during synchronous unhandled-server reporting", async () => {
++		const { session, runtime, api } = await createSession(() => {});
++		const errors: string[] = [];
++		const counts: number[] = [];
++		await session.bindExtensions({
++			onError: (error) => {
++				errors.push(error.error);
++				counts.push(session.sessionWork.snapshot().task);
++			},
++		});
++		const list = runtime.mcpServers.list.bind(runtime.mcpServers);
++		vi.spyOn(runtime.mcpServers, "list")
++			.mockImplementationOnce(list)
++			.mockImplementationOnce(() => {
++				session.sessionWork.close();
++				return list();
++			});
++		api.registerMcpServer("docs", { command: "test-mcp" });
++		expect(errors).toHaveLength(1);
++		expect(counts).toEqual([2]);
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++});
