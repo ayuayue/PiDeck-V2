@@ -127,7 +127,7 @@ func (a *app) sessionTransferBody() core.Node {
 				core.Text{Content: apptext.T("pi 默认会话目录为 ~/.pi/agent/sessions；使用过自定义 sessionDir 时，请选择对应目录。聊天工作目录里的普通文件可手动复制到新版本的 chat 目录。"), Style: core.Style{FontSize: 11, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)})
 		}
 		return core.Scroll{Style: core.Style{MaxHeight: core.Pt(420)}, Children: []core.Node{
-			core.View{Style: core.Style{Gap: 12, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: children}}}
+			selectableDetails(core.View{TestID: "session-transfer-text", Style: core.Style{Gap: 12, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: children})}}
 	})
 }
 

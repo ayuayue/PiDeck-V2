@@ -116,12 +116,11 @@ func (a *app) settingsRemote() core.Node {
 			addressRow := func(name, detail, ip, testID string) core.Node {
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(30)},
 					Children: []core.Node{
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
-							core.Text{Content: ip, MaxLines: 1, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11},
+						selectableDetails(core.View{TestID: testID + "-address", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+							core.Text{Content: ip, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 11},
 								StyleFunc: ui.Colored(colors.Text)},
-							core.Text{Content: detail, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-								Style: core.Style{FontSize: 10}, StyleFunc: ui.Colored(colors.Faint)},
-						}},
+							core.Text{Content: detail, Style: core.Style{FontSize: 10}, StyleFunc: ui.Colored(colors.Faint)},
+						}}),
 						ui.Text(name, 9.5, ui.Regular, colors.Faint),
 						qrButton(ip),
 						copyLink(testID, ip),
@@ -167,13 +166,15 @@ func (a *app) settingsRemote() core.Node {
 					core.Text{Content: note, Style: core.Style{FontSize: 10.5, LineHeight: 15}, StyleFunc: ui.Colored(colors.Faint)},
 				}
 				if ch.Detail != "" {
-					children = append(children, core.Text{Content: ch.Detail, MaxLines: 1, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10},
+					children = append(children, core.Text{Content: ch.Detail, Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10},
 						StyleFunc: ui.Colored(colors.Muted)})
 				}
 				if ch.Error != "" {
-					children = append(children, core.Text{Content: ch.Error, MaxLines: 2, Style: core.Style{FontSize: 10.5, LineHeight: 15},
+					children = append(children, core.Text{Content: ch.Error, Style: core.Style{FontSize: 10.5, LineHeight: 15},
 						StyleFunc: ui.Colored(colors.Danger)})
 				}
+				details := selectableDetails(core.View{TestID: "remote-channel-" + strings.ToLower(name), Style: core.Style{Gap: 5}, Children: children})
+				children = []core.Node{details}
 				if ch.Ready && ch.Address != "" {
 					children = append(children, addressRow("", "虚拟地址", ch.Address, "remote-"+strings.ToLower(name)))
 				}
@@ -226,8 +227,9 @@ func (a *app) settingsRemote() core.Node {
 						core.Dynamic(func(*core.Scope) core.Node {
 							return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(4, 2)}, Children: []core.Node{
 								core.View{Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3, Background: statusTone()}},
-								ui.Text(status, 10.5, ui.Regular, statusTone),
-								core.View{Style: core.Style{FlexGrow: 1}},
+								selectableDetails(core.View{TestID: "remote-service-details", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+									ui.Text(status, 10.5, ui.Regular, statusTone),
+								}}),
 								ui.Button{Text: apptext.T("重新检测网络"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "remote-refresh",
 									Busy: func() bool { return st.Detecting }, OnPress: func() { a.remote.refresh() }},
 							}}
@@ -306,9 +308,9 @@ func (a *app) settingsRemote() core.Node {
 						}},
 						core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(3, 2)}, Children: []core.Node{
 							core.View{Style: core.Style{Width: core.Pt(viewkit.PanelMicroSize), AlignItems: core.AlignCenter, FlexShrink: core.NoShrink}, Children: []core.Node{relayMark}},
-							core.Text{Content: relayStatus, MaxLines: 3, EllipsizeMode: core.EllipsizeTail,
-								Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 10.5, LineHeight: 15},
-								StyleFunc: ui.Colored(relayTone)},
+							selectableDetails(core.View{TestID: "remote-relay-details", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+								core.Text{Content: relayStatus, Style: core.Style{FontSize: 10.5, LineHeight: 15}, StyleFunc: ui.Colored(relayTone)},
+							}}),
 							ui.Button{Text: apptext.T("测试连接"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "remote-relay-test",
 								Busy: probe.busy.Get, Disabled: probe.busy.Get,
 								OnPress: func() { a.testRelay(probe) }},
