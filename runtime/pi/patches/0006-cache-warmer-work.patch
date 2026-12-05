@@ -1,0 +1,450 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index d225b9a..224a866 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -287 +287,2 @@ export interface AgentSessionConfig {
+-	cacheWarmer?: Pick<CacheWarmer, "cancel" | "status" | "onAgentSettled" | "onModeChanged" | "onWarmed">;
++	cacheWarmer?: Pick<CacheWarmer, "cancel" | "status" | "onAgentSettled" | "onModeChanged" | "onWarmed"> &
++		Partial<Pick<CacheWarmer, "observeWork">>;
+@@ -542 +543 @@ export class AgentSession {
+-	private _cacheWarmer?: Pick<CacheWarmer, "cancel" | "status" | "onAgentSettled" | "onModeChanged" | "onWarmed">;
++	private _cacheWarmer: AgentSessionConfig["cacheWarmer"];
+@@ -601,0 +603,5 @@ export class AgentSession {
++			const cacheWork = this.sessionWork.registerOwner("agent-session-cache-warmer");
++			if (this._cacheWarmer.observeWork) {
++				this._cacheWarmer.observeWork(cacheWork);
++				cacheWork.setCoverage("managed");
++			}
+diff --git a/packages/coding-agent/src/core/cache-warmer.ts b/packages/coding-agent/src/core/cache-warmer.ts
+index 97176f1..ff5d5d9 100644
+--- a/packages/coding-agent/src/core/cache-warmer.ts
++++ b/packages/coding-agent/src/core/cache-warmer.ts
+@@ -18,0 +19 @@ import type { SessionEntry, SessionManager, UsageEntry } from "./session-manager
++import type { SessionWorkHandle, SessionWorkOwner } from "./session-work.ts";
+@@ -80,0 +82,2 @@ interface ActiveRun extends CacheWarmRequest {
++	work?: SessionWorkHandle;
++	refreshing: boolean;
+@@ -90,0 +94,2 @@ export class CacheWarmer {
++	private workOwner?: SessionWorkOwner;
++	private refreshes = 0;
+@@ -130,0 +136,8 @@ export class CacheWarmer {
++	/** Bind one lifetime owner before warming starts or after all previous work settles. */
++	observeWork(owner: SessionWorkOwner): void {
++		if (this.workOwner || this.run || this.refreshes > 0) {
++			throw new Error("Cache warming ownership is already bound or work is active");
++		}
++		this.workOwner = owner;
++	}
++
+@@ -132,0 +146,9 @@ export class CacheWarmer {
++		const work = this.workOwner?.begin("continuation");
++		try {
++			this.startRun(request, isCurrent, work);
++		} finally {
++			if (this.run?.work !== work) work?.finish();
++		}
++	}
++
++	private startRun(request: CacheWarmRequest, isCurrent: () => boolean, work: SessionWorkHandle | undefined): void {
+@@ -167,0 +190,2 @@ export class CacheWarmer {
++			work,
++			refreshing: false,
+@@ -203,0 +228,2 @@ export class CacheWarmer {
++		// Aborting a provider or extension wait does not prove that it has returned.
++		if (!run.refreshing) run.work?.finish();
+@@ -223,0 +250,6 @@ export class CacheWarmer {
++		try {
++			run.work?.transition("continuation");
++		} catch {
++			this.stop("session work admission closed");
++			return;
++		}
+@@ -228,0 +261 @@ export class CacheWarmer {
++		if (this.run !== run) return;
+@@ -229,0 +263,18 @@ export class CacheWarmer {
++		run.refreshing = true;
++		this.refreshes++;
++		try {
++			try {
++				run.work?.transition("task");
++			} catch {
++				this.stop("session work admission closed");
++				return;
++			}
++			await this.refreshRun(run);
++		} finally {
++			run.refreshing = false;
++			this.refreshes--;
++			if (this.run !== run) run.work?.finish();
++		}
++	}
++
++	private async refreshRun(run: ActiveRun): Promise<void> {
+diff --git a/packages/coding-agent/test/cache-warmer-work.test.ts b/packages/coding-agent/test/cache-warmer-work.test.ts
+new file mode 100644
+index 0000000..983d30c
+--- /dev/null
++++ b/packages/coding-agent/test/cache-warmer-work.test.ts
+@@ -0,0 +1,362 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import {
++	type Api,
++	type Context,
++	createAssistantMessageEventStream,
++	fauxAssistantMessage,
++	type Model,
++	type ModelsSimpleStreamOptions,
++	normalizeContext,
++} from "@earendil-works/pi-ai";
++import { getBuiltinModel } from "@earendil-works/pi-ai/providers/all";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession, type AgentSessionConfig } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { CacheWarmer, type CacheWarmingAction } from "../src/core/cache-warmer.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SessionWorkCoordinator } from "../src/core/session-work.ts";
++import { type CacheWarmingMode, SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++const model = { ...getBuiltinModel("anthropic", "claude-opus-4-6"), promptCache: { short: 300, long: 3600 } };
++const request = { model, context: normalizeContext({ messages: [] }), options: {} };
++const current = () => true;
++
++function barrier() {
++	let resolve!: () => void;
++	let reject!: (error: Error) => void;
++	const promise = new Promise<void>((yes, no) => {
++		resolve = yes;
++		reject = no;
++	});
++	return { promise, resolve, reject };
++}
++
++function fixture(
++	options: { decision?: ReturnType<typeof barrier>; provider?: ReturnType<typeof barrier>; bind?: boolean } = {},
++) {
++	const coordinator = new SessionWorkCoordinator(() => ({
++		sessionId: "cache-work",
++		sessionFile: undefined,
++		generation: "one",
++		foregroundIdle: true,
++	}));
++	const owner = coordinator.registerOwner("cache-warmer", "managed");
++	const manager = SessionManager.inMemory();
++	manager.appendMessage({
++		...fauxAssistantMessage("previous response"),
++		usage: {
++			input: 0,
++			output: 1,
++			cacheRead: 100_000,
++			cacheWrite: 0,
++			totalTokens: 100_001,
++			cost: { input: 0, output: 0, cacheRead: 0.01, cacheWrite: 0, total: 0.01 },
++		},
++	});
++	const state = { mode: "idle" as CacheWarmingMode };
++	const getMode = vi.fn(() => state.mode);
++	const provider = vi.fn((_model: Model<Api>, _context: Context, streamOptions?: ModelsSimpleStreamOptions) => {
++		const stream = createAssistantMessageEventStream();
++		const finish = () =>
++			stream.push({
++				type: "done",
++				reason: "length",
++				message: {
++					...fauxAssistantMessage(""),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++					stopReason: "length",
++				},
++			});
++		const fail = () =>
++			stream.push({
++				type: "error",
++				reason: "error",
++				error: { ...fauxAssistantMessage(""), stopReason: "error", errorMessage: "warm provider failed" },
++			});
++		if (options.provider) void options.provider.promise.then(finish, fail);
++		else queueMicrotask(finish);
++		void streamOptions;
++		return stream;
++	});
++	const decision = vi.fn(async (): Promise<CacheWarmingAction> => {
++		await options.decision?.promise;
++		return "warm";
++	});
++	const warmer = new CacheWarmer({ streamSimple: provider }, manager, getMode, decision);
++	if (options.bind !== false) warmer.observeWork(owner);
++	return { warmer, coordinator, owner, manager, state, provider, decision, getMode };
++}
++
++function expectWork(coordinator: SessionWorkCoordinator, task: number, continuation: number) {
++	expect(coordinator.snapshot()).toMatchObject({ task, continuation, notification: 0 });
++}
++
++afterEach(() => {
++	vi.useRealTimers();
++	vi.restoreAllMocks();
++});
++
++describe("cache warming work ownership", () => {
++	it("owns the timer, extension wait, provider, usage append and next timer without a quiescent gap", async () => {
++		vi.useFakeTimers();
++		const decision = barrier();
++		const provider = barrier();
++		const f = fixture({ decision, provider });
++		const observed: number[] = [];
++		const append = f.manager.appendUsage.bind(f.manager);
++		vi.spyOn(f.manager, "appendUsage").mockImplementation((...args) => {
++			observed.push(f.coordinator.snapshot().task);
++			return append(...args);
++		});
++		f.warmer.onWarmed = () => observed.push(f.coordinator.snapshot().task);
++		f.warmer.start(request, current);
++		expectWork(f.coordinator, 0, 1);
++		expect(() => f.coordinator.freeze()).toThrow(/busy/);
++		await vi.advanceTimersByTimeAsync(270_000);
++		expectWork(f.coordinator, 1, 0);
++		expect(f.provider).not.toHaveBeenCalled();
++		decision.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		expectWork(f.coordinator, 1, 0);
++		expect(f.provider).toHaveBeenCalledOnce();
++		provider.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		expect(observed).toEqual([1, 1]);
++		expectWork(f.coordinator, 0, 1);
++		f.warmer.cancel();
++		expectWork(f.coordinator, 0, 0);
++		const credential = f.coordinator.freeze();
++		f.coordinator.validate(credential);
++		expect(() => f.warmer.start(request, current)).toThrow(/admission is closed/);
++		expectWork(f.coordinator, 0, 0);
++	});
++
++	it("cancels a scheduled timer without a provider call", async () => {
++		vi.useFakeTimers();
++		const f = fixture();
++		f.warmer.start(request, current);
++		f.warmer.cancel();
++		expectWork(f.coordinator, 0, 0);
++		await vi.advanceTimersByTimeAsync(600_000);
++		expect(f.decision).not.toHaveBeenCalled();
++		expect(f.provider).not.toHaveBeenCalled();
++	});
++
++	for (const outcome of ["resolve", "reject"] as const) {
++		it(`retains cancelled extension work until the extension actually ${outcome}s`, async () => {
++			vi.useFakeTimers();
++			const decision = barrier();
++			const f = fixture({ decision });
++			f.warmer.start(request, current);
++			await vi.advanceTimersByTimeAsync(270_000);
++			f.warmer.cancel();
++			expect(f.warmer.status.state).toBe("inactive");
++			expectWork(f.coordinator, 1, 0);
++			expect(() => f.coordinator.freeze()).toThrow(/busy/);
++			if (outcome === "resolve") decision.resolve();
++			else decision.reject(new Error("extension failed"));
++			await vi.advanceTimersByTimeAsync(0);
++			expectWork(f.coordinator, 0, 0);
++			expect(f.provider).not.toHaveBeenCalled();
++		});
++	}
++
++	for (const outcome of ["resolve", "reject"] as const) {
++		it(`retains a replaced provider until it ${outcome}s without releasing the replacement`, async () => {
++			vi.useFakeTimers();
++			const provider = barrier();
++			const f = fixture({ provider });
++			const append = vi.spyOn(f.manager, "appendUsage");
++			f.warmer.start(request, current);
++			await vi.advanceTimersByTimeAsync(270_000);
++			const signal = f.provider.mock.calls[0][2]?.signal;
++			f.warmer.start(request, current);
++			expect(signal?.aborted).toBe(true);
++			expectWork(f.coordinator, 1, 1);
++			if (outcome === "resolve") provider.resolve();
++			else provider.reject(new Error("provider failed after abort"));
++			await vi.advanceTimersByTimeAsync(0);
++			expect(append).not.toHaveBeenCalled();
++			expect(f.warmer.status.state).toBe("scheduled");
++			expectWork(f.coordinator, 0, 1);
++			f.warmer.cancel();
++			expectWork(f.coordinator, 0, 0);
++		});
++	}
++
++	for (const stop of ["mode", "settled", "cancel"] as const) {
++		it(`keeps an in-flight provider owned after ${stop} stops scheduling`, async () => {
++			vi.useFakeTimers();
++			const provider = barrier();
++			const f = fixture({ provider });
++			f.warmer.start(request, current);
++			await vi.advanceTimersByTimeAsync(270_000);
++			if (stop === "mode") {
++				f.state.mode = "off";
++				f.warmer.onModeChanged();
++			} else if (stop === "settled") {
++				f.state.mode = "streaming";
++				f.warmer.onAgentSettled();
++			} else f.warmer.cancel();
++			expectWork(f.coordinator, 1, 0);
++			provider.resolve();
++			await vi.advanceTimersByTimeAsync(0);
++			expectWork(f.coordinator, 0, 0);
++			expect(f.provider).toHaveBeenCalledOnce();
++		});
++	}
++
++	it("rejects new warming before changing the existing run after admission closes", async () => {
++		vi.useFakeTimers();
++		const f = fixture();
++		f.warmer.start(request, current);
++		f.coordinator.close();
++		expect(() => f.warmer.start(request, current)).toThrow(/admission is closed/);
++		expectWork(f.coordinator, 0, 1);
++		await vi.advanceTimersByTimeAsync(270_000);
++		expectWork(f.coordinator, 0, 0);
++		expect(f.provider).not.toHaveBeenCalled();
++		expect(f.warmer.status).toMatchObject({ state: "inactive", reason: "session work admission closed" });
++	});
++
++	it("does not rearm a timer when admission closes during an accepted refresh", async () => {
++		vi.useFakeTimers();
++		const provider = barrier();
++		const f = fixture({ provider });
++		f.warmer.start(request, current);
++		await vi.advanceTimersByTimeAsync(270_000);
++		f.coordinator.close();
++		expectWork(f.coordinator, 1, 0);
++		provider.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		expectWork(f.coordinator, 0, 0);
++		await vi.advanceTimersByTimeAsync(600_000);
++		expect(f.provider).toHaveBeenCalledOnce();
++	});
++
++	it("keeps a replacement scheduled when onWarmed starts another run", async () => {
++		vi.useFakeTimers();
++		const f = fixture();
++		const observed: number[] = [];
++		f.warmer.onWarmed = () => {
++			f.warmer.start(request, current);
++			observed.push(f.coordinator.snapshot().task);
++		};
++		f.warmer.start(request, current);
++		await vi.advanceTimersByTimeAsync(270_000);
++		expect(observed).toEqual([1]);
++		expectWork(f.coordinator, 0, 1);
++		f.warmer.cancel();
++		expectWork(f.coordinator, 0, 0);
++	});
++
++	it("does not leak an admission when warming is disabled or request setup fails", () => {
++		const f = fixture();
++		f.state.mode = "off";
++		f.warmer.start(request, current);
++		expectWork(f.coordinator, 0, 0);
++		f.state.mode = "idle";
++		f.warmer.start({ ...request, options: { cacheRetention: "none" } }, current);
++		expectWork(f.coordinator, 0, 0);
++		f.getMode.mockImplementationOnce(() => {
++			throw new Error("mode unavailable");
++		});
++		expect(() => f.warmer.start(request, current)).toThrow("mode unavailable");
++		expectWork(f.coordinator, 0, 0);
++	});
++
++	it("refuses late owner binding during cancelled but unsettled unobserved work", async () => {
++		vi.useFakeTimers();
++		const provider = barrier();
++		const f = fixture({ bind: false, provider });
++		f.warmer.start(request, current);
++		expect(() => f.warmer.observeWork(f.owner)).toThrow(/work is active/);
++		await vi.advanceTimersByTimeAsync(270_000);
++		f.warmer.cancel();
++		expect(() => f.warmer.observeWork(f.owner)).toThrow(/work is active/);
++		provider.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		f.warmer.observeWork(f.owner);
++		expect(() => f.warmer.observeWork(f.owner)).toThrow(/already bound/);
++	});
++});
++
++describe("AgentSession cache warming ownership", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function sessionFor(cacheWarmer: AgentSessionConfig["cacheWarmer"], manager?: SessionManager) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-cache-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const auth = AuthStorage.inMemory();
++		const registry = await createModelRegistry(auth, cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: manager ?? SessionManager.inMemory(cwd),
++			settingsManager: SettingsManager.inMemory(),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: createTestResourceLoader(),
++			cacheWarmer,
++		});
++		cleanups.push(() => session.dispose());
++		return session;
++	}
++
++	for (const phase of ["scheduled", "extension", "provider"] as const) {
++		it(`binds the native warmer to the session and preserves ${phase} work through disposal`, async () => {
++			vi.useFakeTimers();
++			const decision = phase === "extension" ? barrier() : undefined;
++			const provider = phase === "provider" ? barrier() : undefined;
++			const f = fixture({ bind: false, decision, provider });
++			const session = await sessionFor(f.warmer, f.manager);
++			f.warmer.start(request, current);
++			if (phase !== "scheduled") await vi.advanceTimersByTimeAsync(270_000);
++			expect(session.isIdle).toBe(true);
++			expect(session.sessionWork.snapshot().owners).toContainEqual({
++				id: "agent-session-cache-warmer",
++				coverage: "managed",
++			});
++			expect(() => session.sessionWork.freeze()).toThrow(/busy/);
++			session.dispose();
++			expectWork(session.sessionWork, phase === "scheduled" ? 0 : 1, 0);
++			decision?.resolve();
++			provider?.resolve();
++			await vi.advanceTimersByTimeAsync(0);
++			expectWork(session.sessionWork, 0, 0);
++			expect(session.sessionWork.snapshot()).toMatchObject({ closed: true, backgroundKnown: false });
++			expect(() => f.warmer.start(request, current)).toThrow(/admission is closed/);
++		});
++	}
++
++	it("keeps a legacy custom warmer usable with explicitly unverified coverage", async () => {
++		const custom = {
++			cancel: vi.fn(),
++			onAgentSettled: vi.fn(),
++			onModeChanged: vi.fn(),
++			status: { state: "inactive" as const },
++		};
++		const session = await sessionFor(custom);
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-cache-warmer",
++			coverage: "unverified",
++		});
++		expect(session.sessionWork.snapshot().backgroundKnown).toBe(false);
++		session.dispose();
++		expect(custom.cancel).toHaveBeenCalledOnce();
++	});
++});
