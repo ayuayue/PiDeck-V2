@@ -17,6 +17,12 @@ func (c *acpClient) writeContext(ctx context.Context, v any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	c.mu.Lock()
+	reserved := c.continuationInput != nil
+	c.mu.Unlock()
+	if reserved {
+		return errContinuationSourceBusy
+	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -36,7 +42,13 @@ func (c *acpClient) writeContext(ctx context.Context, v any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if c.isClosed() {
+	c.mu.Lock()
+	closed, reserved := c.closed, c.continuationInput != nil
+	c.mu.Unlock()
+	if reserved {
+		return errContinuationSourceBusy
+	}
+	if closed {
 		return fmt.Errorf("ACP 连接已关闭")
 	}
 	if err := writeAgentRecord(ctx, c.in, append(data, '\n')); err != nil {

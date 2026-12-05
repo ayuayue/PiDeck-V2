@@ -93,6 +93,7 @@ type acpClient struct {
 	stderr *ringBuffer
 	codex  *codexSession
 
+	continuationInput  *continuationACPInput
 	mu                 sync.Mutex
 	writeGate          chan struct{} // initialized under mu; serializes cancellable writes
 	seq                int
@@ -292,6 +293,9 @@ func (c *acpClient) read(r io.Reader) {
 	for sc.Scan() {
 		line := sc.Bytes()
 		if len(line) == 0 {
+			continue
+		}
+		if !c.observeContinuationACP(line) {
 			continue
 		}
 		var msg acpMessage
@@ -496,6 +500,12 @@ func (c *acpClient) callContext(ctx context.Context, method string, params any, 
 	}()
 	if err := requestCtx.Err(); err != nil {
 		return err
+	}
+	c.mu.Lock()
+	reserved := c.continuationInput != nil
+	c.mu.Unlock()
+	if reserved {
+		return errContinuationSourceBusy
 	}
 	id, ch := c.next()
 	defer func() {

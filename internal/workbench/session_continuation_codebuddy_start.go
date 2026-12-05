@@ -13,6 +13,7 @@ import (
 type continuationCodeBuddyRuntime struct {
 	client  *acpClient
 	binding continuationNativeBinding
+	input   *continuationACPInput
 }
 
 func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuationSwitchToken, lease *continuationWriterLease,
@@ -83,6 +84,10 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 	if err != nil {
 		return run, c, err
 	}
+	run.input, err = client.reserveContinuationACP(run.binding, c.Handoff.Generation)
+	if err != nil {
+		return run, c, err
+	}
 	if err = source.check(ctx, c.Manifest); err != nil {
 		return run, c, err
 	}
@@ -106,6 +111,12 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 		return run, c, err
 	}
 	if err = checkContinuationCodeBuddyFile(ctx, observed); err != nil {
+		return run, c, err
+	}
+	client.mu.Lock()
+	err = client.checkContinuationACP(run.input)
+	client.mu.Unlock()
+	if err != nil {
 		return run, c, err
 	}
 	c, err = st.bindContinuationSwitch(ctx, token, continuationSegment{

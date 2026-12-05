@@ -114,6 +114,27 @@ func TestSessionContinuationCodeBuddyStartupProtocolFixture(t *testing.T) {
 				}
 			}
 			result = map[string]any{"sessionId": id}
+		case "session/prompt":
+			if mode != "prompt" {
+				os.Exit(3)
+			}
+			var claim struct{ Store, Session, Handoff string }
+			raw, readErr := os.ReadFile(filepath.Join(filepath.Dir(commands), "claim.json"))
+			if readErr != nil || json.Unmarshal(raw, &claim) != nil {
+				os.Exit(3)
+			}
+			st, storeErr := newStore(claim.Store)
+			if storeErr != nil {
+				os.Exit(3)
+			}
+			h, handoffErr := st.readSessionHandoff(claim.Session, claim.Handoff)
+			if handoffErr != nil || h.Phase != continuationSending {
+				os.Exit(3)
+			}
+			if os.WriteFile(filepath.Join(filepath.Dir(commands), "prompt.json"), append(scan.Bytes(), '\n'), 0600) != nil {
+				os.Exit(3)
+			}
+			result = map[string]any{"stopReason": "end_turn"}
 		default:
 			os.Exit(3)
 		}
