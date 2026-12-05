@@ -1,0 +1,324 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 1ba6a65628dcb1cc30fbc524a9ba7c79d125921d..04e393a4465e14286a8d4cadcd5f5ac49475ea35 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -2211,2 +2211,2 @@ export class AgentSession {
+-	private _deferSettledAction(action: () => Promise<void>): void {
+-		const work = this._inputWork.begin("continuation");
++	private _deferSettledAction(source: SessionWorkHandle, action: (work: SessionWorkHandle) => Promise<void>): void {
++		const work = source.fork("continuation");
+@@ -2215 +2215 @@ export class AgentSession {
+-				await action();
++				await action(work);
+@@ -2487 +2487 @@ export class AgentSession {
+-			this._deferSettledAction(() => this.prompt(text, options));
++			this._deferSettledAction(work, (deferred) => this._prompt(text, deferred, options));
+@@ -2855 +2855 @@ export class AgentSession {
+-				this._deferSettledAction(() => this.sendCustomMessage(message, options));
++				this._deferSettledAction(work, (deferred) => this._sendCustomMessage(deferred, message, options));
+diff --git a/packages/coding-agent/test/agent-session-settled-work-source.test.ts b/packages/coding-agent/test/agent-session-settled-work-source.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..10c2dd39ee31060ec7767bf52fdc81ec32f2e4e1
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-settled-work-source.test.ts
+@@ -0,0 +1,300 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("AgentSession settled actions retain their accepted input source", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-settled-work-source-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const settings = SettingsManager.create(cwd, cwd);
++		let calls = 0;
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: (currentModel) => {
++					calls++;
++					const stream = createAssistantMessageEventStream();
++					queueMicrotask(() =>
++						stream.push({
++							type: "done",
++							reason: "stop",
++							message: {
++								...fauxAssistantMessage("done"),
++								api: currentModel.api,
++								provider: currentModel.provider,
++								model: currentModel.id,
++							},
++						}),
++					);
++					return stream;
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: settings,
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		const owner = session.sessionWork.registerOwner("test-settled-dispatch", "managed");
++		observeExtensionDispatchWork(runtime, owner);
++		observeExtensionHandlerWork(runtime, owner);
++		await settings.flush();
++		return { session, calls: () => calls };
++	}
++
++	function saved(session: AgentSession) {
++		return SessionManager.open(session.sessionFile!).getBranch();
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++		expect(session.isIdle).toBe(true);
++	}
++
++	async function enqueue(session: AgentSession, kind: "prompt" | "custom", text = "second") {
++		if (kind === "prompt") await session.prompt(text);
++		else
++			await session.sendCustomMessage(
++				{ customType: "deferred", content: text, display: false, details: { original: true } },
++				{ triggerTurn: true },
++			);
++	}
++
++	function expectPersisted(session: AgentSession, kind: "prompt" | "custom", text = "second") {
++		const entries = saved(session);
++		expect(entries.filter((entry) => entry.type === "message" && entry.message.role === "assistant")).toHaveLength(2);
++		if (kind === "prompt")
++			expect(entries).toEqual(
++				expect.arrayContaining([
++					expect.objectContaining({
++						type: "message",
++						message: expect.objectContaining({ role: "user", content: [{ type: "text", text }] }),
++					}),
++				]),
++			);
++		else
++			expect(entries).toEqual(
++				expect.arrayContaining([
++					expect.objectContaining({
++						type: "custom_message",
++						customType: "deferred",
++						content: text,
++						display: false,
++						details: { original: true },
++					}),
++				]),
++			);
++	}
++
++	it.each(["prompt", "custom"] as const)(
++		"executes queued %s after close and holds its source through preparation",
++		async (kind) => {
++			const settled = barrier();
++			const releaseSettled = barrier();
++			const preparing = barrier();
++			const releaseRun = barrier();
++			let settles = 0;
++			let starts = 0;
++			const { session, calls } = await createSession((pi) => {
++				pi.on("agent_settled", async () => {
++					if (++settles !== 1) return;
++					await enqueue(session, kind);
++					settled.resolve();
++					await releaseSettled.promise;
++				});
++				pi.on("before_agent_start", async () => {
++					if (++starts !== 2) return;
++					preparing.resolve();
++					await releaseRun.promise;
++				});
++			});
++			const sending = session.prompt("first");
++			// Observe failures before waiting on a barrier the regression cannot reach.
++			const result = sending.then(
++				() => undefined,
++				(error: unknown) => error,
++			);
++			await settled.promise;
++			expect(session.isIdle).toBe(true);
++			expect(session.sessionWork.snapshot().continuation).toBe(2);
++			expect(calls()).toBe(1);
++			session.sessionWork.close();
++			await expect(enqueue(session, kind, "late")).rejects.toThrow("admission is closed");
++			releaseSettled.resolve();
++			const next = await Promise.race([preparing.promise.then(() => "preparing"), result]);
++			expect(next).toBe("preparing");
++			expect(session.sessionWork.snapshot().continuation).toBe(3);
++			expect(calls()).toBe(1);
++			expect(
++				saved(session).filter((entry) => entry.type === "message" && entry.message.role === "assistant"),
++			).toHaveLength(1);
++			releaseRun.resolve();
++			expect(await result).toBeUndefined();
++			expect(calls()).toBe(2);
++			expect(settles).toBe(2);
++			expectPersisted(session, kind);
++			expectFinished(session);
++		},
++	);
++
++	it.each(["prompt", "custom"] as const)("inherits the accepted %s from a public settled listener", async (kind) => {
++		const { session, calls } = await createSession();
++		let settles = 0;
++		let delivery: Promise<void> | undefined;
++		session.subscribe((event) => {
++			if (event.type !== "agent_settled" || ++settles !== 1) return;
++			delivery = enqueue(session, kind);
++			session.sessionWork.close();
++		});
++		await session.prompt("first");
++		await delivery;
++		expect(calls()).toBe(2);
++		expect(settles).toBe(2);
++		expectPersisted(session, kind);
++		await expect(session.prompt("late")).rejects.toThrow("admission is closed");
++		expectFinished(session);
++	});
++
++	it("runs a mixed deferred batch in original order with a separate live source per action", async () => {
++		let settles = 0;
++		let starts = 0;
++		const counts: number[] = [];
++		const { session, calls } = await createSession((pi) => {
++			pi.on("agent_settled", async () => {
++				if (++settles !== 1) return;
++				await enqueue(session, "prompt", "second");
++				await enqueue(session, "custom", "third");
++				await enqueue(session, "prompt", "fourth");
++				session.sessionWork.close();
++			});
++			pi.on("before_agent_start", () => {
++				if (++starts > 1) counts.push(session.sessionWork.snapshot().continuation);
++			});
++		});
++		await session.prompt("first");
++		expect(calls()).toBe(4);
++		expect(counts).toEqual([5, 4, 3]);
++		expect(
++			saved(session).flatMap((entry) => {
++				if (entry.type === "custom_message") return [entry.content];
++				if (entry.type === "message" && entry.message.role === "user") return [entry.message.content];
++				return [];
++			}),
++		).toEqual([
++			[{ type: "text", text: "first" }],
++			[{ type: "text", text: "second" }],
++			"third",
++			[{ type: "text", text: "fourth" }],
++		]);
++		expectFinished(session);
++	});
++
++	it("keeps nested settled actions independent until the deepest real run exits", async () => {
++		let settles = 0;
++		let starts = 0;
++		let deepest = 0;
++		const { session, calls } = await createSession((pi) => {
++			pi.on("agent_settled", async () => {
++				if (++settles === 1) await session.prompt("second");
++				else if (settles === 2) {
++					await session.prompt("third");
++					session.sessionWork.close();
++				}
++			});
++			pi.on("before_agent_start", () => {
++				if (++starts === 3) deepest = session.sessionWork.snapshot().continuation;
++			});
++		});
++		await session.prompt("first");
++		expect(calls()).toBe(3);
++		expect(deepest).toBe(5);
++		expectFinished(session);
++	});
++
++	it("releases handled deferred input without starting a second run", async () => {
++		let settles = 0;
++		const preflight: string[] = [];
++		const { session, calls } = await createSession((pi) => {
++			pi.on("agent_settled", async () => {
++				if (++settles !== 1) return;
++				await session.prompt("handled", { preflightResult: (result) => preflight.push(result) });
++				session.sessionWork.close();
++			});
++			pi.on("input", (event) => (event.text === "handled" ? { action: "handled" } : { action: "continue" }));
++		});
++		await session.prompt("first");
++		expect(preflight).toEqual(["handled"]);
++		expect(calls()).toBe(1);
++		expectFinished(session);
++	});
++
++	it.each([false, true])("preserves deferred failure and does not clear a skipped action: %s", async (queueLater) => {
++		const failure = new Error("deferred auth failed");
++		let settles = 0;
++		const { session, calls } = await createSession((pi) => {
++			pi.on("agent_settled", async () => {
++				if (++settles !== 1) return;
++				await session.prompt("fails");
++				if (queueLater) await session.prompt("not reached");
++				vi.spyOn(session.modelRuntime, "hasConfiguredAuth").mockImplementation(() => {
++					throw failure;
++				});
++				session.sessionWork.close();
++			});
++		});
++		await expect(session.prompt("first")).rejects.toBe(failure);
++		expect(calls()).toBe(1);
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: queueLater ? 1 : 0,
++			backgroundKnown: false,
++		});
++		expect(
++			saved(session).filter((entry) => entry.type === "message" && entry.message.role === "assistant"),
++		).toHaveLength(1);
++	});
++});
