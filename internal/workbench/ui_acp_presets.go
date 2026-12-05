@@ -246,19 +246,23 @@ func (a *app) acpPresetEditor(cx *core.Scope) core.Node {
 		}},
 	}, actions...)}
 	return core.View{Style: ui.FillRest.Merge(core.Style{Gap: 8}), Children: []core.Node{
-		core.View{Style: core.Style{Gap: 1}, Children: []core.Node{
+		selectableDetails(core.View{TestID: "acp-preset-status", Style: core.Style{Gap: 1}, Children: []core.Node{
 			core.Text{Content: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 				Style: core.Style{FontSize: 13}, StyleFunc: ui.Colored(colors.Text)},
-			core.Text{Content: status.label, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
+			core.Text{Content: status.label,
 				Style: core.Style{FontSize: 10}, StyleFunc: ui.Colored(colors.Faint)},
-		}},
+		}}),
 		a.acpPresetTabs(cx),
 		core.Scroll{TestID: "acp-preset-editor", Style: ui.FillRest, Children: []core.Node{
 			core.View{Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{pane}},
 		}},
 		core.Show{When: func() bool { return a.acpManageErr.Get() != "" }, Then: func(*core.Scope) core.Node {
-			return core.Text{Content: a.acpManageErr.Get(), TestID: "acp-preset-error", MaxLines: 3, Style: core.Style{FontSize: 11, LineHeight: 16},
-				StyleFunc: ui.Colored(colors.Danger)}
+			return core.Scroll{TestID: "acp-preset-error-scroll", Style: core.Style{MaxHeight: core.Pt(72), MinHeight: core.Pt(0), MinWidth: core.Pt(0)}, Children: []core.Node{
+				selectableDetails(core.View{TestID: "acp-preset-error-text", Style: core.Style{MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
+					core.Text{ContentFunc: a.acpManageErr.Get, TestID: "acp-preset-error", Style: core.Style{FontSize: 11, LineHeight: 16},
+						StyleFunc: ui.Colored(colors.Danger)},
+				}}),
+			}}
 		}},
 		footer,
 	}}
