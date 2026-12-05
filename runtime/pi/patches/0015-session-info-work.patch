@@ -1,0 +1,431 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 65cd1a4..4a57003 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -515,0 +516 @@ export class AgentSession {
++	private readonly _sessionInfoWork: SessionWorkOwner;
+@@ -600,0 +602 @@ export class AgentSession {
++		this._sessionInfoWork = this.sessionWork.registerOwner("agent-session-session-info", "managed");
+@@ -4386,4 +4388,10 @@ export class AgentSession {
+-		this.sessionManager.appendSessionInfo(name);
+-		const event = { type: "session_info_changed", name: this.sessionManager.getSessionName() } as const;
+-		this._emit(event);
+-		void this._extensionRunner.emit(event);
++		const work = this._sessionInfoWork.begin("task");
++		try {
++			this.sessionManager.appendSessionInfo(name);
++			const event = { type: "session_info_changed", name: this.sessionManager.getSessionName() } as const;
++			this._emit(event);
++			void this._extensionRunner.emit(event).finally(() => work.finish());
++		} catch (error) {
++			work.finish();
++			throw error;
++		}
+diff --git a/packages/coding-agent/test/agent-session-info-work.test.ts b/packages/coding-agent/test/agent-session-info-work.test.ts
+new file mode 100644
+index 0000000..9ed8e58
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-info-work.test.ts
+@@ -0,0 +1,402 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI, ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++describe("AgentSession session info work", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-info-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const apis: ExtensionAPI[] = [];
++		const load = async () => {
++			const runtime = createExtensionRuntime();
++			const extension = await loadExtensionFromFactory(
++				async (pi) => {
++					apis.push(pi);
++					await factory(pi);
++				},
++				cwd,
++				createEventBus(),
++				runtime,
++			);
++			return { extensions: [extension], errors: [], runtime };
++		};
++		let result = await load();
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => result;
++		loader.reload = async () => {
++			result = await load();
++		};
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, apis, loader };
++	}
++
++	function expectUnknown(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-session-info",
++			coverage: "managed",
++		});
++		expect(() => session.sessionWork.freeze()).toThrow("unverified coverage");
++	}
++
++	it("owns native append and both event paths before returning void, through callback persistence and abort", async () => {
++		const release = deferred();
++		const seen: Array<{ phase: string; task: number; name?: string }> = [];
++		const { session } = await createSession((pi) => {
++			pi.on("session_info_changed", async (event) => {
++				seen.push({ phase: "extension", task: session.sessionWork.snapshot().task, name: event.name });
++				await release.promise;
++				pi.appendEntry("session-info-finished", { name: event.name });
++			});
++		});
++		const append = session.sessionManager.appendSessionInfo.bind(session.sessionManager);
++		vi.spyOn(session.sessionManager, "appendSessionInfo").mockImplementation((name) => {
++			seen.push({ phase: "append", task: session.sessionWork.snapshot().task });
++			return append(name);
++		});
++		session.subscribe((event) => {
++			if (event.type === "session_info_changed")
++				seen.push({ phase: "public", task: session.sessionWork.snapshot().task, name: event.name });
++		});
++		const returned = session.setSessionName("  hello\nworld\r\nagain  ");
++		expect(returned).toBeUndefined();
++		expect(session.isIdle).toBe(true);
++		expect(seen).toEqual([
++			{ phase: "append", task: 1 },
++			{ phase: "public", task: 1, name: "hello world again" },
++			{ phase: "extension", task: 1, name: "hello world again" },
++		]);
++		expect(session.sessionManager.getSessionName()).toBe("hello world again");
++		expect(readFileSync(session.sessionFile!, "utf8")).toContain('"type":"session_info"');
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await flushEvents();
++		expect(session.sessionManager.getEntries()).toContainEqual(
++			expect.objectContaining({
++				type: "custom",
++				customType: "session-info-finished",
++				data: { name: "hello world again" },
++			}),
++		);
++		expectUnknown(session);
++	});
++
++	it.each(["direct", "extension"] as const)(
++		"rejects closed %s renaming before native append or either event",
++		async (route) => {
++			const names: Array<string | undefined> = [];
++			const { session, apis } = await createSession((pi) => {
++				pi.on("session_info_changed", (event) => {
++					names.push(event.name);
++				});
++			});
++			const original = readFileSync(session.sessionFile!);
++			const append = vi.spyOn(session.sessionManager, "appendSessionInfo");
++			const publicEvent = vi.fn();
++			session.subscribe(publicEvent);
++			session.sessionWork.close();
++			expect(() =>
++				route === "direct" ? session.setSessionName("blocked") : apis[0].setSessionName("blocked"),
++			).toThrow("admission is closed");
++			expect(append).not.toHaveBeenCalled();
++			expect(publicEvent).not.toHaveBeenCalled();
++			expect(names).toEqual([]);
++			expect(readFileSync(session.sessionFile!)).toEqual(original);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, closed: true });
++		},
++	);
++
++	it.each(["close", "dispose"] as const)(
++		"keeps accepted name callbacks until actual exit after %s",
++		async (action) => {
++			const release = deferred();
++			const { session } = await createSession((pi) => {
++				pi.on("session_info_changed", async () => {
++					await release.promise;
++				});
++			});
++			session.setSessionName("accepted");
++			if (action === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++			const native = readFileSync(session.sessionFile!);
++			expect(() => session.setSessionName("late")).toThrow("admission is closed");
++			expect(readFileSync(session.sessionFile!)).toEqual(native);
++			release.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, closed: true });
++		},
++	);
++
++	it.each(["close", "dispose"] as const)(
++		"allows an already accepted rename to dispatch after a public listener calls %s",
++		async (action) => {
++			const release = deferred();
++			const counts: number[] = [];
++			const { session } = await createSession((pi) => {
++				pi.on("session_info_changed", async () => {
++					counts.push(session.sessionWork.snapshot().task);
++					await release.promise;
++				});
++			});
++			session.subscribe((event) => {
++				if (event.type !== "session_info_changed") return;
++				if (action === "close") session.sessionWork.close();
++				else session.dispose();
++			});
++			expect(() => session.setSessionName("accepted")).not.toThrow();
++			expect(counts).toEqual([1]);
++			expect(session.sessionManager.getSessionName()).toBe("accepted");
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++			release.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, closed: true });
++		},
++	);
++
++	it.each(["synchronous", "asynchronous"] as const)(
++		"retains %s handler failures through the original error reporter",
++		async (failure) => {
++			const release = deferred();
++			const reports: Array<{ event: string; error: string; task: number }> = [];
++			const { session } = await createSession((pi) => {
++				if (failure === "synchronous")
++					pi.on("session_info_changed", () => {
++						throw new Error("handler failure");
++					});
++				else
++					pi.on("session_info_changed", async () => {
++						await release.promise;
++						throw new Error("handler failure");
++					});
++			});
++			await session.bindExtensions({
++				onError: (error) => {
++					reports.push({ event: error.event, error: error.error, task: session.sessionWork.snapshot().task });
++				},
++			});
++			expect(() => session.setSessionName("renamed")).not.toThrow();
++			if (failure === "asynchronous") expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await flushEvents();
++			expect(reports).toEqual([{ event: "session_info_changed", error: "handler failure", task: 1 }]);
++			expect(session.sessionManager.getSessionName()).toBe("renamed");
++			expectUnknown(session);
++		},
++	);
++
++	it("releases native append failure without dispatching either event", async () => {
++		const names: Array<string | undefined> = [];
++		const { session } = await createSession((pi) => {
++			pi.on("session_info_changed", (event) => {
++				names.push(event.name);
++			});
++		});
++		const original = readFileSync(session.sessionFile!);
++		vi.spyOn(session.sessionManager, "appendSessionInfo").mockImplementationOnce(() => {
++			throw new Error("append failure");
++		});
++		const publicEvent = vi.fn();
++		session.subscribe(publicEvent);
++		expect(() => session.setSessionName("failed")).toThrow("append failure");
++		expect(publicEvent).not.toHaveBeenCalled();
++		expect(names).toEqual([]);
++		expect(readFileSync(session.sessionFile!)).toEqual(original);
++		expectUnknown(session);
++	});
++
++	it("preserves an appended name when a public listener throws, without starting the extension callback", async () => {
++		const names: Array<string | undefined> = [];
++		const { session } = await createSession((pi) => {
++			pi.on("session_info_changed", (event) => {
++				names.push(event.name);
++			});
++		});
++		session.subscribe((event) => {
++			if (event.type === "session_info_changed") throw new Error("listener failure");
++		});
++		expect(() => session.setSessionName("persisted")).toThrow("listener failure");
++		expect(session.sessionManager.getSessionName()).toBe("persisted");
++		expect(names).toEqual([]);
++		expectUnknown(session);
++	});
++
++	it.each([0, 1])("keeps overlapping callback work independent when callback %s exits first", async (first) => {
++		const releases = [deferred(), deferred()];
++		const seen: string[] = [];
++		const { session, apis } = await createSession((pi) => {
++			pi.on("session_info_changed", async (event) => {
++				seen.push(event.name!);
++				await releases[event.name === "first" ? 0 : 1].promise;
++			});
++		});
++		session.setSessionName("first");
++		apis[0].setSessionName("second");
++		expect(seen).toEqual(["first", "second"]);
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		releases[first].resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionManager.getSessionName()).toBe("second");
++		releases[1 - first].resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it.each(["public", "extension"] as const)(
++		"owns a reentrant rename from the %s listener separately",
++		async (from) => {
++			const outer = deferred();
++			const inner = deferred();
++			const counts: Array<{ name?: string; task: number }> = [];
++			const { session, apis } = await createSession((pi) => {
++				pi.on("session_info_changed", async (event) => {
++					counts.push({ name: event.name, task: session.sessionWork.snapshot().task });
++					if (event.name === "outer" && from === "extension") pi.setSessionName("inner");
++					await (event.name === "outer" ? outer.promise : inner.promise);
++				});
++			});
++			session.subscribe((event) => {
++				if (from === "public" && event.type === "session_info_changed" && event.name === "outer")
++					apis[0].setSessionName("inner");
++			});
++			session.setSessionName("outer");
++			expect(counts).toEqual(
++				from === "public"
++					? [
++							{ name: "inner", task: 2 },
++							{ name: "outer", task: 2 },
++						]
++					: [
++							{ name: "outer", task: 1 },
++							{ name: "inner", task: 2 },
++						],
++			);
++			expect(session.sessionWork.snapshot().task).toBe(2);
++			expect(session.sessionManager.getSessionName()).toBe("inner");
++			outer.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			inner.resolve();
++			await flushEvents();
++			expectUnknown(session);
++		},
++	);
++
++	it("keeps old and replacement runner name callbacks owned independently across reload", async () => {
++		const releases = [deferred(), deferred()];
++		let index = 0;
++		const { session, apis } = await createSession((pi) => {
++			const loaded = index++;
++			pi.on("session_info_changed", async () => {
++				await releases[loaded].promise;
++			});
++		});
++		await session.bindExtensions({});
++		apis[0].setSessionName("old");
++		await session.reload();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(() => apis[0].setSessionName("stale")).toThrow("ctx is stale");
++		apis[1].setSessionName("new");
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		releases[0].resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		releases[1].resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("does not release an accepted callback when reload fails", async () => {
++		const release = deferred();
++		const { session, loader } = await createSession((pi) => {
++			pi.on("session_info_changed", async () => {
++				await release.promise;
++			});
++		});
++		session.setSessionName("persisted");
++		vi.spyOn(loader, "reload").mockRejectedValueOnce(new Error("reload failure"));
++		await expect(session.reload()).rejects.toThrow("reload failure");
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionManager.getSessionName()).toBe("persisted");
++		release.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("preserves normalization, repeated names, clearing and synchronous return with no handlers", async () => {
++		const { session } = await createSession();
++		const names: Array<string | undefined> = [];
++		session.subscribe((event) => {
++			if (event.type === "session_info_changed") names.push(event.name);
++		});
++		for (const name of ["  first\r\nsecond  ", "first second", " \n "])
++			expect(session.setSessionName(name)).toBeUndefined();
++		expect(names).toEqual(["first second", "first second", undefined]);
++		expect(session.sessionManager.getEntries().filter((entry) => entry.type === "session_info")).toHaveLength(3);
++		expect(session.sessionManager.getSessionName()).toBeUndefined();
++		await flushEvents();
++		expectUnknown(session);
++	});
++});
