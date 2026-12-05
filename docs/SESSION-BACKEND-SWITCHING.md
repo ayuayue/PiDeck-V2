@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据、分段历史投影、普通会话只读加载及待处理事务核验、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查、旧 pi 原生历史首次接入逻辑分段，以及 pi 压缩/编辑后的只读模型上下文投影及其与完整 journal 核对后的交接生成、已有压缩/编辑/扩展上下文的首次导入、当前 pi 分段原生追加历史的同步、全新 pi 目标的内部启动绑定、一次投递的原生请求确认、确认后终态投影及显式离线原生历史核对，并在 pi 启动及发送前检查当前模型的图片能力声明，另已提供 CodeBuddy 候选启动作用域的冻结与重验规划；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载及待处理事务核验、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查、旧 pi 原生历史首次接入逻辑分段，以及 pi 压缩/编辑后的只读模型上下文投影及其与完整 journal 核对后的交接生成、已有压缩/编辑/扩展上下文的首次导入、当前 pi 分段原生追加历史的同步、全新 pi 目标的内部启动绑定、一次投递的原生请求确认、确认后终态投影及显式离线原生历史核对，并在 pi 启动及发送前检查当前模型的图片能力声明，另已提供 CodeBuddy 启动作用域冻结、私有 ACP 新建与原生新文件绑定；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -337,9 +337,13 @@ Codex 显式恢复入口已新增 `session_continuation_codex_reconcile.go` 与 
 
 CodeBuddy 新增 [`session_continuation_codebuddy_plan.go`](../internal/workbench/session_continuation_codebuddy_plan.go) 的内部启动规划。复用实际 ACP 命令构造，固定可执行文件、参数、完整子进程环境和规范化 cwd；按最终环境中最后生效的 `CODEBUDDY_CONFIG_DIR` 确定候选配置目录，空值或全空白时使用子进程用户 home 下的 `.codebuddy`。相对路径以子进程 cwd 解析，字面 `~` 不展开，`CODEBUDDY_HOME` 不替代该变量；固定规范化配置目录后生成非凭据 profile 标识。规划及重验不启动进程、不安装 CLI、不创建配置目录，也不读取凭据或改写已有原生数据；命令、参数、环境、后端选择或 cwd/profile 改变，以及目录不可用时拒绝使用。
 
-目录语义依据本机缓存中 CodeBuddy 2.188.1 的 `resolveCliHomeDir` 静态源码核对，未确认当前实际运行版本。该实现中定制产品的 `dataLayout.configDir.userDirName` 可优先于环境变量，因此本单元只产生候选作用域，不创建 native ID、不发布原生绑定，也不证明原生可见性或账户身份。后续启动适配必须核对实际原生记录、cwd/ID 与该作用域；覆盖到其他目录或无法证明时应拒绝绑定，不能仅凭设置环境变量就视为通过。CodeBuddy 启动、投递、终态保存和 CLI 恢复实机验收仍待实现。
+目录语义依据本机缓存中 CodeBuddy 2.188.1 的静态源码核对，未确认当前实际运行版本。定制产品的 `dataLayout.configDir.userDirName` 可优先于环境变量，规划本身仅产生候选作用域，不证明账户身份。
 
-这些内部适配器已通过独立测试进程的 Codex JSON 协议，以及 pi 目标启动、一次投递 RPC、原生终态保存与显式离线历史核对验证，尚未从普通 `submitTurn` 调用。源原生子任务/通知的真实适配、目标容量与供应商附件限制校验、运行代次与普通会话 UI 事件绑定、普通启动的恢复调度与普通续聊仍待接入；目前继续保持逻辑会话只读门禁，不能据此宣称已经实现真实后端的 exactly-once 投递。测试替身不能替代 Codex CLI、pi 或 CodeBuddy 实机验收。
+[`session_continuation_codebuddy_start.go`](../internal/workbench/session_continuation_codebuddy_start.go) 已提供内部启动绑定：持有源写锁，核对持久事务、冻结命令、源文件和实时源状态后，一次性启动私有 ACP；只执行 `initialize` 和 `session/new`，要求协议版本 1、声明 `loadSession`，带图请求还要求声明图片输入能力。冻结实际子进程 cwd，不根据原生列表的路径猜测身份；启动前只记录候选项目目录的文件名，收到新 native ID 后，要求对应 JSONL 是该目录中新出现的普通文件，拒绝旧文件、子 Agent ID、缺失文件、目录重定向和不匹配的元数据。项目目录编码按原生 UTF-8 字节限制与长路径哈希规则生成，不扫描其他 profile 寻找兜底文件。
+
+CodeBuddy 空会话可能只创建零字节文件，或仅写 `session-meta`；启动器允许这两种情况，元数据存在时校验 session ID 与可用的 cwd，拒绝已有消息及未知记录。发布 `target_ready` 前再次核对源状态、配置作用域和目标文件观察并取得目标写锁。失败时等待目标进程退出，超时保留运行句柄；不释放源/目标写锁、不自动重建或发送 prompt，也不自行补写原生头。新建响应、实际子进程 cwd 与新文件出现共同支持启动绑定，不代表空文件自带身份头，更不证明原生 CLI 已能列出或恢复它。目标实际模型的图片处理、交接投递、终态保存和 CLI 恢复实机验收仍待实现。
+
+这些内部适配器已通过独立测试进程的 CodeBuddy ACP 初始化、新建与原生文件绑定、Codex JSON 协议，以及 pi 目标启动、一次投递 RPC、原生终态保存与显式离线历史核对验证，尚未从普通 `submitTurn` 调用。源原生子任务/通知的真实适配、目标容量与供应商附件限制校验、运行代次与普通会话 UI 事件绑定、普通启动的恢复调度与普通续聊仍待接入；目前继续保持逻辑会话只读门禁，不能据此宣称已经实现真实后端的 exactly-once 投递。测试替身不能替代 Codex CLI、pi 或 CodeBuddy 实机验收。
 
 ### 5.5 上下文交接规则
 
@@ -502,6 +506,10 @@ pi 当前模型图片能力单元新增验证：沿用上述普通历史核验�
 Codex/ACP 阻塞写取消单元新增验证：先以真实 `io.Pipe` 复现旧实现在取消后仍阻塞 stdin 的失败，再验证请求超时覆盖写入、排队超时不打断另一条完整记录、预先取消/序列化失败不写入或退役、短写不补发及后续输入拒绝，以及并发记录完整且已完成写入的取消不会关闭后续 writer。Codex 交接用绝对路径测试进程和替换的阻塞 stdin，分别在未读字节和仅读 3 字节后取消，核对写入前已持久化 `sending`、取消后未知状态落盘、无伪造确认/终态、禁止重发、源/目标 writer 保留，并单独确认测试进程退出。相关回归沿上述普通历史核验范围，加 `TestACP(CallCancellationInterruptsBlockedInput|CallTimeoutIncludesBlockedInput|QueuedWriteTimeoutDoesNotInterruptActiveRecord|WritePreflightDoesNotRetireOrWrite|PartialWriteRetiresWithoutRetry|ConcurrentWritesPreserveCompleteFrames|DisconnectFinishesPendingPrompt|ResumeWithAdvertisedCapability|Client$|Exit$|Handshake|InitializeParams)` 与 `TestCodex(AppServer|Permission)`，通过 617 项（新增 11 项及既有共享协议回归 12 项），依赖与桌面构建约束 2 项通过。正常 ACP 握手/权限/断线/恢复与原生 Codex 协议回归通过；未运行真实 CLI/模型、全仓构建或此前记录的旧 UI PATH 隔离与加载草稿清理失败组合。普通跨后端切换仍未开放。
 
 CodeBuddy 候选启动作用域单元新增验证：上述相关回归范围加入 `TestSessionContinuationCodeBuddy` 后，通过 645 项（新增 28 项），依赖与桌面构建约束 2 项通过。覆盖显式/默认/相对/全空白目录、最终环境重复值、字面 `~`、忽略 `CODEBUDDY_HOME`、父环境变化，以及已有目录和数据保持原样；拒绝缺失/文件型 cwd 或 home、缺少用户 home、不可用命令，以及规划后修改命令、参数、环境、cwd、profile、preset、driver 或执行目标。符号链接祖先及后续替换用例因 Windows 返回 `A required privilege is not held by the client.` 跳过，未宣称通过。扩大回归首次触及工具 60 秒上限，后一次编译遇到共享生成文件 `nsgo_icon_windows_amd64.syso` 缺失；确认无残留测试进程并保留并行改动和进程后，同一组回归最终通过。全部规划测试不启动 CLI、不安装包、不读取真实配置或会话；当前运行版本、定制产品目录覆盖及原生可见性仍须后续实机证明，普通跨后端切换尚未开放。
+
+CodeBuddy 内部启动绑定单元新增验证：`go test ./internal/workbench -run '^TestSessionContinuationCodeBuddyStartup' -count=1` 通过 40 项，覆盖空文件/元数据正常新建、无图请求不要求图片能力、双侧写锁与重开绑定，以及过期事务、作用域/源变化、取消、协议/能力缺失、错误或重复 native ID、缺失/越界/已有/非普通文件、坏元数据/已有消息、断线、阻塞初始化/新建及目标 writer 冲突。成功路径日志仅含 `initialize` 和 `session/new`，失败不推进 prepared；已启动的失败进程确认退出，源写锁保留。另验证 UTF-8 项目目录编码、255 字节边界、长路径哈希，以及发布前追加和同大小文件替换的拒绝；两个符号链接用例因 Windows 返回 `A required privilege is not held by the client.` 跳过。
+
+扩大回归按上一单元相同正则通过，依赖与桌面构建约束 2 项通过。本轮正常包命令受并行未跟踪的 `internal/workbench/model_settings_picker_test.go:124` 编译错误阻塞（`screen.WindowFrame undefined`）；未修改该并行文件，以 `go list -json ./internal/workbench` 的 `GoFiles`/`CgoFiles`/`TestGoFiles` 生成显式文件列表，仅排除该文件，在所属目录执行 `go test <files> -run <上述相关正则> -count=1` 后通过。该结果不等于完整包当前可编译，也不覆盖被排除的模型设置测试；并行代码和文档改动均保留。所有原生启动用绝对路径测试程序模拟，没有运行真实 CodeBuddy/模型、安装包或进行全仓构建；原生列表发现、恢复续聊及实际运行版本仍未验收，普通切换仍未开放。
 
 ## 9. 最终验收
 

@@ -10,12 +10,15 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // This freezes a candidate CodeBuddy configuration scope, not a native binding.
-// Product-specific configuration can override CODEBUDDY_CONFIG_DIR; a future
-// startup adapter must verify the actual native transcript before binding it.
+// Product-specific configuration can override CODEBUDDY_CONFIG_DIR; startup
+// must verify creation of a fresh transcript in this scope before binding it.
 type continuationCodeBuddyPlan struct {
+	mu          sync.Mutex
+	used        bool
 	command     *exec.Cmd
 	selection   continuationBackendSelection
 	home        string
