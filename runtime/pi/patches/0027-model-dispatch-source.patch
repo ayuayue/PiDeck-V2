@@ -1,0 +1,427 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 17c9e53c47136034e2c682492d0283c1de5fd744..a706e792192a34bda62045b1df1bffc7455d6dec 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -2887 +2887,4 @@ export class AgentSession {
+-				void this._extensionRunner.emit({ type: "thinking_level_select", level, previousLevel }).finally(finish);
++				const runner = this._extensionRunner;
++				void runner
++					.emit({ type: "thinking_level_select", level, previousLevel }, runner.getDispatchSource(work))
++					.finally(finish);
+@@ -2895,0 +2899 @@ export class AgentSession {
++		work: ModelSelectionWork,
+@@ -2898,6 +2902,10 @@ export class AgentSession {
+-		await this._extensionRunner.emit({
+-			type: "model_select",
+-			model: nextModel,
+-			previousModel,
+-			source,
+-		});
++		const runner = this._extensionRunner;
++		await runner.emit(
++			{
++				type: "model_select",
++				model: nextModel,
++				previousModel,
++				source,
++			},
++			runner.getDispatchSource(work.work),
++		);
+@@ -2940 +2948 @@ export class AgentSession {
+-		await this._emitModelSelect(model, previousModel, "set");
++		await this._emitModelSelect(model, previousModel, "set", work);
+@@ -3011 +3019 @@ export class AgentSession {
+-		await this._emitModelSelect(next.model, currentModel, "cycle");
++		await this._emitModelSelect(next.model, currentModel, "cycle", work);
+@@ -3040 +3048 @@ export class AgentSession {
+-		await this._emitModelSelect(nextModel, currentModel, "cycle");
++		await this._emitModelSelect(nextModel, currentModel, "cycle", work);
+diff --git a/packages/coding-agent/src/core/extensions/dispatch-work.ts b/packages/coding-agent/src/core/extensions/dispatch-work.ts
+index 59dd7a18ee4464144c9bf8db92e6bc060e986d4e..a18b17b953fa9dbfa0b122d653b706dabe8dae7d 100644
+--- a/packages/coding-agent/src/core/extensions/dispatch-work.ts
++++ b/packages/coding-agent/src/core/extensions/dispatch-work.ts
+@@ -46,0 +47,9 @@ export function observeExtensionDispatchWork(runtime: ExtensionRuntime, owner: S
++/** Pair an explicitly supplied admission with the owner of this exact runtime, if already bound. */
++export function getExtensionDispatchSource(
++	runtime: ExtensionRuntime,
++	work: SessionWorkHandle,
++): ExtensionDispatchSource | undefined {
++	const owner = dispatches.get(runtime)?.owner;
++	return owner ? { owner, work } : undefined;
++}
++
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 514acc083e8548d9a1755be2afc8ffb9e0373050..6bea1f4c582fa2521f7f23c18bc4587fd089e761 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -21 +21 @@ import type { SessionManager } from "../session-manager.ts";
+-import type { SessionWorkOwner } from "../session-work.ts";
++import type { SessionWorkHandle, SessionWorkOwner } from "../session-work.ts";
+@@ -29 +29,5 @@ import type { VirtualModelDefinition } from "../virtual-models.ts";
+-import { type ExtensionDispatchSource, withExtensionDispatchWork } from "./dispatch-work.ts";
++import {
++	type ExtensionDispatchSource,
++	getExtensionDispatchSource,
++	withExtensionDispatchWork,
++} from "./dispatch-work.ts";
+@@ -597,0 +602,4 @@ export class ExtensionRunner {
++	getDispatchSource(work: SessionWorkHandle): ExtensionDispatchSource | undefined {
++		return getExtensionDispatchSource(this.runtime, work);
++	}
++
+diff --git a/packages/coding-agent/test/agent-session-model-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-model-dispatch-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1953047e72fcd29fd84bd1c1add93b76f3e1618a
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-model-dispatch-work.test.ts
+@@ -0,0 +1,350 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++describe("AgentSession model dispatch admission inheritance", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-model-dispatch-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const load = async () => {
++			const runtime = createExtensionRuntime();
++			const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++			return { extensions: [extension], errors: [], runtime };
++		};
++		let result = await load();
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => result;
++		loader.reload = async () => {
++			result = await load();
++		};
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const next = { ...model, id: "test-next-model", name: "Test next" };
++		const credentials = AuthStorage.inMemory();
++		await credentials.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(credentials, cwd);
++		const runtime = getModelRuntime(registry);
++		vi.spyOn(runtime, "getAvailableSnapshot").mockReturnValue([model, next]);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, thinkingLevel: "off", systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: runtime,
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		let generation = 0;
++		const bind = () => {
++			const owner = session.sessionWork.registerOwner(`test-model-dispatch-${generation++}`, "managed");
++			observeExtensionDispatchWork(result.runtime, owner);
++			observeExtensionHandlerWork(result.runtime, owner);
++			return owner;
++		};
++		return { session, model, next, runtime, bind };
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each(["set", "available", "scoped"] as const)(
++		"continues both %s model handlers when the first handler closes admission",
++		async (method) => {
++			const entered = deferred();
++			const release = deferred();
++			const counts: number[] = [];
++			const { session, model, next, bind } = await createSession((pi) => {
++				pi.on("model_select", async () => {
++					counts.push(session.sessionWork.snapshot().task);
++					session.sessionWork.close();
++					entered.resolve();
++					await release.promise;
++				});
++				pi.on("model_select", () => {
++					counts.push(session.sessionWork.snapshot().task);
++				});
++			});
++			if (method === "scoped") session.setScopedModels([{ model }, { model: next }]);
++			bind();
++			const selecting = method === "set" ? session.setModel(next) : session.cycleModel();
++			await entered.promise;
++			expect(counts).toEqual([3]);
++			await expect(session.setModel(model)).rejects.toThrow("admission is closed");
++			await expect(
++				session.extensionRunner.emit({ type: "model_select", model, previousModel: undefined, source: "set" }),
++			).rejects.toThrow("admission is closed");
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			release.resolve();
++			await selecting;
++			expect(counts).toEqual([3, 3]);
++			expect(session.model).toBe(next);
++			expectFinished(session);
++		},
++	);
++
++	it.each(["close", "dispose"] as const)("dispatches after an accepted auth wait survives %s", async (action) => {
++		const auth = deferred();
++		const counts: number[] = [];
++		const { session, next, runtime, bind } = await createSession((pi) => {
++			pi.on("model_select", () => {
++				counts.push(session.sessionWork.snapshot().task);
++			});
++		});
++		bind();
++		const original = readFileSync(session.sessionFile!);
++		const credential = await runtime.checkAuth(next.provider);
++		vi.spyOn(runtime, "checkAuth").mockImplementation(async () => {
++			await auth.promise;
++			return credential;
++		});
++		const selecting = session.setModel(next, { persist: true });
++		if (action === "close") session.sessionWork.close();
++		else session.dispose();
++		expect(readFileSync(session.sessionFile!)).toEqual(original);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		auth.resolve();
++		await selecting;
++		await session.settingsManager.flush();
++		// Persisted settings fork the same accepted root even after dispose unsubscribes future writes.
++		expect(counts).toEqual([4]);
++		expect(session.settingsManager.getDefaultModel()).toBe(next.id);
++		expect(session.sessionManager.getBranch().some((entry) => entry.type === "model_change")).toBe(true);
++		expectFinished(session);
++	});
++
++	it.each(["set", "cycle"] as const)(
++		"retains synchronous thinking %s through both callbacks after dispose",
++		async (method) => {
++			const release = deferred();
++			const counts: number[] = [];
++			const { session, bind } = await createSession((pi) => {
++				pi.on("thinking_level_select", async () => {
++					counts.push(session.sessionWork.snapshot().task);
++					session.dispose();
++					await release.promise;
++				});
++				pi.on("thinking_level_select", () => {
++					counts.push(session.sessionWork.snapshot().task);
++				});
++			});
++			bind();
++			if (method === "set") expect(session.setThinkingLevel("high")).toBeUndefined();
++			else expect(session.cycleThinkingLevel()).toBeDefined();
++			expect(counts).toEqual([3]);
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			expect(() => session.setThinkingLevel("off")).toThrow("admission is closed");
++			release.resolve();
++			await flushEvents();
++			expect(counts).toEqual([3, 3]);
++			expectFinished(session);
++		},
++	);
++
++	it("keeps detached thinking dispatch after the selecting promise returns", async () => {
++		const release = deferred();
++		const counts: number[] = [];
++		const { session, next, bind } = await createSession((pi) => {
++			pi.on("thinking_level_select", async () => {
++				await release.promise;
++			});
++			pi.on("thinking_level_select", () => {
++				counts.push(session.sessionWork.snapshot().task);
++			});
++		});
++		session.settingsManager.setModelThinkingLevel(next.provider, next.id, "high");
++		await session.settingsManager.flush();
++		bind();
++		await session.setModel(next);
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		session.sessionWork.close();
++		release.resolve();
++		await flushEvents();
++		expect(counts).toEqual([3]);
++		expectFinished(session);
++	});
++
++	it.each([false, true])("retains dispatch through handler errors and throwing reporter=%s", async (throwReporter) => {
++		const counts: number[] = [];
++		const errors: string[] = [];
++		const { session, next, bind } = await createSession((pi) => {
++			pi.on("model_select", () => {
++				session.sessionWork.close();
++				throw new Error("handler failure");
++			});
++		});
++		await session.bindExtensions({
++			onError: (error) => {
++				counts.push(session.sessionWork.snapshot().task);
++				errors.push(error.error);
++				if (throwReporter) throw new Error("reporter failure");
++			},
++		});
++		bind();
++		const selecting = session.setModel(next);
++		if (throwReporter) await expect(selecting).rejects.toThrow("reporter failure");
++		else await selecting;
++		expect(errors).toEqual(["handler failure"]);
++		expect(counts).toEqual([2]);
++		expectFinished(session);
++	});
++
++	it("keeps concurrent accepted auth roots separate after close", async () => {
++		const first = deferred();
++		const second = deferred();
++		const counts: number[] = [];
++		const { session, model, next, runtime, bind } = await createSession((pi) => {
++			pi.on("model_select", () => {
++				counts.push(session.sessionWork.snapshot().task);
++			});
++		});
++		bind();
++		const credential = await runtime.checkAuth(next.provider);
++		let calls = 0;
++		vi.spyOn(runtime, "checkAuth").mockImplementation(async () => {
++			await (calls++ === 0 ? first.promise : second.promise);
++			return credential;
++		});
++		const a = session.setModel(next);
++		const b = session.setModel(model);
++		session.sessionWork.close();
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		first.resolve();
++		await a;
++		expect(counts).toEqual([4]);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		second.resolve();
++		await b;
++		expect(counts).toEqual([4, 3]);
++		expectFinished(session);
++	});
++
++	it.each(["auth", "callback"] as const)("uses runtime ownership bound during %s", async (phase) => {
++		const auth = deferred();
++		const entered = deferred();
++		const release = deferred();
++		const counts: number[] = [];
++		const { session, next, runtime, bind } = await createSession((pi) => {
++			pi.on("model_select", async () => {
++				counts.push(session.sessionWork.snapshot().task);
++				entered.resolve();
++				await release.promise;
++			});
++			pi.on("model_select", () => {
++				counts.push(session.sessionWork.snapshot().task);
++			});
++		});
++		const credential = await runtime.checkAuth(next.provider);
++		vi.spyOn(runtime, "checkAuth").mockImplementation(async () => {
++			await auth.promise;
++			return credential;
++		});
++		const selecting = session.setModel(next);
++		if (phase === "auth") bind();
++		auth.resolve();
++		await entered.promise;
++		if (phase === "callback") bind();
++		session.sessionWork.close();
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		release.resolve();
++		await selecting;
++		expect(counts).toEqual([phase === "auth" ? 3 : 1, 3]);
++		expectFinished(session);
++	});
++
++	it("uses the current runner after reload during the original auth wait", async () => {
++		const auth = deferred();
++		const counts: number[] = [];
++		let generation = 0;
++		const seen: number[] = [];
++		const { session, next, runtime, bind } = await createSession((pi) => {
++			const loaded = generation++;
++			pi.on("model_select", () => {
++				seen.push(loaded);
++				counts.push(session.sessionWork.snapshot().task);
++			});
++		});
++		bind();
++		const credential = await runtime.checkAuth(next.provider);
++		vi.spyOn(runtime, "checkAuth").mockImplementation(async () => {
++			await auth.promise;
++			return credential;
++		});
++		const selecting = session.setModel(next);
++		const old = session.extensionRunner;
++		await session.reload();
++		bind();
++		expect(session.extensionRunner).not.toBe(old);
++		session.sessionWork.close();
++		auth.resolve();
++		await selecting;
++		expect(seen).toEqual([1]);
++		expect(counts).toEqual([3]);
++		expectFinished(session);
++	});
++
++	it("source lookup only uses its exact runtime and never revives a finished admission", async () => {
++		const { session, bind } = await createSession();
++		const root = session.sessionWork.registerOwner("test-caller", "managed").begin("task");
++		expect(session.extensionRunner.getDispatchSource(root)).toBeUndefined();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		const owner = bind();
++		expect(session.extensionRunner.getDispatchSource(root)).toEqual({ owner, work: root });
++		root.finish();
++		await expect(
++			session.extensionRunner.emit({ type: "agent_start" }, session.extensionRunner.getDispatchSource(root)),
++		).rejects.toThrow("handle is stale");
++		expectFinished(session);
++	});
++});
