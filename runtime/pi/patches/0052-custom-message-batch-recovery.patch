@@ -1,0 +1,248 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 7e7e8f5080b687af10a73f956079cb3ace284301..8315fafebacbe360525dccacb6c81eb723a62d36 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -2910,2 +2910,10 @@ export class AgentSession {
+-		for (const appMessage of pending) {
+-			this._appendCustomMessage(appMessage);
++		let next = 0;
++		try {
++			while (next < pending.length) {
++				const appMessage = pending[next++];
++				this._appendCustomMessage(appMessage);
++			}
++		} catch (error) {
++			// The failed append may already be saved; only restore untouched messages.
++			this._pendingCustomMessages = pending.slice(next).concat(this._pendingCustomMessages);
++			throw error;
+diff --git a/packages/coding-agent/test/agent-session-custom-batch-recovery.test.ts b/packages/coding-agent/test/agent-session-custom-batch-recovery.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..07b80dce7a54eba22631bf6d06e8befdf3187470
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-custom-batch-recovery.test.ts
+@@ -0,0 +1,225 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	const { promise, resolve } = Promise.withResolvers<void>();
++	return { promise, resolve };
++}
++
++describe("AgentSession custom-message batch recovery", () => {
++	const cleanups: Array<() => void> = [];
++	const releases: Array<() => void> = [];
++	const pendingInputs: Promise<void>[] = [];
++
++	afterEach(async () => {
++		vi.restoreAllMocks();
++		while (releases.length) releases.pop()?.();
++		await Promise.allSettled(pendingInputs.splice(0));
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(contents: string[]) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-custom-batch-recovery-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const entered = barrier();
++		const release = barrier();
++		releases.push(release.resolve);
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(
++			(pi) => {
++				pi.on("before_agent_start", async () => {
++					entered.resolve();
++					await release.promise;
++				});
++			},
++			cwd,
++			createEventBus(),
++			runtime,
++		);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const settings = SettingsManager.inMemory();
++		const sessionManager = SessionManager.create(cwd, join(cwd, "sessions"));
++		sessionManager.appendMessage({
++			role: "user",
++			content: [{ type: "text", text: "existing request" }],
++			timestamp: Date.now(),
++		});
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: (currentModel) => {
++					const stream = createAssistantMessageEventStream();
++					queueMicrotask(() =>
++						stream.push({
++							type: "done",
++							reason: "stop",
++							message: {
++								...fauxAssistantMessage("done"),
++								api: currentModel.api,
++								provider: currentModel.provider,
++								model: currentModel.id,
++							},
++						}),
++					);
++					return stream;
++				},
++			}),
++			cwd,
++			sessionManager,
++			settingsManager: settings,
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		const input = session.prompt("accepted request");
++		pendingInputs.push(input);
++		await entered.promise;
++		for (const content of contents) await enqueue(session, content);
++		// Invoke the synchronous flush boundary in isolation while real preflight is held.
++		const flush = () => (session as unknown as { _flushPendingCustomMessages(): void })._flushPendingCustomMessages();
++		return { session, flush, input, release };
++	}
++
++	async function enqueue(session: AgentSession, content: string) {
++		await session.sendCustomMessage(
++			{ customType: "batch", content, display: false, details: { source: content } },
++			{ triggerTurn: false },
++		);
++	}
++
++	function saved(session: AgentSession) {
++		return SessionManager.open(session.sessionFile!)
++			.getBranch()
++			.filter((entry) => entry.type === "custom_message")
++			.map((entry) => entry.content);
++	}
++
++	it.each([1, 2])("restores only unattempted messages after append %s fails", async (failAt) => {
++		const { session, flush, input, release } = await createSession(["first", "second", "third"]);
++		const failure = new Error("native append failed");
++		const append = session.sessionManager.appendCustomMessageEntry.bind(session.sessionManager);
++		const attempted: string[] = [];
++		vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementation((...args) => {
++			attempted.push(String(args[1]));
++			if (attempted.length === failAt) throw failure;
++			return append(...args);
++		});
++		expect(flush).toThrow(failure);
++		expect(session.sessionWork.snapshot().notification).toBe(4 - failAt);
++		session.clearQueue();
++		session.sessionWork.close();
++		expect(flush).not.toThrow();
++		expect(attempted).toEqual(["first", "second", "third"]);
++		expect(session.sessionWork.snapshot().notification).toBe(1);
++		release.resolve();
++		await input;
++		expect(saved(session)).toEqual(failAt === 1 ? ["second", "third"] : ["first", "third"]);
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: 1,
++			backgroundKnown: false,
++		});
++		expect(() => session.sessionWork.freeze()).toThrow("already closed");
++	});
++
++	it.each(["message_start", "message_end"] as const)(
++		"does not replay persisted messages when %s throws",
++		async (type) => {
++			const { session, flush, input, release } = await createSession(["first", "second", "third"]);
++			const failure = new Error("public callback failed");
++			const unsubscribe = session.subscribe((event) => {
++				if (event.type === type && event.message.role === "custom" && event.message.content === "second")
++					throw failure;
++			});
++			expect(flush).toThrow(failure);
++			expect(saved(session)).toEqual(["first", "second"]);
++			expect(session.sessionWork.snapshot().notification).toBe(1);
++			unsubscribe();
++			session.sessionWork.close();
++			flush();
++			expect(saved(session)).toEqual(["first", "second", "third"]);
++			expect(session.sessionWork.snapshot().notification).toBe(0);
++			release.resolve();
++			await input;
++			expect(saved(session)).toEqual(["first", "second", "third"]);
++			expect(session.sessionWork.snapshot()).toMatchObject({
++				task: 0,
++				continuation: 0,
++				notification: 0,
++				backgroundKnown: false,
++			});
++		},
++	);
++
++	it("restores the older suffix ahead of messages enqueued during the failed batch", async () => {
++		const { session, flush, input, release } = await createSession(["first", "second", "third"]);
++		const failure = new Error("second append failed");
++		const append = session.sessionManager.appendCustomMessageEntry.bind(session.sessionManager);
++		const attempted: string[] = [];
++		let queued: Promise<void> | undefined;
++		vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementation((...args) => {
++			attempted.push(String(args[1]));
++			if (attempted.length === 1) queued = enqueue(session, "fourth");
++			if (attempted.length === 2) throw failure;
++			return append(...args);
++		});
++		expect(flush).toThrow(failure);
++		await queued;
++		expect(session.sessionWork.snapshot().notification).toBe(3);
++		session.sessionWork.close();
++		flush();
++		expect(attempted).toEqual(["first", "second", "third", "fourth"]);
++		expect(saved(session)).toEqual(["first", "third", "fourth"]);
++		release.resolve();
++		await input;
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, notification: 1 });
++	});
++
++	it("retains the untouched suffix across repeated failures without retrying attempted messages", async () => {
++		const { session, flush, input, release } = await createSession(["first", "second", "third", "fourth"]);
++		const secondFailure = new Error("second failed");
++		const thirdFailure = new Error("third failed");
++		const append = session.sessionManager.appendCustomMessageEntry.bind(session.sessionManager);
++		const attempted: string[] = [];
++		vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementation((...args) => {
++			attempted.push(String(args[1]));
++			if (attempted.length === 2) throw secondFailure;
++			if (attempted.length === 3) throw thirdFailure;
++			return append(...args);
++		});
++		expect(flush).toThrow(secondFailure);
++		session.sessionWork.close();
++		expect(flush).toThrow(thirdFailure);
++		expect(session.sessionWork.snapshot().notification).toBe(3);
++		flush();
++		expect(attempted).toEqual(["first", "second", "third", "fourth"]);
++		expect(saved(session)).toEqual(["first", "fourth"]);
++		release.resolve();
++		await input;
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: 2,
++			backgroundKnown: false,
++		});
++	});
++});
