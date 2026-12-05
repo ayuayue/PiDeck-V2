@@ -1,0 +1,719 @@
+diff --git a/packages/agent/src/agent-loop.ts b/packages/agent/src/agent-loop.ts
+index 24497b29b7e2e9508b640f0fec7602e95b635c27..4c5e1008f737a496814dcd671ae8bda313392e52 100644
+--- a/packages/agent/src/agent-loop.ts
++++ b/packages/agent/src/agent-loop.ts
+@@ -36,0 +37,36 @@ export type AgentEventSink = (event: AgentEvent) => Promise<void> | void;
++/** Ownership of one independently invoked loop, through all awaited event sinks. */
++export interface AgentLoopWork {
++	/** Must not throw or reenter the loop. */
++	finish(): void;
++}
++
++type LoopWorkState = { observer?: () => AgentLoopWork; active: number };
++const loopWorkByConfig = new WeakMap<AgentLoopConfig, LoopWorkState>();
++
++/** Bind one owner to this exact configuration before any loop using it is active. */
++export function observeAgentLoopRuns(config: AgentLoopConfig, observer: () => AgentLoopWork): void {
++	const current = loopWorkByConfig.get(config);
++	if (current?.observer || current?.active) {
++		throw new Error("Agent loop ownership is already bound or a loop is active");
++	}
++	loopWorkByConfig.set(config, { observer, active: 0 });
++}
++
++function withAgentLoopWork(config: AgentLoopConfig, action: () => Promise<AgentMessage[]>): Promise<AgentMessage[]> {
++	let state = loopWorkByConfig.get(config);
++	if (!state) {
++		state = { active: 0 };
++		loopWorkByConfig.set(config, state);
++	}
++	// Admission is synchronous so streaming entry points reject before returning a live stream.
++	const work = state.observer?.();
++	state.active++;
++	return action().finally(() => {
++		try {
++			work?.finish();
++		} finally {
++			state.active--;
++		}
++	});
++}
++
+@@ -56,9 +92,11 @@ export function agentLoop(
+-	void runAgentLoop(
+-		prompts,
+-		context,
+-		config,
+-		async (event) => {
+-			stream.push(event);
+-		},
+-		signal,
+-		streamFn,
++	void withAgentLoopWork(config, () =>
++		runPromptLoop(
++			prompts,
++			context,
++			config,
++			async (event) => {
++				stream.push(event);
++			},
++			signal,
++			streamFn,
++		),
+@@ -96,8 +134,10 @@ export function agentLoopContinue(
+-	void runAgentLoopContinue(
+-		context,
+-		config,
+-		async (event) => {
+-			stream.push(event);
+-		},
+-		signal,
+-		streamFn,
++	void withAgentLoopWork(config, () =>
++		runContinuationLoop(
++			context,
++			config,
++			async (event) => {
++				stream.push(event);
++			},
++			signal,
++			streamFn,
++		),
+@@ -117,0 +158,11 @@ export async function runAgentLoop(
++): Promise<AgentMessage[]> {
++	return withAgentLoopWork(config, () => runPromptLoop(prompts, context, config, emit, signal, streamFn));
++}
++
++async function runPromptLoop(
++	prompts: AgentMessage[],
++	context: AgentContext,
++	config: AgentLoopConfig,
++	emit: AgentEventSink,
++	signal: AbortSignal | undefined,
++	streamFn: StreamFn,
+@@ -142,0 +194,10 @@ export async function runAgentLoopContinue(
++): Promise<AgentMessage[]> {
++	return withAgentLoopWork(config, () => runContinuationLoop(context, config, emit, signal, streamFn));
++}
++
++async function runContinuationLoop(
++	context: AgentContext,
++	config: AgentLoopConfig,
++	emit: AgentEventSink,
++	signal: AbortSignal | undefined,
++	streamFn: StreamFn,
+diff --git a/packages/agent/test/agent-loop-work.test.ts b/packages/agent/test/agent-loop-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6190a21c3a0926002189b43e86eb9732121024d7
+--- /dev/null
++++ b/packages/agent/test/agent-loop-work.test.ts
+@@ -0,0 +1,298 @@
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { describe, expect, it, vi } from "vitest";
++import {
++	type AgentEventSink,
++	agentLoop,
++	agentLoopContinue,
++	observeAgentLoopRuns,
++	runAgentLoop,
++	runAgentLoopContinue,
++} from "../src/agent-loop.ts";
++import type { AgentContext, AgentLoopConfig, AgentMessage } from "../src/types.ts";
++
++const entries = ["stream-prompt", "stream-continue", "prompt", "continue"] as const;
++type Entry = (typeof entries)[number];
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++function fixture() {
++	const context: AgentContext = { messages: [{ role: "user", content: "previous", timestamp: 1 }], tools: [] };
++	const prompt: AgentMessage = { role: "user", content: "next", timestamp: 2 };
++	const config: AgentLoopConfig = {
++		model: getModel("anthropic", "claude-sonnet-4-6")!,
++		convertToLlm: (messages) =>
++			messages.filter(
++				(message) =>
++					message.role === "system" ||
++					message.role === "user" ||
++					message.role === "assistant" ||
++					message.role === "toolResult",
++			),
++	};
++	const streamFn = vi.fn(() => {
++		const stream = createAssistantMessageEventStream();
++		queueMicrotask(() => stream.push({ type: "done", reason: "stop", message: fauxAssistantMessage("done") }));
++		return stream;
++	});
++	return { context, prompt, config, streamFn };
++}
++
++function invoke(entry: Entry, f: ReturnType<typeof fixture>, emit: AgentEventSink = () => {}, signal?: AbortSignal) {
++	switch (entry) {
++		case "stream-prompt":
++			return agentLoop([f.prompt], f.context, f.config, signal, f.streamFn).result();
++		case "stream-continue":
++			return agentLoopContinue(f.context, f.config, signal, f.streamFn).result();
++		case "prompt":
++			return runAgentLoop([f.prompt], f.context, f.config, emit, signal, f.streamFn);
++		case "continue":
++			return runAgentLoopContinue(f.context, f.config, emit, signal, f.streamFn);
++	}
++}
++
++function track(config: AgentLoopConfig) {
++	const finish = vi.fn();
++	const begin = vi.fn(() => ({ finish }));
++	observeAgentLoopRuns(config, begin);
++	return { begin, finish };
++}
++
++describe("Independent agent loop ownership", () => {
++	it.each(entries)("registers %s before tool inspection, events and asynchronous hooks", async (entry) => {
++		const f = fixture();
++		const work = track(f.config);
++		const entered = barrier();
++		const release = barrier();
++		Object.defineProperty(f.context, "tools", {
++			enumerable: true,
++			get: () => {
++				expect(work.begin).toHaveBeenCalledTimes(1);
++				expect(work.finish).not.toHaveBeenCalled();
++				return [];
++			},
++		});
++		f.config.transformContext = async (messages) => {
++			entered.resolve();
++			await release.promise;
++			return messages;
++		};
++		const emit = vi.fn(() => {
++			expect(work.begin).toHaveBeenCalledTimes(1);
++			expect(work.finish).not.toHaveBeenCalled();
++		});
++		const run = invoke(entry, f, emit);
++		expect(work.begin).toHaveBeenCalledTimes(1);
++		await entered.promise;
++		expect(work.finish).not.toHaveBeenCalled();
++		expect(f.streamFn).not.toHaveBeenCalled();
++		release.resolve();
++		const messages = await run;
++		await flushEvents();
++		expect(messages.at(-1)?.role).toBe("assistant");
++		expect(work.finish).toHaveBeenCalledTimes(1);
++	});
++
++	it.each(entries)(
++		"rejects %s admission without events, hooks, provider calls or transcript changes",
++		async (entry) => {
++			const f = fixture();
++			const previous = f.context.messages.slice();
++			const hook = vi.fn(async (messages: AgentMessage[]) => messages);
++			const emit = vi.fn();
++			f.config.transformContext = hook;
++			observeAgentLoopRuns(f.config, () => {
++				throw new Error("closed admission");
++			});
++			if (entry === "stream-prompt" || entry === "stream-continue") {
++				expect(() => invoke(entry, f, emit)).toThrow("closed admission");
++			} else {
++				await expect(invoke(entry, f, emit)).rejects.toThrow("closed admission");
++			}
++			expect(f.context.messages).toEqual(previous);
++			expect(emit).not.toHaveBeenCalled();
++			expect(hook).not.toHaveBeenCalled();
++			expect(f.streamFn).not.toHaveBeenCalled();
++		},
++	);
++
++	it.each(["prompt", "continue"] as const)(
++		"holds %s through an awaited final sink despite abort and later admission failure",
++		async (entry) => {
++			const f = fixture();
++			let closed = false;
++			const finish = vi.fn();
++			observeAgentLoopRuns(f.config, () => {
++				if (closed) throw new Error("closed admission");
++				return { finish };
++			});
++			const entered = barrier();
++			const release = barrier();
++			const controller = new AbortController();
++			const run = invoke(
++				entry,
++				f,
++				async (event) => {
++					if (event.type !== "agent_end") return;
++					entered.resolve();
++					await release.promise;
++				},
++				controller.signal,
++			);
++			await entered.promise;
++			closed = true;
++			controller.abort();
++			await expect(invoke(entry, f)).rejects.toThrow("closed admission");
++			expect(finish).not.toHaveBeenCalled();
++			release.resolve();
++			await run;
++			expect(finish).toHaveBeenCalledTimes(1);
++		},
++	);
++
++	it.each(["prompt", "continue"] as const)(
++		"finishes %s after a rejected event sink or transformation",
++		async (entry) => {
++			for (const phase of ["event", "transform", "final-event"] as const) {
++				const f = fixture();
++				const work = track(f.config);
++				if (phase === "transform")
++					f.config.transformContext = async () => {
++						throw new Error(phase);
++					};
++				await expect(
++					invoke(entry, f, (event) => {
++						if (phase === "event" || (phase === "final-event" && event.type === "agent_end"))
++							throw new Error(phase);
++					}),
++				).rejects.toThrow(phase);
++				expect(work.begin).toHaveBeenCalledTimes(1);
++				expect(work.finish).toHaveBeenCalledTimes(1);
++			}
++		},
++	);
++
++	it("finishes a failed promise continuation validation without emitting or calling the provider", async () => {
++		const f = fixture();
++		f.context.messages = [];
++		const work = track(f.config);
++		const emit = vi.fn();
++		await expect(invoke("continue", f, emit)).rejects.toThrow("no messages in context");
++		expect(work.finish).toHaveBeenCalledTimes(1);
++		expect(emit).not.toHaveBeenCalled();
++		expect(f.streamFn).not.toHaveBeenCalled();
++	});
++
++	it.each(entries)(
++		"refuses ownership of an already active unbound %s and permits binding after settlement",
++		async (entry) => {
++			const f = fixture();
++			const entered = barrier();
++			const release = barrier();
++			f.config.transformContext = async (messages) => {
++				entered.resolve();
++				await release.promise;
++				return messages;
++			};
++			const run = invoke(entry, f);
++			await entered.promise;
++			expect(() => track(f.config)).toThrow("loop is active");
++			release.resolve();
++			await run;
++			await flushEvents();
++			const work = track(f.config);
++			f.context.messages = [f.prompt];
++			await invoke(entry, f);
++			await flushEvents();
++			expect(work.finish).toHaveBeenCalledTimes(1);
++		},
++	);
++
++	it("retains one owner across completion and refuses replacement even by the same callback", async () => {
++		const f = fixture();
++		const work = track(f.config);
++		await invoke("prompt", f);
++		expect(() => observeAgentLoopRuns(f.config, work.begin)).toThrow("already bound");
++		expect(() => track(f.config)).toThrow("already bound");
++		await invoke("continue", f);
++		expect(work.begin).toHaveBeenCalledTimes(2);
++		expect(work.finish).toHaveBeenCalledTimes(2);
++	});
++
++	it("counts concurrent invocations using the same config independently", async () => {
++		const first = fixture();
++		const second = { ...fixture(), config: first.config };
++		let active = 0;
++		observeAgentLoopRuns(first.config, () => {
++			active++;
++			return {
++				finish: () => {
++					active--;
++				},
++			};
++		});
++		const entered = barrier();
++		const releases = [barrier(), barrier()];
++		let enteredCount = 0;
++		first.config.transformContext = async (messages) => {
++			const gate =
++				releases[messages.some((message) => message.role === "user" && message.content === "next") ? 0 : 1];
++			if (++enteredCount === 2) entered.resolve();
++			await gate.promise;
++			return messages;
++		};
++		const runs = [invoke("prompt", first), invoke("continue", second)];
++		await entered.promise;
++		expect(active).toBe(2);
++		releases[0].resolve();
++		await runs[0];
++		expect(active).toBe(1);
++		releases[1].resolve();
++		await runs[1];
++		expect(active).toBe(0);
++	});
++
++	it("does not infer ownership from a matching session ID or a copied configuration", async () => {
++		const owned = fixture();
++		owned.config.sessionId = "shared-session-id";
++		const work = track(owned.config);
++		const independent = { ...fixture(), config: { ...owned.config } };
++		await invoke("prompt", independent);
++		expect(work.begin).not.toHaveBeenCalled();
++		await invoke("prompt", owned);
++		expect(work.finish).toHaveBeenCalledTimes(1);
++	});
++
++	it("keeps streaming ownership until the loop settles after the final event becomes readable", async () => {
++		const f = fixture();
++		const work = track(f.config);
++		const stream = agentLoop([f.prompt], f.context, f.config, undefined, f.streamFn);
++		await stream.result();
++		expect(work.finish).not.toHaveBeenCalled();
++		await flushEvents();
++		expect(work.finish).toHaveBeenCalledTimes(1);
++	});
++
++	it("holds one invocation across explicit extra turns and internal config replacement", async () => {
++		const f = fixture();
++		const work = track(f.config);
++		let turns = 0;
++		f.config.prepareRequest = async ({ model }) => ({ model: { ...model } });
++		f.config.finishTurn = () => ({ action: ++turns === 1 ? "continue" : "end" });
++		await invoke("prompt", f);
++		expect(turns).toBe(2);
++		expect(f.streamFn).toHaveBeenCalledTimes(2);
++		expect(work.begin).toHaveBeenCalledTimes(1);
++		expect(work.finish).toHaveBeenCalledTimes(1);
++	});
++});
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index e0b818e1f386a60e84ad4f92b1a0992501a3f73f..11120802463f35b70de26070d7d3cb4098ea430d 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -24,0 +25 @@ import {
++	type AgentLoopConfig,
+@@ -30,0 +32 @@ import {
++	observeAgentLoopRuns,
+@@ -512,0 +515 @@ export class AgentSession {
++	private readonly _directLoopWork: SessionWorkOwner;
+@@ -603,0 +607 @@ export class AgentSession {
++		this._directLoopWork = this.sessionWork.registerOwner("agent-session-direct-loops", "managed");
+@@ -681,0 +686,10 @@ export class AgentSession {
++	/** Bind independent loops using this exact config to this session lifetime before starting them. */
++	observeAgentLoopRuns(config: AgentLoopConfig): void {
++		const work = this._directLoopWork.begin("task");
++		try {
++			observeAgentLoopRuns(config, () => this._directLoopWork.begin("task"));
++		} finally {
++			work.finish();
++		}
++	}
++
+diff --git a/packages/coding-agent/test/agent-session-loop-work.test.ts b/packages/coding-agent/test/agent-session-loop-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..543ba23f2e66d20d0b03670519464b2813eb9fea
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-loop-work.test.ts
+@@ -0,0 +1,282 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import {
++	Agent,
++	type AgentContext,
++	type AgentEventSink,
++	type AgentLoopConfig,
++	agentLoop,
++	agentLoopContinue,
++	runAgentLoop,
++	runAgentLoopContinue,
++} from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++const entries = ["stream-prompt", "stream-continue", "prompt", "continue"] as const;
++type Entry = (typeof entries)[number];
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++function loopFixture(session: AgentSession) {
++	const context: AgentContext = {
++		messages: [{ role: "user", content: "independent input", timestamp: 2 }],
++		tools: [],
++	};
++	const config: AgentLoopConfig = {
++		model: getModel("anthropic", "claude-sonnet-4-6")!,
++		sessionId: session.sessionId,
++		convertToLlm: (messages) =>
++			messages.filter(
++				(message) =>
++					message.role === "system" ||
++					message.role === "user" ||
++					message.role === "assistant" ||
++					message.role === "toolResult",
++			),
++	};
++	const streamFn = vi.fn(() => {
++		const stream = createAssistantMessageEventStream();
++		queueMicrotask(() =>
++			stream.push({ type: "done", reason: "stop", message: fauxAssistantMessage("independent result") }),
++		);
++		return stream;
++	});
++	return { config, context, streamFn };
++}
++
++function invoke(entry: Entry, f: ReturnType<typeof loopFixture>, emit: AgentEventSink = () => {}) {
++	const prompt = { role: "user" as const, content: "independent prompt", timestamp: 3 };
++	switch (entry) {
++		case "stream-prompt":
++			return agentLoop([prompt], f.context, f.config, undefined, f.streamFn).result();
++		case "stream-continue":
++			return agentLoopContinue(f.context, f.config, undefined, f.streamFn).result();
++		case "prompt":
++			return runAgentLoop([prompt], f.context, f.config, emit, undefined, f.streamFn);
++		case "continue":
++			return runAgentLoopContinue(f.context, f.config, emit, undefined, f.streamFn);
++	}
++}
++
++describe("AgentSession explicitly bound independent loops", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession() {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-direct-loops-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const credentials = AuthStorage.inMemory();
++		const registry = await createModelRegistry(credentials, cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: createTestResourceLoader(),
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return session;
++	}
++
++	it.each(entries)("tracks %s while foreground is idle and preserves native history", async (entry) => {
++		const session = await createSession();
++		const f = loopFixture(session);
++		const file = session.sessionFile!;
++		const before = readFileSync(file, "utf8");
++		const entered = barrier();
++		const release = barrier();
++		f.config.transformContext = async (messages) => {
++			entered.resolve();
++			await release.promise;
++			return messages;
++		};
++		session.observeAgentLoopRuns(f.config);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		const run = invoke(entry, f);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await entered.promise;
++		expect(session.isIdle).toBe(true);
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().backgroundKnown).toBe(false);
++		expect(() => session.sessionWork.freeze()).toThrow("unverified coverage");
++		expect(readFileSync(file, "utf8")).toBe(before);
++		release.resolve();
++		await run;
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-direct-loops",
++			coverage: "managed",
++		});
++		expect(readFileSync(file, "utf8")).toBe(before);
++	});
++
++	it.each(["close", "dispose"] as const)(
++		"keeps an accepted final sink owned through %s and rejects all new binding and calls",
++		async (action) => {
++			const session = await createSession();
++			const f = loopFixture(session);
++			const file = session.sessionFile!;
++			const before = readFileSync(file, "utf8");
++			const entered = barrier();
++			const release = barrier();
++			session.observeAgentLoopRuns(f.config);
++			const run = invoke("prompt", f, async (event) => {
++				if (event.type !== "agent_end") return;
++				entered.resolve();
++				await release.promise;
++			});
++			await entered.promise;
++			if (action === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++			expect(() => session.observeAgentLoopRuns(loopFixture(session).config)).toThrow("admission is closed");
++			await expect(invoke("prompt", f)).rejects.toThrow("admission is closed");
++			expect(() => invoke("stream-prompt", f)).toThrow("admission is closed");
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await run;
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, closed: true, backgroundKnown: false });
++			expect(readFileSync(file, "utf8")).toBe(before);
++		},
++	);
++
++	it("never rebinds an owned config to another session even after disposal or a session ID change", async () => {
++		const first = await createSession();
++		const second = await createSession();
++		const f = loopFixture(first);
++		first.observeAgentLoopRuns(f.config);
++		expect(() => second.observeAgentLoopRuns(f.config)).toThrow("already bound");
++		first.dispose();
++		f.config.sessionId = second.sessionId;
++		expect(() => second.observeAgentLoopRuns(f.config)).toThrow("already bound");
++		await expect(invoke("prompt", f)).rejects.toThrow("admission is closed");
++		const fresh = loopFixture(second);
++		second.observeAgentLoopRuns(fresh.config);
++		await invoke("prompt", fresh);
++		expect([first.sessionWork.snapshot().task, second.sessionWork.snapshot().task]).toEqual([0, 0]);
++	});
++
++	it("refuses late binding without inventing ownership for an already running loop", async () => {
++		const session = await createSession();
++		const f = loopFixture(session);
++		const entered = barrier();
++		const release = barrier();
++		f.config.transformContext = async (messages) => {
++			entered.resolve();
++			await release.promise;
++			return messages;
++		};
++		const run = invoke("prompt", f);
++		await entered.promise;
++		expect(() => session.observeAgentLoopRuns(f.config)).toThrow("loop is active");
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++		release.resolve();
++		await run;
++		session.observeAgentLoopRuns(f.config);
++		await invoke("prompt", f);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it.each(["transform", "final-event"] as const)(
++		"releases only the failed loop's task after %s rejects",
++		async (phase) => {
++			const session = await createSession();
++			const f = loopFixture(session);
++			const before = readFileSync(session.sessionFile!, "utf8");
++			session.observeAgentLoopRuns(f.config);
++			if (phase === "transform")
++				f.config.transformContext = async () => {
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					throw new Error(phase);
++				};
++			await expect(
++				invoke("prompt", f, (event) => {
++					if (phase === "final-event" && event.type === "agent_end") {
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						throw new Error(phase);
++					}
++				}),
++			).rejects.toThrow(phase);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(before);
++		},
++	);
++
++	it("does not treat copied configs with the same native session ID as bound", async () => {
++		const session = await createSession();
++		const f = loopFixture(session);
++		session.observeAgentLoopRuns(f.config);
++		const copy = { ...f, config: { ...f.config } };
++		const entered = barrier();
++		const release = barrier();
++		copy.config.transformContext = async (messages) => {
++			entered.resolve();
++			await release.promise;
++			return messages;
++		};
++		const run = invoke("prompt", copy);
++		await entered.promise;
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++		release.resolve();
++		await run;
++	});
++
++	it("counts concurrent bound loops separately while an awaited sink remains active", async () => {
++		const session = await createSession();
++		const first = loopFixture(session);
++		const second = { ...loopFixture(session), config: first.config };
++		session.observeAgentLoopRuns(first.config);
++		const entered = barrier();
++		const release = barrier();
++		const held = invoke("prompt", first, async (event) => {
++			if (event.type !== "agent_end") return;
++			entered.resolve();
++			await release.promise;
++		});
++		await entered.promise;
++		await invoke("continue", second);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await held;
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++});
