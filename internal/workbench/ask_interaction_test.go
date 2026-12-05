@@ -43,12 +43,67 @@ func TestAskQuestionAndOptionsCanBeCopied(t *testing.T) {
 			}
 			for _, text := range []string{question, label, description} {
 				view := screen.FindMounted("text:" + text)
-				if view.Props.Selectable != core.SelectableOn || view.MaxLines != 0 {
-					t.Fatalf("question/option must allow selecting its full text: %+v", view.Props)
+				selectable := core.SelectableOff
+				if text == question {
+					selectable = core.SelectableOn
+				}
+				if view.Props.Selectable != selectable || view.MaxLines != 0 {
+					t.Fatalf("question must be selectable and options must leave clicks to the row, with full text: %+v", view.Props)
 				}
 			}
 		})
 	}
+}
+
+// TestAskOptionTextPointerSelection clicks the text pixels rather than dispatching
+// a press directly to the option row. Run it on Windows as well as headless.
+func TestAskOptionTextPointerSelection(t *testing.T) {
+	a, screen, s := newAskApp(t)
+	onNativeUI(t, screen, a, func() {
+		a.enqueueAsk(s, &extensionAsk{ID: "pointer-ask", Method: remotewire.AskMethodBatch,
+			Questions: []askQuestion{{ID: "q", Type: askMultiSelect, Question: "选择检查项",
+				Options: []askOption{
+					{Value: "a", Label: "检查第一个项目", Description: "这是第一个项目的说明"},
+					{Value: "b", Label: "检查第二个项目", Description: "这是第二个项目的说明"},
+				}}}})
+	})
+	clickText := func(text, want string) {
+		t.Helper()
+		screen.PressAt("text:"+text, core.Point{X: 6, Y: 6})
+		var values []string
+		onNativeUI(t, screen, a, func() {
+			values, _ = askStringList(s.askUI.GetUntracked().Answers["q"].Value)
+		})
+		if got := strings.Join(values, ","); got != want {
+			t.Fatalf("clicking %q selected %q, want %q", text, got, want)
+		}
+	}
+	clickText("检查第一个项目", "a")
+	clickText("这是第二个项目的说明", "a,b")
+	clickText("这是第一个项目的说明", "b")
+	screen.Press("id:ask-submit")
+	screen.WaitForGone("id:ask-card", 5*time.Second)
+}
+
+func TestAskSelectTextPointerSelection(t *testing.T) {
+	a, screen, s := newAskApp(t)
+	onNativeUI(t, screen, a, func() {
+		a.enqueueAsk(s, &extensionAsk{ID: "pointer-select", Method: remotewire.AskMethodBatch, Review: true,
+			Questions: []askQuestion{{ID: "q", Type: askSelect, Question: "选择一个检查项",
+				Options: []askOption{{Value: "a", Label: "执行检查", Description: "先执行本次检查"}}}}})
+	})
+	screen.PressAt("text:先执行本次检查", core.Point{X: 6, Y: 6})
+	screen.WaitFor("id:ask-review-1", 5*time.Second)
+	var answer askAnswer
+	onNativeUI(t, screen, a, func() { answer = s.askUI.GetUntracked().Answers["q"] })
+	if answer.Value != "a" {
+		t.Fatalf("clicking option description selected %+v, want a", answer)
+	}
+	screen.Press("id:ask-review-1")
+	screen.PressAt("text:执行检查", core.Point{X: 6, Y: 6})
+	screen.WaitFor("id:ask-review-1", 5*time.Second)
+	screen.Press("id:ask-submit")
+	screen.WaitForGone("id:ask-card", 5*time.Second)
 }
 
 func TestAskSimpleMessageCanBeCopied(t *testing.T) {
@@ -138,9 +193,9 @@ func TestAskFooterVisibleWhileScrolling(t *testing.T) {
 				t.Fatal("showing the question changed the draft input or focus")
 			}
 			screen.ScrollIntoView("id:ask-multi-0")
-			screen.Press("id:ask-multi-0")
+			screen.PressAt("text:检查项 0", core.Point{X: 6, Y: 6})
 			screen.ScrollIntoView("id:ask-multi-23")
-			screen.Press("id:ask-multi-23")
+			screen.PressAt("text:检查项 23", core.Point{X: 6, Y: 6})
 			if got := assertAction("ask-next"); got != next {
 				t.Fatalf("scrolling moved the action: before=%v after=%v", next, got)
 			}

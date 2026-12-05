@@ -1,6 +1,6 @@
 ---
 name: nsgo
-description: 写或改 PiDeck 里的 NSGo 界面/测试代码前先读它：指向与 go.mod 版本匹配的官方 NSGo 技能（API 事实、组件、测试、打包），并说明本项目的规则优先。Use when touching core/base/ui elements, signals, styles, layout, nsgotest, nsgo.yaml, or go tool nsgo commands.
+description: 写或改 PiDeck 里的 NSGo 界面/测试代码前先读它：指向与 go.mod 版本匹配的官方 NSGo 技能（API 事实、组件、测试、打包），并说明本项目的规则优先。覆盖原生点击、可选中文字拦截、选项交互回归。Use when touching core/base/ui elements, signals, styles, layout, nsgotest, nsgo.yaml, or go tool nsgo commands.
 ---
 
 # NSGo：本项目入口
@@ -22,6 +22,10 @@ go list -m -f '{{.Dir}}' github.com/nsgo-dev/nsgo
 ## 项目规则优先
 
 按仓库约束选取直接覆盖改动的测试包和构建目标。涉及文案、配置项、命令或设置时，按相应的扩展清单补齐。[代理工作指南](../../../AGENTS.md) · [架构说明](../../../ARCHITECTURE.md) · [代码与测试规范](../../../docs/CODING-STANDARDS.md)
+
+## 原生点击回归
+
+修改可点击行及其子文字的 `Selectable` 或点击处理时，使用 `screen.PressAt("text:...", core.Point{X: 6, Y: 6})` 点击文字，并用 `go tool nsgo test -target windows -run '<相关测试>' -timeout 30s ./internal/workbench` 验证实际选中、取消和提交结果；无头测试通过不能证明原生命中正确。Windows 上选项内的 `SelectableOn` 文字会先取得鼠标事件，独立复制按钮可保留全文复制而不拦截整行选择。参考 `TestAskOptionTextPointerSelection` 与 `TestAskSelectTextPointerSelection`。
 
 ## 边界
 

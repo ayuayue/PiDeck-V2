@@ -290,14 +290,16 @@ func (a *app) askOptionRow(s *session, ask *extensionAsk, on func(), opt askOpti
 				return core.View{Style: core.Style{Width: core.Pt(11), Height: core.Pt(11)}}
 			}(),
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
-				core.Text{Content: opt.Label, Selectable: core.SelectableOn,
+				// Selectable text consumes native pointer clicks before the row.
+				// Keep option copying on the separate button.
+				core.Text{Content: opt.Label, Selectable: core.SelectableOff,
 					Style: core.Style{FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 				func() core.Node {
 					desc := strings.TrimSpace(opt.Description)
 					if desc == "" {
 						return nil
 					}
-					return core.Text{Content: opt.Description, Selectable: core.SelectableOn,
+					return core.Text{Content: opt.Description, Selectable: core.SelectableOff,
 						Style: core.Style{FontSize: 10.5}, StyleFunc: ui.Colored(colors.Muted)}
 				}(),
 			}},
