@@ -140,7 +140,7 @@ func TestPiTransferPreservesSourceUnknownFieldsAndTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	var updates []piTransferProgress
-	result := st.transferPiSessions(context.Background(), []string{src}, nil, nil, func(p piTransferProgress) { updates = append(updates, p) })
+	result := st.transferPiSessions(context.Background(), []string{src}, "", func(p piTransferProgress) { updates = append(updates, p) })
 	if result.Err != nil || result.Imported != 1 || result.Skipped != 0 || result.Failed != 0 {
 		t.Fatalf("result = %+v", result)
 	}
@@ -164,50 +164,47 @@ func TestPiTransferPreservesSourceUnknownFieldsAndTime(t *testing.T) {
 	}
 }
 
-func TestPiTransferCwdMappingOnlyChangesHeaderAndAllowsOriginalCwd(t *testing.T) {
+func TestPiTransferCopiesToChatWithIndependentIDs(t *testing.T) {
 	st := piTransferTestStore(t)
-	root := t.TempDir()
-	oldCwd, newCwd := filepath.Join(root, "old"), filepath.Join(root, "new")
-	otherCwd := filepath.Join(root, "excluded")
+	oldCwd, newCwd := t.TempDir(), filepath.Join(st.dir, "chat")
+	// Source already in the shared store must still be copied for a new cwd.
+	src := filepath.Join(st.sessions, encodeCwd(oldCwd), "source.jsonl")
 	quoted, _ := json.Marshal(oldCwd)
 	body := fmt.Sprintf("{\"type\":\"future\",\"cwd\":%s,\"text\":%s}\r\n", quoted, quoted)
-	kept, excluded := filepath.Join(root, "keep.jsonl"), filepath.Join(root, "exclude.jsonl")
-	raw := piTransferTestSession(t, kept, "mapped-id", oldCwd, body)
-	excludedRaw := piTransferTestSession(t, excluded, "excluded-id", otherCwd, body)
-	var allowed []string
-	result := st.transferPiSessions(context.Background(), []string{kept, excluded}, map[string]string{pathKey(oldCwd): newCwd}, func(cwd string) bool {
-		allowed = append(allowed, cwd)
-		return cwd == oldCwd
-	}, nil)
-	if result.Err != nil || result.Imported != 1 || result.Skipped != 1 || result.Failed != 0 || len(result.BySource) != 1 {
-		t.Fatalf("result = %+v", result)
+	raw := piTransferTestSession(t, src, "original-id", oldCwd, body)
+	result := st.transferPiSessions(context.Background(), []string{src, src}, newCwd, nil)
+	if result.Err != nil || result.Imported != 1 || result.Skipped != 1 || result.Failed != 0 {
+		t.Fatalf("copy result = %+v", result)
 	}
-	if len(allowed) != 2 || allowed[0] != oldCwd || allowed[1] != otherCwd {
-		t.Fatalf("allow saw %v, want original cwd values", allowed)
+	meta := result.BySource[src]
+	if meta.ID == "original-id" || !validPiSessionID(meta.ID) || meta.Cwd != newCwd || meta.Parent != "" {
+		t.Fatalf("independent copy = %+v", meta)
 	}
-	meta := result.BySource[kept]
 	imported := bytes.SplitN(piTransferTestRead(t, meta.File), []byte{'\n'}, 2)
 	original := bytes.SplitN(raw, []byte{'\n'}, 2)
-	var mapped, source map[string]json.RawMessage
-	if json.Unmarshal(imported[0], &mapped) != nil || json.Unmarshal(original[0], &source) != nil {
-		t.Fatal("header is not valid JSON")
+	var copied, source map[string]json.RawMessage
+	if json.Unmarshal(imported[0], &copied) != nil || json.Unmarshal(original[0], &source) != nil {
+		t.Fatal("invalid copied header")
 	}
-	var cwd string
-	if err := json.Unmarshal(mapped["cwd"], &cwd); err != nil || cwd != newCwd || meta.Cwd != newCwd {
-		t.Fatalf("mapped cwd = %q, meta = %+v, error = %v", cwd, meta, err)
+	for _, field := range []string{"id", "cwd", "parentSession"} {
+		delete(copied, field)
+		delete(source, field)
 	}
-	delete(mapped, "cwd")
-	delete(source, "cwd")
-	mappedRaw, _ := json.Marshal(mapped)
+	copiedRaw, _ := json.Marshal(copied)
 	sourceRaw, _ := json.Marshal(source)
-	if !bytes.Equal(mappedRaw, sourceRaw) || !bytes.Equal(imported[1], original[1]) {
-		t.Fatal("cwd mapping changed an unknown header field or body bytes")
+	if !bytes.Equal(copiedRaw, sourceRaw) || !bytes.Equal(imported[1], original[1]) || !bytes.Equal(piTransferTestRead(t, src), raw) {
+		t.Fatal("copy changed source, unknown fields or body")
 	}
 	if filepath.Dir(meta.File) != filepath.Join(st.sessions, encodeCwd(newCwd)) {
-		t.Fatalf("mapped destination = %q", meta.File)
+		t.Fatalf("copied destination = %q", meta.File)
 	}
-	if !bytes.Equal(piTransferTestRead(t, kept), raw) || !bytes.Equal(piTransferTestRead(t, excluded), excludedRaw) {
-		t.Fatal("mapping or filtering changed a source file")
+	again := st.transferPiSessions(context.Background(), []string{src}, newCwd, nil)
+	if again.Err != nil || again.Imported != 1 || again.BySource[src].ID == meta.ID || len(sessionFiles(st.sessions)) != 3 {
+		t.Fatalf("each explicit copy must be independent: %+v", again)
+	}
+	bad := st.transferPiSessions(context.Background(), []string{src}, "relative", nil)
+	if bad.Err == nil || bad.Failed != 1 || len(sessionFiles(st.sessions)) != 3 {
+		t.Fatalf("relative copy target was accepted: %+v", bad)
 	}
 }
 
@@ -219,7 +216,7 @@ func TestPiTransferDeduplicatesHeaderIDsWithoutOverwriting(t *testing.T) {
 		original := piTransferTestSession(t, existing, "existing-id", cwd, `{"type":"session_info","name":"keep this"}`+"\n")
 		src := filepath.Join(t.TempDir(), "new.jsonl")
 		source := piTransferTestSession(t, src, "existing-id", t.TempDir(), "replacement body\n")
-		result := st.transferPiSessions(context.Background(), []string{src}, nil, nil, nil)
+		result := st.transferPiSessions(context.Background(), []string{src}, "", nil)
 		if result.Err != nil || result.Imported != 0 || result.Skipped != 1 || result.Failed != 0 || result.BySource[src].File != existing {
 			t.Fatalf("duplicate result = %+v", result)
 		}
@@ -236,7 +233,7 @@ func TestPiTransferDeduplicatesHeaderIDsWithoutOverwriting(t *testing.T) {
 		first, second := filepath.Join(root, "first.jsonl"), filepath.Join(root, "second.jsonl")
 		original := piTransferTestSession(t, first, "shared-id", root, "original\n")
 		piTransferTestSession(t, second, "shared-id", root, "replacement\n")
-		result := st.transferPiSessions(context.Background(), []string{first, second, first}, nil, nil, nil)
+		result := st.transferPiSessions(context.Background(), []string{first, second, first}, "", nil)
 		if result.Err != nil || result.Imported != 1 || result.Skipped != 2 || result.Failed != 0 || len(result.BySource) != 2 || result.BySource[first].File != result.BySource[second].File {
 			t.Fatalf("same-batch duplicate result = %+v", result)
 		}
@@ -268,7 +265,7 @@ func TestPiTransferContinuesAfterFailuresAndBoundsErrors(t *testing.T) {
 	piTransferTestSession(t, good, "good-id", root, "")
 	files := []string{broken, unsafe, oversized, filepath.Join(root, "missing.jsonl"), directory, nonPi, good}
 	var updates []piTransferProgress
-	result := st.transferPiSessions(context.Background(), files, nil, nil, func(p piTransferProgress) { updates = append(updates, p) })
+	result := st.transferPiSessions(context.Background(), files, "", func(p piTransferProgress) { updates = append(updates, p) })
 	if result.Err == nil || result.Imported != 1 || result.Skipped != 1 || result.Failed != 5 || len(result.BySource) != 1 || result.BySource[good].ID != "good-id" {
 		t.Fatalf("mixed result = %+v", result)
 	}
@@ -287,7 +284,7 @@ func TestPiTransferContinuesAfterFailuresAndBoundsErrors(t *testing.T) {
 	for i := range repeated {
 		repeated[i] = broken
 	}
-	result = st.transferPiSessions(context.Background(), repeated, nil, nil, nil)
+	result = st.transferPiSessions(context.Background(), repeated, "", nil)
 	if result.Failed != len(repeated) || result.Err == nil || len(result.Err.Error()) > 1024 {
 		t.Fatalf("repeated failures = %+v", result)
 	}
@@ -305,7 +302,7 @@ func TestPiTransferRejectsUnsafeHeaderIDs(t *testing.T) {
 			st := piTransferTestStore(t)
 			src := filepath.Join(t.TempDir(), "source.jsonl")
 			piTransferTestSession(t, src, id, t.TempDir(), "")
-			result := st.transferPiSessions(context.Background(), []string{src}, nil, nil, nil)
+			result := st.transferPiSessions(context.Background(), []string{src}, "", nil)
 			if result.Err == nil || result.Failed != 1 || result.Imported != 0 || len(result.BySource) != 0 || len(piTransferTestFiles(t, st.sessions)) != 0 {
 				t.Fatalf("unsafe ID result = %+v", result)
 			}
@@ -321,7 +318,7 @@ func TestPiTransferCancellation(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		var updates []piTransferProgress
-		result := st.transferPiSessions(ctx, []string{src}, nil, nil, func(p piTransferProgress) { updates = append(updates, p) })
+		result := st.transferPiSessions(ctx, []string{src}, "", func(p piTransferProgress) { updates = append(updates, p) })
 		if !errors.Is(result.Err, context.Canceled) || result.Imported != 0 || result.Failed != 0 || len(result.BySource) != 0 || len(piTransferTestFiles(t, st.sessions)) != 0 || len(updates) != 1 || updates[0].Done != 0 {
 			t.Fatalf("pre-canceled result = %+v, progress = %+v", result, updates)
 		}
@@ -335,7 +332,7 @@ func TestPiTransferCancellation(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		var updates []piTransferProgress
-		result := st.transferPiSessions(ctx, []string{first, second}, nil, nil, func(p piTransferProgress) {
+		result := st.transferPiSessions(ctx, []string{first, second}, "", func(p piTransferProgress) {
 			updates = append(updates, p)
 			if p.Done == 1 {
 				cancel()
@@ -357,7 +354,7 @@ func TestPiTransferCancellation(t *testing.T) {
 		started := make(chan struct{})
 		finished := make(chan piTransferResult, 1)
 		go func() {
-			finished <- st.transferPiSessions(ctx, []string{"unused.jsonl"}, nil, nil, func(piTransferProgress) { close(started) })
+			finished <- st.transferPiSessions(ctx, []string{"unused.jsonl"}, "", func(piTransferProgress) { close(started) })
 		}()
 		<-started
 		cancel()
@@ -444,7 +441,7 @@ func TestPiTransferSymlinkSafety(t *testing.T) {
 		if err := os.Symlink(src, link); err != nil {
 			t.Skipf("symlinks unavailable: %v", err)
 		}
-		result := st.transferPiSessions(context.Background(), []string{link, src}, nil, nil, nil)
+		result := st.transferPiSessions(context.Background(), []string{link, src}, "", nil)
 		if result.Err == nil || result.Failed != 1 || result.Imported != 1 || len(result.BySource) != 1 || !bytes.Equal(piTransferTestRead(t, src), original) {
 			t.Fatalf("source symlink result = %+v", result)
 		}
@@ -458,7 +455,7 @@ func TestPiTransferSymlinkSafety(t *testing.T) {
 		}
 		src := filepath.Join(t.TempDir(), "source.jsonl")
 		piTransferTestSession(t, src, "target-link-id", cwd, "")
-		result := st.transferPiSessions(context.Background(), []string{src}, nil, nil, nil)
+		result := st.transferPiSessions(context.Background(), []string{src}, "", nil)
 		if result.Err == nil || result.Failed != 1 || result.Imported != 0 || len(result.BySource) != 0 {
 			t.Fatalf("escaping destination result = %+v", result)
 		}
@@ -480,7 +477,7 @@ func TestPiTransferSymlinkSafety(t *testing.T) {
 		}
 		src := filepath.Join(t.TempDir(), "source.jsonl")
 		piTransferTestSession(t, src, "external-link-id", t.TempDir(), "own copy\n")
-		result := st.transferPiSessions(context.Background(), []string{src}, nil, nil, nil)
+		result := st.transferPiSessions(context.Background(), []string{src}, "", nil)
 		if result.Err != nil || result.Imported != 1 || result.Skipped != 0 || result.BySource[src].File == external || !bytes.Equal(piTransferTestRead(t, external), original) {
 			t.Fatalf("existing symlink result = %+v", result)
 		}
@@ -501,7 +498,7 @@ func TestPiTransferConcurrentBatchesDeduplicate(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			results <- st.transferPiSessions(context.Background(), []string{src}, nil, nil, nil)
+			results <- st.transferPiSessions(context.Background(), []string{src}, "", nil)
 		}()
 	}
 	close(start)

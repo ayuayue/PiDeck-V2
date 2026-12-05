@@ -29,7 +29,6 @@ type legacyMigrationRecord struct {
 type legacyMigrationResult struct {
 	Record   legacyMigrationRecord
 	Snapshot legacySnapshot
-	Sessions []sessionMeta
 	Titles   map[string]string
 	Pinned   []string
 	Err      error
@@ -38,7 +37,7 @@ type legacyMigrationResult struct {
 func readLegacyMigration(dir string) (legacyMigrationRecord, error) {
 	var record legacyMigrationRecord
 	err := readLegacyJSON(filepath.Join(dir, legacyMigrationFile), &record)
-	if err == nil && ((record.Version != 0 && record.Version != 1) || (record.Status != "" && record.Version != 1)) {
+	if err == nil && ((record.Version != 0 && record.Version != 1 && record.Version != 2) || (record.Status != "" && record.Version == 0)) {
 		err = errors.New("unsupported migration record version")
 	}
 	if err == nil && record.Status != "" && !slices.Contains([]string{"running", "completed", "failed", "not-found"}, record.Status) {
@@ -126,10 +125,10 @@ func pathWithin(root, path string) bool {
 		(len(rel) < 3 || rel[:3] != ".."+string(filepath.Separator))
 }
 
-// runLegacyMigration only copies data. Publishing the new project list and
-// saving the terminal marker happen after the UI has merged concurrent edits.
+// runLegacyMigration reads metadata and compatible text settings. Publishing
+// projects and saving the terminal marker wait for the UI to merge concurrent edits.
 func runLegacyMigration(ctx context.Context, st *store, source string, progress func(sessionTransferState)) legacyMigrationResult {
-	result := legacyMigrationResult{Record: legacyMigrationRecord{Version: 1, Status: "running", Source: source, Started: time.Now().UTC()}}
+	result := legacyMigrationResult{Record: legacyMigrationRecord{Version: 2, Status: "running", Source: source, Started: time.Now().UTC()}}
 	fail := func(err error) legacyMigrationResult { result.Err = err; return result }
 	if pathWithin(source, st.dir) || pathWithin(st.dir, source) {
 		return fail(errors.New("legacy source overlaps the destination"))
@@ -140,104 +139,16 @@ func runLegacyMigration(ctx context.Context, st *store, source string, progress 
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	snapshot, err := readLegacySnapshot(source, st.dir)
+	snapshot, err := readLegacySnapshot(source)
 	if err != nil {
 		return fail(err)
 	}
 	result.Snapshot = snapshot
-	state := sessionTransferState{Kind: "legacy", Status: "scanning", Source: source, Visible: true}
-	progress(state)
-	var roots []string
-	for _, project := range snapshot.Projects {
-		path := project.Path
-		if project.Chat {
-			path = snapshot.Chat
-		}
-		roots = append(roots, path)
-	}
-	roots = piSessionRoots(append(roots, snapshot.Chat))
-	roots = append(roots, filepath.Join(source, "sessions"), filepath.Join(source, "external-sessions"))
-	var existing []string
-	for _, root := range uniqueSessionRoots(roots...) {
-		if _, err := os.Stat(root); errors.Is(err, os.ErrNotExist) {
-			continue
-		} else if err != nil {
-			return fail(err)
-		}
-		existing = append(existing, root)
-	}
-	files, scanErr := scanPiTransferFiles(ctx, existing)
-	// Catalog paths may live outside every currently configured sessionDir.
-	catalog := map[string]bool{}
-	for _, path := range snapshot.Paths {
-		catalog[pathKey(path)] = true
-	}
-	files = slices.DeleteFunc(files, func(path string) bool { return catalog[pathKey(path)] })
-	chatFiles, chatErr := legacyChatFiles(ctx, source, snapshot.Chat)
-	state.Total = len(chatFiles) + len(snapshot.Paths) + len(files)
-	state.Status = "copying"
-	progress(state)
-	var firstErr error
-	keepError := func(err error) {
-		if err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	keepError(scanErr)
-	keepError(chatErr)
-	for _, path := range chatFiles {
-		if err := ctx.Err(); err != nil {
-			return fail(err)
-		}
-		rel, err := filepath.Rel(snapshot.Chat, path)
-		if err == nil {
-			var copied bool
-			copied, err = copyLegacyChatFile(ctx, path, filepath.Join(st.dir, "chat"), rel)
-			if copied {
-				result.Record.Files++
-			}
-		}
-		if err != nil {
-			state.Failed++
-			keepError(err)
-		}
-		state.Done++
-		state.Files = result.Record.Files
-		progress(state)
-	}
-	allCopied := map[string]sessionMeta{}
-	for index, batch := range [][]string{snapshot.Paths, files} {
-		base := state
-		var allow func(string) bool
-		if index == 1 {
-			allow = func(cwd string) bool { return snapshot.Allowed[pathKey(cwd)] }
-		}
-		copied := st.transferPiSessions(ctx, batch, snapshot.CwdMap, allow, func(p piTransferProgress) {
-			state.Done = base.Done + p.Done
-			state.Imported = base.Imported + p.Imported
-			state.Skipped = base.Skipped + p.Skipped
-			state.Failed = base.Failed + p.Failed
-			progress(state)
-		})
-		for path, meta := range copied.BySource {
-			allCopied[path] = meta
-		}
-		result.Record.Imported += copied.Imported
-		result.Record.Skipped += copied.Skipped
-		keepError(copied.Err)
-	}
-	seen := map[string]bool{}
-	for _, meta := range allCopied {
-		if !seen[meta.ID] {
-			result.Sessions = append(result.Sessions, meta)
-			seen[meta.ID] = true
-		}
-	}
-	result.Titles, result.Pinned = snapshot.sessionMetadata(allCopied)
-	if err := migrateLegacyTextSettings(source, st.dir); err != nil {
-		keepError(err)
-	}
-	result.Err = firstErr
+	progress(sessionTransferState{Kind: "legacy", Status: "saving", Source: source, Visible: true})
+	// History remains owned by its original store. Import catalog metadata
+	// without scanning or copying sessions or the old chat workspace.
+	result.Titles, result.Pinned = snapshot.sessionMetadata()
+	result.Err = migrateLegacyTextSettings(source, st.dir)
 	if err := ctx.Err(); err != nil {
 		result.Err = err
 	}

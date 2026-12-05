@@ -36,7 +36,7 @@ func transferTitle(s sessionTransferState) string {
 func transferProgressText(s sessionTransferState) string {
 	switch s.Status {
 	case "checking", "scanning":
-		return apptext.T("正在查找会话和聊天文件…")
+		return apptext.T("正在读取迁移或导入信息…")
 	case "saving":
 		return apptext.T("正在保存迁移结果…")
 	default:
@@ -109,7 +109,7 @@ func (a *app) sessionTransferBody() core.Node {
 			core.Text{Content: apptext.T("迁移在后台进行，可以关闭此窗口继续使用。旧文件会保留，已有数据不会被覆盖。"), Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight}, StyleFunc: ui.Colored(colors.Muted)},
 		}
 		if s.Kind == "legacy" {
-			children = append(children, core.Text{Content: apptext.T("本次迁移包含本机 pi 会话、项目、标题、置顶和聊天文件；收藏、分组、ACP、DSH 及插件暂不自动转换。"), Style: core.Style{FontSize: 11, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)})
+			children = append(children, core.Text{Content: apptext.T("本次仅迁移项目、标题、置顶和兼容文本设置；会话直接读取公共目录，旧聊天保留为独立项目，不复制会话或聊天文件。"), Style: core.Style{FontSize: 11, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)})
 		}
 		if s.Source != "" {
 			children = append(children, core.Text{Content: s.Source, TestID: "session-transfer-source", Style: core.Style{FontSize: 11, LineHeight: 17, FontFamily: viewkit.MonoFont()}, StyleFunc: ui.Colored(colors.Muted)})
@@ -123,7 +123,7 @@ func (a *app) sessionTransferBody() core.Node {
 			children = append(children, core.Text{Content: s.Error, TestID: "session-transfer-error", Style: core.Style{FontSize: 11, LineHeight: 18}, StyleFunc: ui.Colored(colors.Danger)})
 		}
 		if s.Status == "failed" || s.Kind == "directory" {
-			children = append(children, core.Text{Content: apptext.T("手动恢复：设置 → 数据管理 → 从目录导入会话，选择旧会话目录。会递归导入 pi 的 .jsonl 文件，并跳过已导入的会话；其他 Agent 的记录请使用「导入会话」。"), TestID: "session-transfer-help", Style: core.Style{FontSize: 11.5, LineHeight: 19}, StyleFunc: ui.Colored(colors.Muted)},
+			children = append(children, core.Text{Content: apptext.T("手动恢复：从目录导入 pi 的 .jsonl 文件，可保留原项目并跳过已有会话，或复制到对话生成独立副本。其他 Agent 的记录请使用「导入会话」。"), TestID: "session-transfer-help", Style: core.Style{FontSize: 11.5, LineHeight: 19}, StyleFunc: ui.Colored(colors.Muted)},
 				core.Text{Content: apptext.T("pi 默认会话目录为 ~/.pi/agent/sessions；使用过自定义 sessionDir 时，请选择对应目录。聊天工作目录里的普通文件可手动复制到新版本的 chat 目录。"), Style: core.Style{FontSize: 11, LineHeight: 18}, StyleFunc: ui.Colored(colors.Muted)})
 		}
 		return core.Scroll{Style: core.Style{MaxHeight: core.Pt(420)}, Children: []core.Node{

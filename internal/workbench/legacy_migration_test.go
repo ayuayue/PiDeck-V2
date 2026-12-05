@@ -62,43 +62,39 @@ func setupLegacyFixture(t *testing.T) (string, string, string, string) {
 	return source, destination, sessions, path
 }
 
-func TestLegacyMigrationCopiesOwnedDataAndMapsIDs(t *testing.T) {
-	source, destination, _, path := setupLegacyFixture(t)
-	st, err := newStore(destination)
+func TestLegacyMigrationOnlyImportsMetadata(t *testing.T) {
+	source, destination, shared, path := setupLegacyFixture(t)
+	st, err := newStoreWithSessions(destination, shared)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var progress []sessionTransferState
-	result := runLegacyMigration(context.Background(), st, source, func(s sessionTransferState) { progress = append(progress, s) })
+	original := piTransferTestRead(t, path)
+	// Unlisted, damaged private history must not be scanned or copied.
+	private := filepath.Join(source, "sessions", "broken.jsonl")
+	if err := os.MkdirAll(filepath.Dir(private), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(private, []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := runLegacyMigration(context.Background(), st, source, func(sessionTransferState) {})
 	if result.Err != nil {
 		t.Fatal(result.Err)
 	}
-	if result.Record.Imported != 1 || result.Record.Files != 1 || len(result.Sessions) != 1 {
-		t.Fatalf("migration result = %+v, sessions = %d", result.Record, len(result.Sessions))
+	if result.Record.Version != 2 || result.Record.Imported != 0 || result.Record.Files != 0 || len(sessionFiles(shared)) != 1 {
+		t.Fatalf("migration copied history: %+v", result.Record)
 	}
-	meta := result.Sessions[0]
-	if meta.Cwd != filepath.Join(destination, "chat") || meta.ID != "native-1" {
-		t.Fatalf("copied session = %+v", meta)
+	if len(result.Snapshot.Projects) != 1 || result.Snapshot.Projects[0].Path != filepath.Join(source, "chat-workspace") || result.Snapshot.Projects[0].Chat {
+		t.Fatalf("old chat was not kept as an independent project: %+v", result.Snapshot.Projects)
 	}
-	if result.Titles[meta.ID] != "Saved title" || len(result.Pinned) != 1 || result.Pinned[0] != meta.ID {
+	if result.Titles["native-1"] != "Saved title" || len(result.Pinned) != 1 || result.Pinned[0] != "native-1" {
 		t.Fatalf("metadata mapping = %v, %v", result.Titles, result.Pinned)
 	}
-	raw, _ := os.ReadFile(path)
-	var original struct {
-		Cwd string `json:"cwd"`
-	}
-	for i, b := range raw {
-		if b == '\n' {
-			raw = raw[:i]
-			break
-		}
-	}
-	if json.Unmarshal(raw, &original) != nil || original.Cwd != filepath.Join(source, "chat-workspace") {
+	if string(piTransferTestRead(t, path)) != string(original) {
 		t.Fatal("source session changed")
 	}
-	chat, err := os.ReadFile(filepath.Join(destination, "chat", "notes.md"))
-	if err != nil || string(chat) != "chat file" {
-		t.Fatalf("chat file = %q, %v", chat, err)
+	if _, err := os.Stat(filepath.Join(destination, "chat", "notes.md")); !os.IsNotExist(err) {
+		t.Fatalf("chat file was copied: %v", err)
 	}
 	shortcuts, err := readReplyShortcuts(destination)
 	if err != nil || len(shortcuts.QuickMessages) != 1 || shortcuts.QuickMessages[0] != "Custom shortcut" {
@@ -108,43 +104,52 @@ func TestLegacyMigrationCopiesOwnedDataAndMapsIDs(t *testing.T) {
 	if err != nil || template != "Custom enhancement template" {
 		t.Fatalf("template = %q, %v", template, err)
 	}
-	if len(progress) == 0 || progress[len(progress)-1].Done != progress[len(progress)-1].Total {
-		t.Fatalf("progress did not finish: %+v", progress)
-	}
-	// The terminal marker must wait for the merged config to be saved.
 	record, err := readLegacyMigration(destination)
 	if err != nil || record.Status != "running" {
 		t.Fatalf("premature completion = %+v, %v", record, err)
 	}
+	// Resuming metadata migration must keep newer local files.
+	if err := os.WriteFile(filepath.Join(destination, promptTemplateFile), []byte("new user template"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again := runLegacyMigration(context.Background(), st, source, func(sessionTransferState) {})
+	if again.Err != nil || again.Record.Imported != 0 || len(sessionFiles(shared)) != 1 {
+		t.Fatalf("resume = %+v, %v", again.Record, again.Err)
+	}
+	if got, _ := readPromptTemplate(destination); got != "new user template" {
+		t.Fatal("resume overwrote the user's template")
+	}
 }
 
-func TestLegacyMigrationResumePreservesExistingData(t *testing.T) {
-	source, destination, _, _ := setupLegacyFixture(t)
+func TestLegacyMigrationMetadataIDsAndMissingHistory(t *testing.T) {
+	source, destination, _, path := setupLegacyFixture(t)
 	st, err := newStore(destination)
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := runLegacyMigration(context.Background(), st, source, func(sessionTransferState) {})
-	if first.Err != nil {
-		t.Fatal(first.Err)
-	}
-	if err := os.WriteFile(filepath.Join(destination, "chat", "notes.md"), []byte("new user content"), 0o600); err != nil {
+	// Native ID comes from the catalog even if the original file is offline.
+	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	again := runLegacyMigration(context.Background(), st, source, func(sessionTransferState) {})
-	if again.Err != nil || again.Record.Imported != 0 || again.Record.Skipped < 1 {
-		t.Fatalf("resume = %+v, %v", again.Record, again.Err)
+	result := runLegacyMigration(context.Background(), st, source, func(sessionTransferState) {})
+	if result.Err != nil || result.Titles["native-1"] != "Saved title" || len(sessionFiles(st.sessions)) != 0 {
+		t.Fatalf("missing history metadata = %+v", result)
 	}
-	content, _ := os.ReadFile(filepath.Join(destination, "chat", "notes.md"))
-	if string(content) != "new user content" {
-		t.Fatal("resume overwrote the user's file")
+	// Catalogs without a native ID can resolve it from the explicit header.
+	legacyPiFixture(t, path, "header-id", source)
+	writeLegacyFixture(t, filepath.Join(source, "session-catalog.json"), map[string]any{"version": 1, "sessions": []any{
+		map[string]any{"id": "catalog-alias", "filePath": path, "title": "Header title"},
+	}})
+	result = runLegacyMigration(context.Background(), st, source, func(sessionTransferState) {})
+	if result.Err != nil || result.Titles["header-id"] != "Header title" || len(sessionFiles(st.sessions)) != 0 {
+		t.Fatalf("header metadata = %+v", result)
 	}
 }
 
 func TestLegacyMigrationSnapshotVersionsAndCustomChat(t *testing.T) {
 	for _, version := range []int{1, 2} {
 		t.Run(string(rune('0'+version)), func(t *testing.T) {
-			source, destination, custom := t.TempDir(), t.TempDir(), t.TempDir()
+			source, custom := t.TempDir(), t.TempDir()
 			writeLegacyFixture(t, filepath.Join(source, "chat-path.json"), map[string]any{"path": custom})
 			project := map[string]any{"id": "p", "name": "Custom chat", "kind": "chat"}
 			if version == 1 {
@@ -157,11 +162,11 @@ func TestLegacyMigrationSnapshotVersionsAndCustomChat(t *testing.T) {
 				projects = map[string]any{"schemaVersion": 2, "projects": projects}
 			}
 			writeLegacyFixture(t, filepath.Join(source, "projects.json"), projects)
-			snapshot, err := readLegacySnapshot(source, destination)
+			snapshot, err := readLegacySnapshot(source)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(snapshot.Projects) != 1 || snapshot.Projects[0].Path != custom || snapshot.Projects[0].Chat || len(snapshot.CwdMap) != 0 {
+			if len(snapshot.Projects) != 1 || snapshot.Projects[0].Path != custom || snapshot.Projects[0].Chat {
 				t.Fatalf("external chat should stay in place: %+v", snapshot)
 			}
 		})
@@ -186,6 +191,32 @@ func TestLegacyMigrationInvalidCatalogAndCancellation(t *testing.T) {
 	result = runLegacyMigration(ctx, st, source, func(sessionTransferState) {})
 	if result.Err != context.Canceled {
 		t.Fatalf("cancel = %v", result.Err)
+	}
+}
+
+func TestLegacyMigrationRecordVersions(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		version int
+		status  string
+		valid   bool
+	}{
+		{"empty", 0, "", true},
+		{"completed-v1", 1, "completed", true},
+		{"running-v1", 1, "running", true},
+		{"completed-v2", 2, "completed", true},
+		{"missing-version", 0, "completed", false},
+		{"unknown-version", 3, "completed", false},
+		{"unknown-status", 2, "unknown", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeLegacyFixture(t, filepath.Join(dir, legacyMigrationFile), legacyMigrationRecord{Version: tc.version, Status: tc.status})
+			record, err := readLegacyMigration(dir)
+			if (err == nil) != tc.valid || record.Version != tc.version || record.Status != tc.status {
+				t.Fatalf("record = %+v, %v; valid = %v", record, err, tc.valid)
+			}
+		})
 	}
 }
 

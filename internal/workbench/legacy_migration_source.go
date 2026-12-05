@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -53,9 +54,6 @@ type legacySnapshot struct {
 	Projects []workspaceCfg
 	Sessions []legacySession
 	Chat     string
-	CwdMap   map[string]string
-	Allowed  map[string]bool
-	Paths    []string
 	Pinned   map[string]bool
 }
 
@@ -86,9 +84,8 @@ func readLegacyJSON(path string, out any) error {
 	return nil
 }
 
-func readLegacySnapshot(source, destination string) (legacySnapshot, error) {
-	out := legacySnapshot{Chat: filepath.Join(source, "chat-workspace"),
-		CwdMap: map[string]string{}, Allowed: map[string]bool{}, Pinned: map[string]bool{}}
+func readLegacySnapshot(source string) (legacySnapshot, error) {
+	out := legacySnapshot{Chat: filepath.Join(source, "chat-workspace"), Pinned: map[string]bool{}}
 	var chat struct {
 		Path string `json:"path"`
 	}
@@ -101,12 +98,6 @@ func readLegacySnapshot(source, destination string) (legacySnapshot, error) {
 		}
 		out.Chat = filepath.Clean(chat.Path)
 	}
-	newChat := filepath.Join(destination, "chat")
-	moveChat := pathWithin(source, out.Chat)
-	if moveChat {
-		out.CwdMap[pathKey(out.Chat)] = newChat
-	}
-	out.Allowed[pathKey(out.Chat)] = true
 	var projectRaw json.RawMessage
 	if err := readLegacyJSON(filepath.Join(source, "projects.json"), &projectRaw); err != nil {
 		return out, err
@@ -150,16 +141,11 @@ func readLegacySnapshot(source, destination string) (legacySnapshot, error) {
 		}
 		path = filepath.Clean(path)
 		isChat := p.Kind == "chat" || pathKey(path) == pathKey(out.Chat)
-		out.Allowed[pathKey(path)] = true
-		if isChat && moveChat {
-			out.CwdMap[pathKey(path)] = newChat
-			path = newChat
-		}
 		added := time.Time{}
 		if p.CreatedAt > 0 {
 			added = time.UnixMilli(p.CreatedAt).UTC()
 		}
-		out.Projects = append(out.Projects, workspaceCfg{Path: path, Name: p.Name, Chat: isChat && moveChat,
+		out.Projects = append(out.Projects, workspaceCfg{Path: path, Name: p.Name,
 			Pinned: p.Pinned || isChat, Added: added, Expanded: true})
 	}
 	var catalog struct {
@@ -179,7 +165,9 @@ func readLegacySnapshot(source, destination string) (legacySnapshot, error) {
 		}
 		entry.FilePath = firstNonEmpty(entry.Locator.FilePath, entry.FilePath)
 		if filepath.IsAbs(entry.FilePath) {
-			out.Paths = append(out.Paths, filepath.Clean(entry.FilePath))
+			entry.FilePath = filepath.Clean(entry.FilePath)
+		}
+		if filepath.IsAbs(entry.FilePath) || validPiSessionID(entry.PiSessionID) {
 			out.Sessions = append(out.Sessions, entry)
 		}
 	}
@@ -195,22 +183,42 @@ func readLegacySnapshot(source, destination string) (legacySnapshot, error) {
 	return out, nil
 }
 
-func (snapshot legacySnapshot) sessionMetadata(copied map[string]sessionMeta) (map[string]string, []string) {
+func (snapshot legacySnapshot) sessionMetadata() (map[string]string, []string) {
 	titles, pinned := map[string]string{}, []string{}
 	for _, entry := range snapshot.Sessions {
-		meta, ok := copied[filepath.Clean(entry.FilePath)]
-		if !ok {
-			continue
+		id := entry.PiSessionID
+		if !validPiSessionID(id) {
+			// Older catalogs may omit the native ID. Read only the explicit
+			// file's bounded header; unavailable history does not block metadata.
+			info, err := os.Lstat(entry.FilePath)
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			f, err := os.Open(entry.FilePath)
+			if err != nil {
+				continue
+			}
+			opened, err := f.Stat()
+			if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+				f.Close()
+				continue
+			}
+			head, pi, err := readPiTransferHeader(bufio.NewReader(f))
+			f.Close()
+			if err != nil || !pi {
+				continue
+			}
+			id = head.ID
 		}
 		if title := strings.TrimSpace(entry.Title); title != "" {
-			titles[meta.ID] = title
+			titles[id] = title
 		}
 		isPinned := snapshot.Pinned[entry.ID] || snapshot.Pinned[entry.PiSessionID]
 		for _, alias := range entry.MergedSessionIDs {
 			isPinned = isPinned || snapshot.Pinned[alias]
 		}
-		if isPinned && !slices.Contains(pinned, meta.ID) {
-			pinned = append(pinned, meta.ID)
+		if isPinned && !slices.Contains(pinned, id) {
+			pinned = append(pinned, id)
 		}
 	}
 	return titles, pinned

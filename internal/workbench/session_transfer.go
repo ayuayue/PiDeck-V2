@@ -70,9 +70,10 @@ func scanPiTransferFiles(ctx context.Context, roots []string) ([]string, error) 
 	return files, ctx.Err()
 }
 
-// transferPiSessions serializes the ID index and publication together, so two
-// batches cannot import the same header ID. Only the first failure is retained.
-func (s *store) transferPiSessions(ctx context.Context, files []string, cwdMap map[string]string, allow func(string) bool, progress func(piTransferProgress)) piTransferResult {
+// transferPiSessions serializes ID checks and publication. A target cwd creates
+// independent copies with new IDs, deduplicating source IDs within this batch.
+// Only the first failure is retained.
+func (s *store) transferPiSessions(ctx context.Context, files []string, targetCwd string, progress func(piTransferProgress)) piTransferResult {
 	result := piTransferResult{BySource: make(map[string]sessionMeta)}
 	state := piTransferProgress{Total: len(files)}
 	report := func() {
@@ -109,10 +110,12 @@ func (s *store) transferPiSessions(ctx context.Context, files []string, cwdMap m
 	defer s.importMu.Unlock()
 
 	root, setupErr := os.OpenRoot(s.sessions)
-	var known map[string]sessionMeta
+	known := make(map[string]sessionMeta)
 	if setupErr == nil {
 		defer root.Close()
-		known, setupErr = indexPiTransferSessions(ctx, root)
+		if targetCwd == "" {
+			known, setupErr = indexPiTransferSessions(ctx, root)
+		}
 	}
 	for _, src := range files {
 		if ctx.Err() != nil {
@@ -122,7 +125,7 @@ func (s *store) transferPiSessions(ctx context.Context, files []string, cwdMap m
 		var imported bool
 		err := setupErr
 		if err == nil {
-			meta, imported, err = s.transferPiSession(ctx, root, src, cwdMap, allow, known)
+			meta, imported, err = s.transferPiSession(ctx, root, src, targetCwd, known)
 		}
 		switch {
 		case err != nil:
@@ -148,7 +151,7 @@ func (s *store) transferPiSessions(ctx context.Context, files []string, cwdMap m
 	return result
 }
 
-func (s *store) transferPiSession(ctx context.Context, root *os.Root, src string, cwdMap map[string]string, allow func(string) bool, known map[string]sessionMeta) (sessionMeta, bool, error) {
+func (s *store) transferPiSession(ctx context.Context, root *os.Root, src, targetCwd string, known map[string]sessionMeta) (sessionMeta, bool, error) {
 	info, err := os.Lstat(src)
 	if err != nil {
 		return sessionMeta{}, false, err
@@ -173,20 +176,21 @@ func (s *store) transferPiSession(ctx context.Context, root *os.Root, src string
 	if err != nil || !pi {
 		return sessionMeta{}, false, err
 	}
-	if allow != nil && !allow(head.Cwd) {
-		return sessionMeta{}, false, nil
-	}
 	if meta, exists := known[head.ID]; exists {
 		if full, ok := s.readMeta(meta.File, nil); ok {
 			meta = full
 		}
 		return meta, false, nil
 	}
-	if cwd, replace := cwdMap[pathKey(head.Cwd)]; replace {
-		head.Fields["cwd"], err = json.Marshal(cwd)
-		if err != nil {
-			return sessionMeta{}, false, err
+	sourceID := head.ID
+	if targetCwd != "" {
+		if !filepath.IsAbs(targetCwd) {
+			return sessionMeta{}, false, fmt.Errorf("target working directory is not absolute")
 		}
+		head.ID, head.Cwd, head.Parent = newSessionID(), filepath.Clean(targetCwd), ""
+		head.Fields["id"], _ = json.Marshal(head.ID)
+		head.Fields["cwd"], _ = json.Marshal(head.Cwd)
+		delete(head.Fields, "parentSession")
 		raw, err := json.Marshal(head.Fields)
 		if err != nil {
 			return sessionMeta{}, false, err
@@ -196,7 +200,7 @@ func (s *store) transferPiSession(ctx context.Context, root *os.Root, src string
 		} else if bytes.HasSuffix(head.Raw, []byte("\n")) {
 			raw = append(raw, '\n')
 		}
-		head.Raw, head.Cwd = raw, cwd
+		head.Raw = raw
 	}
 	dst, err := copyPiTransferSession(ctx, root, head, reader, opened)
 	if err != nil {
@@ -206,7 +210,7 @@ func (s *store) transferPiSession(ctx context.Context, root *os.Root, src string
 	if full, ok := s.readMeta(dst, nil); ok {
 		meta = full
 	}
-	known[head.ID] = meta
+	known[sourceID] = meta
 	return meta, true, nil
 }
 

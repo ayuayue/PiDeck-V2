@@ -43,7 +43,7 @@ func (a *app) settingsData() core.Node {
 					setRow("导入会话", "导入其他工具或本机的历史会话，保留原文件。",
 						ui.Button{Text: apptext.T("导入会话"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "data-import-sessions", OnPress: a.openImportDialog}),
 					setDivider(),
-					setRow("从目录导入会话", "选择任意会话目录，递归导入 pi 的 .jsonl 文件，保留原文件并跳过重复会话。",
+					setRow("从目录导入会话", "选择会话目录，保留原项目或复制到对话；原文件保留，附件需另行处理。",
 						ui.Button{Text: apptext.T("选择目录…"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "data-import-directory", Disabled: a.transferRunning, OnPress: a.pickSessionDirectory}),
 					a.sessionTransferSettings(),
 					setDivider(),

@@ -26,7 +26,7 @@ func TestDirectoryImportAdoptsIdleExternalSession(t *testing.T) {
 		listed = built.makeSession(sessionMeta{ID: "already-listed", Cwd: project, File: path, External: true}, localTarget)
 		listed.draft.Set("keep the current draft")
 		built.workspaceOf(project).Pi.Set([]*session{listed})
-		built.importSessionDirectory(directory)
+		built.importSessionDirectory(directory, "")
 	})
 	screen.WaitUntil(10*time.Second, func() bool { return built.transfer.GetUntracked().Status == "completed" })
 	if built.byID[listed.ID] != listed || listed.External || listed.File == path {
@@ -66,7 +66,7 @@ func TestDirectoryImportEmptyDirectoryShowsRecovery(t *testing.T) {
 	built, screen := startNativeSettingsApp(t)
 	screen.WaitUntil(10*time.Second, func() bool { return !built.transfer.GetUntracked().running() })
 	directory := t.TempDir()
-	onNativeUI(t, screen, built, func() { built.importSessionDirectory(directory) })
+	onNativeUI(t, screen, built, func() { built.importSessionDirectory(directory, "") })
 	screen.WaitUntil(10*time.Second, func() bool { return built.transfer.GetUntracked().Status == "failed" })
 	screen.Press("id:session-transfer-details")
 	screen.WaitFor("id:session-transfer-help", 5*time.Second)

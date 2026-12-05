@@ -26,8 +26,12 @@ func TestLegacyMigrationFirstLaunchAndCompletion(t *testing.T) {
 		screen := nsgotest.Start(t, func(cx *core.Scope) core.Node { built = newApp(cx); return built.view() }, nsgotest.Size(1200, 800))
 		screen.WaitUntil(15*time.Second, func() bool { return built.transfer.GetUntracked().Status == "completed" })
 		screen.WaitFor("id:session-transfer-banner", 5*time.Second)
-		if built.byID["native-1"] == nil || built.byID["native-1"].WS != filepath.Join(destination, "chat") {
-			t.Fatal("migrated chat did not appear")
+		screen.WaitUntil(10*time.Second, func() bool { return built.byID["native-1"] != nil })
+		if built.byID["native-1"].WS != filepath.Join(source, "chat-workspace") {
+			t.Fatal("old chat history did not stay in its original project")
+		}
+		if _, err := os.Stat(filepath.Join(destination, "chat", "notes.md")); !os.IsNotExist(err) {
+			t.Fatalf("startup copied chat files: %v", err)
 		}
 		screen.Press("id:session-transfer-details")
 		screen.WaitFor("id:session-transfer-summary", 5*time.Second)
@@ -51,7 +55,7 @@ func TestLegacyMigrationFirstLaunchAndCompletion(t *testing.T) {
 		if built.transfer.GetUntracked().Status != "completed" {
 			t.Fatal("completion state was not restored")
 		}
-		if len(sessionFiles(built.st.sessions)) != 1 {
+		if len(sessionFiles(built.st.sessions)) != 2 {
 			t.Fatal("completed migration ran again")
 		}
 		if screen.Exists("id:session-transfer-banner") {
@@ -75,8 +79,14 @@ func TestLegacyMigrationResumesRunningMarker(t *testing.T) {
 	if result.Err != nil {
 		t.Fatal(result.Err)
 	}
-	// Simulate exiting after the copies and an unrelated config save, but
-	// before publishing the imported projects, titles and completed marker.
+	// Resume an interrupted version 1 migration using metadata-only behavior.
+	record := result.Record
+	record.Version = 1
+	if err := saveLegacyMigration(destination, record); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate exiting after reading metadata and an unrelated config save,
+	// before publishing the projects, titles and completed marker.
 	if err := st.save(); err != nil {
 		t.Fatal(err)
 	}
@@ -84,10 +94,11 @@ func TestLegacyMigrationResumesRunningMarker(t *testing.T) {
 	screen := nsgotest.Start(t, func(cx *core.Scope) core.Node { built = newApp(cx); return built.view() }, nsgotest.Size(1200, 800))
 	screen.WaitUntil(15*time.Second, func() bool { return built.transfer.GetUntracked().Status == "completed" })
 	state := built.transfer.GetUntracked()
-	if state.Imported != 0 || state.Skipped < 1 || len(sessionFiles(built.st.sessions)) != 1 {
+	if state.Imported != 0 || state.Files != 0 || len(sessionFiles(built.st.sessions)) != 1 {
 		t.Fatalf("resume duplicated a copied session: %+v", state)
 	}
-	if built.byID["native-1"] == nil || built.cfg.Titles["native-1"] != "Saved title" || !slices.Contains(built.cfg.Pinned, "native-1") {
+	screen.WaitUntil(10*time.Second, func() bool { return built.byID["native-1"] != nil })
+	if built.byID["native-1"].WS != filepath.Join(source, "chat-workspace") || built.cfg.Titles["native-1"] != "Saved title" || !slices.Contains(built.cfg.Pinned, "native-1") {
 		t.Fatal("resume did not publish the pending session metadata")
 	}
 }
@@ -121,13 +132,15 @@ func TestDirectoryImportPickerImportsNestedSessions(t *testing.T) {
 	}
 	t.Setenv("PIDECK_V2_HOME", t.TempDir())
 	t.Setenv("PIDECK_V2_LEGACY_HOME", "")
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", t.TempDir())
+	t.Setenv("PIDECK_V2_PI_CONFIG", t.TempDir())
 	directory, project := t.TempDir(), t.TempDir()
 	legacyPiFixture(t, filepath.Join(directory, "nested", "old_picked-1.jsonl"), "picked-1", project)
 	if err := os.WriteFile(filepath.Join(directory, "foreign.jsonl"), []byte("{\"type\":\"response_item\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var built *app
-	screen := nsgotest.Start(t, func(cx *core.Scope) core.Node { built = newApp(cx); return built.view() }, nsgotest.Size(1200, 800))
+	screen := nsgotest.Start(t, func(cx *core.Scope) core.Node { built = newApp(cx); return built.view() }, nsgotest.Size(1200, 800), nsgotest.PendingAlerts())
 	screen.WaitUntil(10*time.Second, func() bool { return !built.transfer.GetUntracked().running() })
 	screen.PickDirectories = func(nsgotest.DirectoryPick) []core.Directory {
 		return []core.Directory{{Name: "sessions", Path: directory}}
@@ -135,6 +148,7 @@ func TestDirectoryImportPickerImportsNestedSessions(t *testing.T) {
 	screen.Press("text:导入会话")
 	screen.WaitFor("id:import-directory", 5*time.Second)
 	screen.Press("id:import-directory")
+	screen.Answer(1)
 	screen.WaitUntil(15*time.Second, func() bool { return built.transfer.GetUntracked().Status == "completed" })
 	screen.WaitFor("id:session-transfer-summary", 5*time.Second)
 	if built.byID["picked-1"] == nil || built.workspaceOf(project) == nil {
@@ -144,11 +158,37 @@ func TestDirectoryImportPickerImportsNestedSessions(t *testing.T) {
 		t.Fatalf("result = %+v", state)
 	}
 	screen.Press("id:session-transfer-import-directory")
+	screen.Answer(1)
 	screen.WaitUntil(15*time.Second, func() bool {
 		state := built.transfer.GetUntracked()
 		return state.Status == "completed" && state.Imported == 0
 	})
 	if len(sessionFiles(built.st.sessions)) != 1 {
 		t.Fatal("directory was imported twice")
+	}
+	// Canceling the choice does not write or change the result.
+	screen.Press("id:session-transfer-import-directory")
+	screen.Answer(0)
+	if len(sessionFiles(built.st.sessions)) != 1 || built.transfer.GetUntracked().Imported != 0 {
+		t.Fatal("canceling the import changed history")
+	}
+	// The same history can explicitly become an independent chat copy.
+	screen.Press("id:session-transfer-import-directory")
+	screen.Answer(2)
+	screen.WaitUntil(15*time.Second, func() bool {
+		state := built.transfer.GetUntracked()
+		return state.Status == "completed" && state.Imported == 1
+	})
+	chat := built.workspaceOf(filepath.Join(built.st.dir, "chat"))
+	if chat == nil || !chat.Chat || len(chat.Sessions.GetUntracked()) != 1 {
+		t.Fatal("chat copy did not appear in the built-in chat workspace")
+	}
+	copy := chat.Sessions.GetUntracked()[0]
+	if copy.ID == "picked-1" || copy.WS != chat.Path || built.byID["picked-1"].WS != project || len(sessionFiles(built.st.sessions)) != 2 {
+		t.Fatal("chat copy changed the original or retained its identity")
+	}
+	original, ok := built.st.readMeta(filepath.Join(directory, "nested", "old_picked-1.jsonl"), nil)
+	if !ok || original.ID != "picked-1" || original.Cwd != project {
+		t.Fatalf("source changed: %+v", original)
 	}
 }

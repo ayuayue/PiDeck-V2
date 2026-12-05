@@ -67,12 +67,12 @@ func (a *app) launchLegacyMigration(retry bool) {
 			err = errors.New(apptext.T("没有找到可迁移的旧版数据目录。"))
 		}
 		if err != nil {
-			result := legacyMigrationResult{Record: legacyMigrationRecord{Version: 1, Status: "running", Source: source}, Err: err}
+			result := legacyMigrationResult{Record: legacyMigrationRecord{Version: 2, Status: "running", Source: source}, Err: err}
 			a.cx.Post(func() { a.finishLegacyMigration(result) })
 			return
 		}
 		if source == "" {
-			err = saveLegacyMigration(st.dir, legacyMigrationRecord{Version: 1, Status: "not-found", Finished: time.Now().UTC()})
+			err = saveLegacyMigration(st.dir, legacyMigrationRecord{Version: 2, Status: "not-found", Finished: time.Now().UTC()})
 			a.cx.Post(func() {
 				if err != nil {
 					a.showTransferFailure("legacy", "", err)
@@ -115,7 +115,8 @@ func transferFromRecord(record legacyMigrationRecord) sessionTransferState {
 }
 
 func (a *app) finishLegacyMigration(result legacyMigrationResult) {
-	a.mergeTransferredSessions(result.Sessions, result.Snapshot.Projects, result.Titles, result.Pinned)
+	a.mergeTransferredSessions(nil, result.Snapshot.Projects, result.Titles, result.Pinned)
+	a.rescanPi()
 	state := a.transfer.GetUntracked()
 	state.Kind, state.Status, state.Source, state.Visible = "legacy", "saving", result.Record.Source, true
 	a.transfer.Set(state)
@@ -167,13 +168,27 @@ func (a *app) pickSessionDirectory() {
 			a.showTransferFailure("directory", "", errors.New(apptext.T("这个文件夹没有路径")))
 			return
 		}
-		a.impOpen.Set(false)
-		a.transferOpen.Set(true)
-		a.importSessionDirectory(dirs[0].Path)
+		a.cx.ShowAlert(core.AlertConfig{
+			Title:      apptext.T("目录会话导入方式"),
+			Message:    apptext.T("保留原项目会按原工作目录导入，并跳过已有会话。复制到对话会生成新 ID，每次导入都是独立副本，不与原会话同步；附件和工作目录文件需另行复制。"),
+			Cancelable: true,
+			Actions:    []core.AlertAction{{Label: apptext.T("取消")}, {Label: apptext.T("保留原项目")}, {Label: apptext.T("复制到对话")}},
+		}, func(index int) {
+			if index != 1 && index != 2 {
+				return
+			}
+			target := ""
+			if index == 2 {
+				target = filepath.Join(a.st.dir, "chat")
+			}
+			a.impOpen.Set(false)
+			a.transferOpen.Set(true)
+			a.importSessionDirectory(dirs[0].Path, target)
+		})
 	})
 }
 
-func (a *app) importSessionDirectory(root string) {
+func (a *app) importSessionDirectory(root, targetCwd string) {
 	if a.st == nil || a.transferRunning() {
 		return
 	}
@@ -182,7 +197,7 @@ func (a *app) importSessionDirectory(root string) {
 	go func() {
 		files, scanErr := scanPiTransferFiles(ctx, []string{root})
 		last := time.Time{}
-		result := st.transferPiSessions(ctx, files, nil, nil, func(p piTransferProgress) {
+		result := st.transferPiSessions(ctx, files, targetCwd, func(p piTransferProgress) {
 			if p.Done != p.Total && time.Since(last) < 100*time.Millisecond {
 				return
 			}
@@ -317,5 +332,8 @@ func (a *app) mergeTransferredSessions(metas []sessionMeta, projects []workspace
 }
 
 func (a *app) transferSummary(s sessionTransferState) string {
-	return fmt.Sprintf(apptext.T("会话：导入 %d 个，跳过 %d 个；聊天文件：复制 %d 个。"), s.Imported, s.Skipped, s.Files)
+	if s.Kind == "legacy" {
+		return apptext.T("项目、标题、置顶及兼容文本设置已处理；会话和聊天文件保留原位置。")
+	}
+	return fmt.Sprintf(apptext.T("会话：导入 %d 个，跳过 %d 个。"), s.Imported, s.Skipped)
 }

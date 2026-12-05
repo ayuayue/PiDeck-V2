@@ -19,10 +19,9 @@ import (
 	"unicode"
 )
 
-// importSession copies a session file into the app's own store, so it can
-// be resumed here without sharing a file with another app.
+// importSession copies missing history into the selected shared session store.
 func (s *store) importSession(src string) (sessionMeta, error) {
-	result := s.transferPiSessions(context.Background(), []string{src}, nil, nil, nil)
+	result := s.transferPiSessions(context.Background(), []string{src}, "", nil)
 	if result.Err != nil {
 		return sessionMeta{}, result.Err
 	}
