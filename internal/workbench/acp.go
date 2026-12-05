@@ -94,7 +94,7 @@ type acpClient struct {
 	codex  *codexSession
 
 	mu                 sync.Mutex
-	writeMu            sync.Mutex
+	writeGate          chan struct{} // initialized under mu; serializes cancellable writes
 	seq                int
 	pending            map[int]chan acpResponse
 	closed             bool
@@ -483,6 +483,20 @@ func (c *acpClient) callContext(ctx context.Context, method string, params any, 
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
+	requestCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	defer func() {
+		if err != nil && requestCtx.Err() != nil {
+			if ctx.Err() != nil {
+				err = ctx.Err()
+			} else {
+				err = fmt.Errorf("ACP %s 在 %s 内没有响应", method, shortDuration(timeout))
+			}
+		}
+	}()
+	if err := requestCtx.Err(); err != nil {
+		return err
+	}
 	id, ch := c.next()
 	defer func() {
 		c.mu.Lock()
@@ -491,7 +505,7 @@ func (c *acpClient) callContext(ctx context.Context, method string, params any, 
 	}()
 	payload := c.requestFrame(method, params)
 	payload["id"] = id
-	if err := c.write(payload); err != nil {
+	if err := c.writeContext(requestCtx, payload); err != nil {
 		return err
 	}
 	finish := func(res acpResponse) error {
@@ -503,13 +517,11 @@ func (c *acpClient) callContext(ctx context.Context, method string, params any, 
 		}
 		return nil
 	}
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
 	select {
 	case res := <-ch:
 		return finish(res)
-	case <-ctx.Done():
-		return ctx.Err()
+	case <-requestCtx.Done():
+		return requestCtx.Err()
 	case <-c.done:
 		// The final response may already have arrived just before EOF.
 		select {
@@ -518,8 +530,6 @@ func (c *acpClient) callContext(ctx context.Context, method string, params any, 
 		default:
 			return fmt.Errorf("ACP 连接已关闭")
 		}
-	case <-timer.C:
-		return fmt.Errorf("ACP %s 在 %s 内没有响应", method, shortDuration(timeout))
 	}
 }
 
@@ -564,19 +574,9 @@ func (c *acpClient) next() (int, chan acpResponse) {
 	return c.seq, ch
 }
 
-// write sends one JSON line.
+// write sends one JSON line without a caller-supplied deadline.
 func (c *acpClient) write(v any) error {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	c.writeMu.Lock()
-	defer c.writeMu.Unlock()
-	if c.isClosed() {
-		return fmt.Errorf("ACP 连接已关闭")
-	}
-	_, err = c.in.Write(append(data, '\n'))
-	return err
+	return c.writeContext(context.Background(), v)
 }
 
 func (c *acpClient) isClosed() bool {

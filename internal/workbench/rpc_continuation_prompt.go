@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 )
 
 // A target prompt keeps its input fence for the rest of this connection. A
@@ -119,7 +118,7 @@ func (c *piClient) promptContinuationPi(ctx context.Context, owner *continuation
 	}
 	if err == nil {
 		p.written = true
-		err = writeContinuationPiPrompt(ctx, c.in, append(record, '\n'))
+		err = writeAgentRecord(ctx, c.in, append(record, '\n'))
 	}
 	c.mu.Unlock()
 	if err != nil {
@@ -154,27 +153,6 @@ func (c *piClient) promptContinuationPi(ctx context.Context, owner *continuation
 	p.verified = err == nil
 	c.mu.Unlock()
 	return err
-}
-
-// Cancellation must unblock a full stdin pipe even while the client mutex
-// protects the actual write. Closing this captured pipe does not need that lock.
-func writeContinuationPiPrompt(ctx context.Context, input io.WriteCloser, record []byte) error {
-	done, exited := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(exited)
-		select {
-		case <-ctx.Done():
-			_ = input.Close()
-		case <-done:
-		}
-	}()
-	n, err := input.Write(record)
-	close(done)
-	<-exited
-	if err == nil && n != len(record) {
-		err = io.ErrShortWrite
-	}
-	return errors.Join(err, ctx.Err())
 }
 
 // Retire transport permission, not writer ownership or process lifetime. The

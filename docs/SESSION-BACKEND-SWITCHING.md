@@ -263,6 +263,8 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 
 Codex 协议单元已新增 `session_continuation_codex.go` 与 `codex_turn.go`：目标通过现有 `thread/start`/`thread/resume` 返回真实 ID，并记录实际 cwd 与可用的原生路径；已取得源/逻辑租约的启动器可在得到新 ID 后通过 `continuationWriterLease.addBinding` 扩展目标锁，再发布目标绑定，扩展失败不释放既有源锁。`sendContinuationCodex` 核对目标客户端与 manifest 绑定，保留目标 turn、冻结目标设置，再在当前源检查通过后保存 `sending` 并调用 `turn/start`。收到含 native turn ID 的正向响应立即保存 `accepted`，不等整轮回复结束；目标终态即使是失败或中断也表示请求已消费，投递状态进入 `completed`，任务结果另行呈现。丢失确认、空 ID 或事件/响应 ID 矛盾进入未知态且连接立即拒绝复用；确认后断线/取消保留已接受记录，不自动重发。存储失败保留最近可证明状态并返回错误，恢复时继续保守核对。运行租约由启动器持有，只有观察到进程退出且原生后台工作已处理后才能释放；适配器不会自行释放租约。
 
+Codex/ACP 共用传输已接入 [`external_agent_write.go`](../internal/workbench/external_agent_write.go)：`callContext` 的同一请求预算从等待写入串行区之前开始，涵盖 stdin 写入和响应等待。等待串行区期间取消或超时只撤销该请求，不关闭其他请求正在使用的 stdin；取得写入权后取消会关闭捕获的 stdin，打断阻塞写入。短写、写入错误或写入期间取消均退役连接，不补写、不允许后续记录接在未知前缀之后；pi 交接投递复用同一条取消写入实现，保留原有输入围栏。Codex 已保存 `sending` 后发生此类中断时仍保守保存未知投递，不重发、不释放源/目标 writer。关闭传输不是进程退出证明，仍须由调用方停止并确认退出；没有调用方截止时间的通知/权限响应仍沿用既有等待方式。
+
 内部启动单元已新增 `session_continuation_codex_plan.go`、`session_continuation_codex_start.go` 与 `session_continuation_source_files.go`。`planContinuationCodex` 和原有启动流程共享实际命令构造：在准备交接前固定已解析的命令、最终子进程环境与工作目录，从最终 `CODEX_HOME`（未设置时为子进程的用户目录下 `.codex`）推导 `codex-home-<路径哈希>` profile，并显式固定解析后的 home。相对 home 按工作目录解析，已有祖先解析符号链接；规划不启动进程或创建 profile 目录。这个 profile 证明 home 作用域，不证明 home 内的登录账号从未改变，也不读取或冻结凭据。
 
 `startContinuationCodex` 在源逻辑/native 租约持有期间，重验 prepared token、源绑定、启动计划、文件观察与当前源运行检查，才启动新的 Codex 进程；初始化和 `thread/start` 支持取消。得到真实 ID/cwd 后核对已返回的原生路径属于准备好的 home，扩展目标租约，再发布 `target_ready`；一个启动计划仅能使用一次。启动失败会停止新目标并等待其进程退出，保留源租约和原生记录，不自动替换 native ID、取消事务或发送请求；停止超时返回错误，调用方仍须保留所有权。原生路径缺失时不据此承诺可发现或可恢复。
@@ -492,6 +494,8 @@ pi 显式离线历史核对单元新增验证：沿用上述一次投递定向�
 普通历史待处理事务核验单元新增验证：`go test ./internal/workbench -run '^TestSessionContinuation(NativeContext|Pi|Context|Handoff|Switch|Codex|HistoryLoad|HistoryKeepsReadablePrefix)|^TestTargetCommands$' -count=1` 通过 563 项（本轮新增 23 项，另包含既有可读前缀回归），依赖与桌面构建约束 2 项通过。覆盖八种准备/投递/终态 pending 情况、持有原生 writer 时正常浏览、缺失/损坏/未来版本 handoff、请求/历史哈希及源/目标/阶段不符、journal 与 pending 同时损坏、陈旧修订、取消和元数据锁冲突。最小 NSGo 图直接调用真实普通异步加载入口，验证可读前缀与来源发布、坏 pending 显式提示、保留草稿/附件和只读限制；将入口临时换回旧读取调用时，损坏 pending 回归按预期失败。所有场景核对会话数据未被改写，未启动真实 CLI/模型或进行全仓构建，未重跑此前记录的旧 UI PATH 隔离与加载草稿清理失败组合。普通切换及自动恢复调度仍未接通。
 
 pi 当前模型图片能力单元新增验证：沿用上述普通历史核验定向命令，通过 594 项（新增 31 个通过项），依赖与桌面构建约束 2 项通过。绝对路径 RPC 测试进程在第一次启动状态、输入预留后的第二次状态及发送前第三次状态分别提供模型声明；覆盖模型缺失/null、文本模型、缺少或错误类型的 input、缺少身份及错误大小写能力，验证拒绝时事务和冻结附件不变、没有 prompt、源/目标 writer 与输入围栏保留，启动失败的目标进程已退出。另验证无图请求不依赖未知/文本模型声明，以及发送前更换到其他图片模型仍只投递一次。临时移除发送前检查时，文本模型回归按预期失败，恢复检查后全部通过。这里验证声明门禁，不代表真实供应商已处理图片、附件限制或上下文容量验收；未运行真实 CLI/模型、全仓构建或此前记录的旧 UI PATH 隔离与加载草稿清理失败组合。普通切换入口仍未接通。
+
+Codex/ACP 阻塞写取消单元新增验证：先以真实 `io.Pipe` 复现旧实现在取消后仍阻塞 stdin 的失败，再验证请求超时覆盖写入、排队超时不打断另一条完整记录、预先取消/序列化失败不写入或退役、短写不补发及后续输入拒绝，以及并发记录完整且已完成写入的取消不会关闭后续 writer。Codex 交接用绝对路径测试进程和替换的阻塞 stdin，分别在未读字节和仅读 3 字节后取消，核对写入前已持久化 `sending`、取消后未知状态落盘、无伪造确认/终态、禁止重发、源/目标 writer 保留，并单独确认测试进程退出。相关回归沿上述普通历史核验范围，加 `TestACP(CallCancellationInterruptsBlockedInput|CallTimeoutIncludesBlockedInput|QueuedWriteTimeoutDoesNotInterruptActiveRecord|WritePreflightDoesNotRetireOrWrite|PartialWriteRetiresWithoutRetry|ConcurrentWritesPreserveCompleteFrames|DisconnectFinishesPendingPrompt|ResumeWithAdvertisedCapability|Client$|Exit$|Handshake|InitializeParams)` 与 `TestCodex(AppServer|Permission)`，通过 617 项（新增 11 项及既有共享协议回归 12 项），依赖与桌面构建约束 2 项通过。正常 ACP 握手/权限/断线/恢复与原生 Codex 协议回归通过；未运行真实 CLI/模型、全仓构建或此前记录的旧 UI PATH 隔离与加载草稿清理失败组合。普通跨后端切换仍未开放。
 
 ## 9. 最终验收
 
