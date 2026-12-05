@@ -1,0 +1,264 @@
+diff --git a/packages/coding-agent/src/core/sdk.ts b/packages/coding-agent/src/core/sdk.ts
+index 72fcdd5526cc64938d45ab457fba49c01ee03bbe..86b08214c24c2c177096d74e580b63c196fca2bf 100644
+--- a/packages/coding-agent/src/core/sdk.ts
++++ b/packages/coding-agent/src/core/sdk.ts
+@@ -344,0 +345,26 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
++	const createProviderCallbacks = (
++		signal?: AbortSignal,
++	): Required<Pick<ModelsSimpleStreamOptions, "onPayload" | "onResponse" | "onProviderStreamEvent">> => ({
++		onPayload: async (payload) => {
++			const runner = extensionRunnerRef.current;
++			if (!runner?.hasHandlers("before_provider_request")) return payload;
++			return runner.emitBeforeProviderRequest(payload, extensionRunnerRef.getDispatchSource?.(runner, signal));
++		},
++		onResponse: async (response) => {
++			const runner = extensionRunnerRef.current;
++			if (!runner?.hasHandlers("after_provider_response")) return;
++			await runner.emit(
++				{ type: "after_provider_response", status: response.status, headers: response.headers },
++				extensionRunnerRef.getDispatchSource?.(runner, signal),
++			);
++		},
++		onProviderStreamEvent: async (data, model) => {
++			const runner = extensionRunnerRef.current;
++			if (!runner?.hasHandlers("provider_stream_event")) return;
++			await runner.emit(
++				{ data, type: "provider_stream_event", provider: model.provider, api: model.api, model: model.id },
++				extensionRunnerRef.getDispatchSource?.(runner, signal),
++			);
++		},
++	});
++	const providerCallbacks = createProviderCallbacks();
+@@ -345,0 +372 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
++		const requestCallbacks = options.signal ? createProviderCallbacks(options.signal) : providerCallbacks;
+@@ -354,0 +382,5 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
++			...(options.onPayload === providerCallbacks.onPayload && { onPayload: requestCallbacks.onPayload }),
++			...(options.onResponse === providerCallbacks.onResponse && { onResponse: requestCallbacks.onResponse }),
++			...(options.onProviderStreamEvent === providerCallbacks.onProviderStreamEvent && {
++				onProviderStreamEvent: requestCallbacks.onProviderStreamEvent,
++			}),
+@@ -382,28 +413,0 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-	const transformProviderPayload = async (payload: unknown) => {
+-		const runner = extensionRunnerRef.current;
+-		if (!runner?.hasHandlers("before_provider_request")) return payload;
+-		return runner.emitBeforeProviderRequest(payload);
+-	};
+-	const handleProviderResponse: NonNullable<ModelsSimpleStreamOptions["onResponse"]> = async (response) => {
+-		const runner = extensionRunnerRef.current;
+-		if (!runner?.hasHandlers("after_provider_response")) return;
+-		await runner.emit({
+-			type: "after_provider_response",
+-			status: response.status,
+-			headers: response.headers,
+-		});
+-	};
+-	const handleProviderStreamEvent: NonNullable<ModelsSimpleStreamOptions["onProviderStreamEvent"]> = async (
+-		data,
+-		model,
+-	) => {
+-		const runner = extensionRunnerRef.current;
+-		if (!runner?.hasHandlers("provider_stream_event")) return;
+-		await runner.emit({
+-			data,
+-			type: "provider_stream_event",
+-			provider: model.provider,
+-			api: model.api,
+-			model: model.id,
+-		});
+-	};
+@@ -436,3 +440 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-		onPayload: transformProviderPayload,
+-		onResponse: handleProviderResponse,
+-		onProviderStreamEvent: handleProviderStreamEvent,
++		...providerCallbacks,
+diff --git a/packages/coding-agent/test/sdk-request-dispatch-work.test.ts b/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
+index d71a951d46f4cc6db7a7230bb8ae0b2c8eda9210..ca8f43d558631a33ee52eb6da9ab2fcacc6b4e05 100644
+--- a/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
++++ b/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
+@@ -4,0 +5 @@ import {
++	type Api,
+@@ -6,0 +8 @@ import {
++	type Model,
+@@ -33 +35 @@ function barrier() {
+-describe("SDK context and header dispatch admission inheritance", () => {
++describe("SDK request dispatch admission inheritance", () => {
+@@ -43,0 +46 @@ describe("SDK context and header dispatch admission inheritance", () => {
++		beforeStream?: (model: Model<Api>, options?: SimpleStreamOptions) => Promise<void>,
+@@ -65 +68 @@ describe("SDK context and header dispatch admission inheritance", () => {
+-			streamSimple: (_requestModel, _context, options) => {
++			streamSimple: (requestModel, _context, options) => {
+@@ -75 +78 @@ describe("SDK context and header dispatch admission inheritance", () => {
+-				queueMicrotask(() => {
++				const send = () => {
+@@ -78 +81,12 @@ describe("SDK context and header dispatch admission inheritance", () => {
+-				});
++				};
++				if (beforeStream) {
++					void beforeStream(requestModel, options).then(send, (error: unknown) => {
++						stream.push({
++							type: "error",
++							reason: "error",
++							error: { ...message, stopReason: "error", errorMessage: String(error) },
++						});
++					});
++				} else {
++					queueMicrotask(send);
++				}
+@@ -402,0 +417,157 @@ describe("SDK context and header dispatch admission inheritance", () => {
++	it.each(["before_provider_request", "after_provider_response", "provider_stream_event"] as const)(
++		"holds the original run through %s, its error report and the next handler after close",
++		async (kind) => {
++			const entered = barrier();
++			const release = barrier();
++			const counts: number[] = [];
++			const received: unknown[] = [];
++			const first = async () => {
++				counts.push(session.sessionWork.snapshot().task);
++				entered.resolve();
++				await release.promise;
++				throw new Error("first provider handler failed");
++			};
++			const second = (event: unknown) => {
++				counts.push(session.sessionWork.snapshot().task);
++				received.push(event);
++			};
++			let payload: unknown;
++			const { session, model } = await createSession(
++				(pi) => {
++					switch (kind) {
++						case "before_provider_request":
++							pi.on(kind, first);
++							pi.on(kind, (event) => {
++								second(event);
++								return { body: "rewritten" };
++							});
++							break;
++						case "after_provider_response":
++							pi.on(kind, first);
++							pi.on(kind, second);
++							break;
++						case "provider_stream_event":
++							pi.on(kind, first);
++							pi.on(kind, second);
++							break;
++					}
++				},
++				true,
++				"off",
++				async (requestModel, options) => {
++					payload = await options?.onPayload?.({ body: "original" }, requestModel);
++					await options?.onResponse?.({ status: 200, headers: { "x-test": "reply" } }, requestModel);
++					await options?.onProviderStreamEvent?.({ delta: "partial" }, requestModel);
++				},
++			);
++			const errors: string[] = [];
++			session.extensionRunner.onError((error) => {
++				errors.push(error.error);
++				counts.push(session.sessionWork.snapshot().task);
++			});
++			const running = session.agent.prompt("provider input");
++			await entered.promise;
++			try {
++				expect(session.sessionWork.snapshot().task).toBe(3);
++				session.sessionWork.close();
++				await expect(session.extensionRunner.emitBeforeProviderRequest({})).rejects.toThrow("admission is closed");
++			} finally {
++				release.resolve();
++				await running;
++			}
++			expect(counts).toEqual([3, 2, 3]);
++			expect(errors).toEqual(["first provider handler failed"]);
++			const events = {
++				before_provider_request: { type: kind, payload: { body: "original" } },
++				after_provider_response: { type: kind, status: 200, headers: { "x-test": "reply" } },
++				provider_stream_event: {
++					type: kind,
++					data: { delta: "partial" },
++					provider: model.provider,
++					api: model.api,
++					model: model.id,
++				},
++			};
++			expect(received).toEqual([events[kind]]);
++			expect(payload).toEqual({ body: kind === "before_provider_request" ? "rewritten" : "original" });
++			expect(session.messages.findLast((message) => message.role === "assistant")).not.toHaveProperty(
++				"errorMessage",
++			);
++			expect(readFileSync(session.sessionFile!, "utf8")).toContain("done");
++			expectFinished(session);
++		},
++	);
++
++	it("does not borrow another run for saved, absent or foreign provider callback signals", async () => {
++		const entered = barrier();
++		const release = barrier();
++		let hold = false;
++		let saved: SimpleStreamOptions | undefined;
++		const counts: number[] = [];
++		const { session, model } = await createSession(
++			(pi) => {
++				pi.on("context", async () => {
++					if (!hold) return;
++					entered.resolve();
++					await release.promise;
++				});
++				pi.on("before_provider_request", () => {
++					counts.push(session.sessionWork.snapshot().task);
++				});
++			},
++			true,
++			"off",
++			async (requestModel, options) => {
++				saved ??= options;
++				await options?.onPayload?.({}, requestModel);
++			},
++		);
++		await session.agent.prompt("first request");
++		const firstCallback = saved!.onPayload!;
++		hold = true;
++		const running = session.agent.prompt("second request");
++		await entered.promise;
++		try {
++			session.sessionWork.close();
++			await expect(firstCallback({}, model)).rejects.toThrow("admission is closed");
++			for (const signal of [undefined, new AbortController().signal]) {
++				const stream = await session.agent.streamFunction(model, normalizeContext({ messages: [] }), {
++					onPayload: session.agent.onPayload,
++					signal,
++				});
++				expect(await stream.result()).toMatchObject({
++					stopReason: "error",
++					errorMessage: expect.stringContaining("admission is closed"),
++				});
++			}
++			expect(counts).toEqual([3]);
++		} finally {
++			release.resolve();
++			await running;
++		}
++		expect(counts).toEqual([3, 3]);
++		expectFinished(session);
++	});
++
++	it("preserves the exact caller-provided provider callbacks and leaves absent callbacks unset", async () => {
++		const received: Array<SimpleStreamOptions | undefined> = [];
++		const { session, model } = await createSession(undefined, true, "off", async (_model, options) => {
++			received.push(options);
++		});
++		const onPayload = (payload: unknown) => payload;
++		const onResponse = () => {};
++		const onProviderStreamEvent = () => {};
++		for (const callbacks of [{ onPayload, onResponse, onProviderStreamEvent }, {}]) {
++			const stream = await session.agent.streamFunction(model, normalizeContext({ messages: [] }), callbacks);
++			await stream.result();
++		}
++		expect(received).toHaveLength(2);
++		expect(received[0]?.onPayload).toBe(onPayload);
++		expect(received[0]?.onResponse).toBe(onResponse);
++		expect(received[0]?.onProviderStreamEvent).toBe(onProviderStreamEvent);
++		expect(received[1]?.onPayload).toBeUndefined();
++		expect(received[1]?.onResponse).toBeUndefined();
++		expect(received[1]?.onProviderStreamEvent).toBeUndefined();
++		expectFinished(session);
++	});
++
