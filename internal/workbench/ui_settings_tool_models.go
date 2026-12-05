@@ -3,14 +3,10 @@
 package workbench
 
 import (
-	"strconv"
-	"strings"
-
 	"example.com/pideck/internal/apptext"
 	"example.com/pideck/internal/viewkit"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
@@ -18,11 +14,11 @@ import (
 func (a *app) toolModelsGroup() core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
-		providerOptions := func() []ui.Option[string] {
-			var options []ui.Option[string]
+		providerOptions := func() []base.SelectItem {
+			var options []base.SelectItem
 			for _, p := range a.providers.Get() {
 				if len(p.Models) > 0 {
-					options = append(options, ui.Option[string]{Value: p.ID, Label: p.ID})
+					options = append(options, base.SelectItem{Value: p.ID, Title: p.ID})
 				}
 			}
 			return options
@@ -37,10 +33,10 @@ func (a *app) toolModelsGroup() core.Node {
 				a.toolRev.Get()
 				return a.cfg.ToolModels[tool.ID]
 			}
-			rows = append(rows, core.View{TestID: "tool-" + tool.ID + "-card", Style: core.Style{Gap: 8, Padding: core.All(viewkit.PanelInset), FlexBasis: core.Pt(320), FlexGrow: 1, MinWidth: core.Pt(0), CornerRadius: 8, BorderWidth: 1}, StyleFunc: func() core.Style { return core.Style{Background: colors.Surface(), BorderColor: colors.Line()} }, Children: []core.Node{
+			rows = append(rows, core.View{TestID: "tool-" + tool.ID + "-card", Style: core.Style{Gap: 8, Padding: core.All(viewkit.PanelInset), FlexBasis: core.Pt(420 * core.Points(max(1, cx.Env().FontScale()))), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pct(100), CornerRadius: 8, BorderWidth: 1}, StyleFunc: func() core.Style { return core.Style{Background: colors.Surface(), BorderColor: colors.Line()} }, Children: []core.Node{
 				ui.Text(apptext.T(tool.Name), 12, ui.Medium, colors.Text),
 				core.Text{Content: apptext.T(tool.Help), Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)},
-				ui.Select[string]{OptionsFunc: func() []ui.Option[string] {
+				a.modelSettingsSelect(cx, modelSettingsPicker{id: "tool-" + tool.ID + "-provider", label: apptext.T("供应商"), placeholder: apptext.T("不启用：选择供应商后开启"), search: apptext.T("搜索供应商"), empty: apptext.T("没有匹配的供应商"), items: func() []base.SelectItem {
 					options := providerOptions()
 					selected := choice().Provider
 					for _, option := range options {
@@ -49,10 +45,13 @@ func (a *app) toolModelsGroup() core.Node {
 						}
 					}
 					if selected != "" {
-						options = append(options, ui.Option[string]{Value: selected, Label: selected})
+						options = append(options, base.SelectItem{Value: selected, Title: selected})
 					}
 					return options
-				}, Value: func() string { return choice().Provider }, Placeholder: apptext.T("不启用：选择供应商后开启"), Label: apptext.T("供应商"), TestID: "tool-" + tool.ID + "-provider", Searchable: true, SearchPlaceholder: apptext.T("搜索供应商"), Style: core.Style{Width: core.Pct(100)}, OnClear: func() { a.setToolModel(tool.ID, "", "") }, OnChange: func(provider string) {
+				}, value: func() string { return choice().Provider }, onClear: func() { a.setToolModel(tool.ID, "", "") }, onChange: func(provider string) {
+					if provider == choice().Provider {
+						return
+					}
 					model := ""
 					for _, p := range a.providers.GetUntracked() {
 						if p.ID == provider && len(p.Models) > 0 {
@@ -61,7 +60,7 @@ func (a *app) toolModelsGroup() core.Node {
 						}
 					}
 					a.setToolModel(tool.ID, provider, model)
-				}},
+				}}),
 				a.toolModelSelect(cx, tool.ID, choice),
 				ui.Button{Text: apptext.T("停用此工具"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "tool-" + tool.ID + "-clear", Disabled: func() bool { return choice().Provider == "" }, OnPress: func() { a.setToolModel(tool.ID, "", "") }},
 			}})
@@ -80,83 +79,18 @@ func (a *app) toolModelsGroup() core.Node {
 // toolModelSelect uses model IDs as values so catalog reordering cannot
 // change a selection. Missing catalog entries retain their saved identity.
 func (a *app) toolModelSelect(cx *core.Scope, tool string, choice func() toolModelCfg) core.Node {
-	colors := ui.ColorsOf(cx)
-	items := func() []base.SelectItem {
-		cfg := choice()
-		var out []base.SelectItem
-		found := false
-		for _, p := range a.providers.Get() {
-			if p.ID != cfg.Provider {
-				continue
-			}
-			for _, m := range p.Models {
-				name := m.Name
-				if name == "" {
-					name = m.ID
+	return a.modelSettingsSelect(cx, modelSettingsPicker{
+		id: "tool-" + tool + "-model", label: apptext.T("模型"), placeholder: apptext.T("选择模型"), search: apptext.T("搜索模型名称或 ID"), empty: apptext.T("没有匹配的模型"),
+		items: func() []base.SelectItem {
+			cfg := choice()
+			for _, provider := range a.providers.Get() {
+				if provider.ID == cfg.Provider {
+					return modelSettingsItems(provider.Models, cfg.Model)
 				}
-				out = append(out, base.SelectItem{Value: m.ID, Title: name + "\n" + m.ID})
-				found = found || m.ID == cfg.Model
 			}
-		}
-		if cfg.Model != "" && !found {
-			out = append(out, base.SelectItem{Value: cfg.Model, Title: cfg.Model})
-		}
-		return out
-	}
-	name := func() string {
-		selected := choice().Model
-		if selected == "" {
-			return apptext.T("选择模型")
-		}
-		for _, item := range items() {
-			if item.Value == selected {
-				name, _, _ := strings.Cut(item.Title, "\n")
-				return name
-			}
-		}
-		return selected
-	}
-	return base.Select{
-		TestID: "tool-" + tool + "-model", Label: apptext.T("模型"), Items: items,
-		Value: func() *string {
-			if model := choice().Model; model != "" {
-				return &model
-			}
-			return nil
-		}, Disabled: func() bool { return choice().Provider == "" },
-		OnChange: func(change base.SelectChange) {
-			if model := change.Value; model != nil {
-				a.setToolModel(tool, a.cfg.ToolModels[tool].Provider, *model)
-			}
+			return modelSettingsItems(nil, cfg.Model)
 		},
-		Searchable: func() bool { return true }, SearchPlaceholder: apptext.T("搜索模型名称或 ID"), SearchLabel: apptext.T("搜索模型名称或 ID"),
-		SearchField: func(in core.Input) core.Node {
-			in.TestID = "tool-" + tool + "-model-search"
-			return ui.Input(in)
-		},
-		RootStyle: core.Style{Width: core.Pct(100), MinWidth: core.Pt(0)},
-		Style:     core.Style{CornerRadius: 6, BorderWidth: 1, MinWidth: core.Pt(0)},
-		StyleFunc: func() core.Style {
-			return core.Style{Background: colors.Surface(), BorderColor: colors.Line(), FocusVisible: ui.FocusRing(cx, 2)}
-		},
-		Trigger: core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.All(8)}, Children: []core.Node{
-			core.Text{ContentFunc: name, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
-			ui.Icon(lucide.ChevronDown, 12, colors.Muted),
-		}},
-		Tooltip: core.Text{ContentFunc: func() string { return choice().Model }},
-		Offset:  4, Margin: 8, PopupStyleFunc: func() core.Style { return a.menuCard(cx) },
-		ListStyle: core.Style{MaxHeight: core.Pt(320)}, SearchStyle: core.Style{Padding: core.All(6)},
-		Empty:     ui.Text(apptext.T("选择模型"), 12, ui.Regular, colors.Muted),
-		ItemStyle: core.Style{Padding: core.Symmetric(8, 10), CornerRadius: 5},
-		ItemStyleFunc: func() core.Style {
-			return core.Style{Hover: &core.Style{Background: colors.Hover()}, Focus: &core.Style{Background: colors.Hover()}, Selected: &core.Style{Background: colors.Hover()}}
-		},
-		RenderItem: func(e base.SelectEntry) core.Node {
-			name, id, _ := strings.Cut(e.Title, "\n")
-			return core.View{TestID: "tool-" + tool + "-model-" + strconv.Itoa(e.Index), Style: core.Style{Gap: 3, MinWidth: core.Pt(0)}, Children: []core.Node{
-				core.Text{Content: name, MaxLines: 2, Style: core.Style{FontSize: 12}, StyleFunc: ui.Colored(colors.Text)},
-				core.Text{Content: id, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: 10}, StyleFunc: ui.Colored(colors.Muted)},
-			}}
-		},
-	}
+		value: func() string { return choice().Model }, disabled: func() bool { return choice().Provider == "" },
+		onChange: func(model string) { a.setToolModel(tool, choice().Provider, model) },
+	})
 }

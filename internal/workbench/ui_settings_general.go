@@ -8,6 +8,7 @@ package workbench
 
 import (
 	"example.com/pideck/internal/apptext"
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -15,62 +16,54 @@ import (
 // defaultModelSettings selects the model a new local pi session starts with.
 func (a *app) defaultModelSettings() core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
-		a.settingsTick()
-		providers := a.providers.Get()
-		byID := make(map[string]providerInfo, len(providers))
-		providerOptions := make([]ui.Option[string], 0, len(providers)+1)
-		for _, provider := range providers {
-			byID[provider.ID] = provider
-			providerOptions = append(providerOptions, ui.Option[string]{Value: provider.ID, Label: provider.ID})
+		choice := func() modelChoice {
+			a.settingsTick()
+			return a.defaultModel
 		}
-		if a.defaultModel.Provider != "" {
-			if _, found := byID[a.defaultModel.Provider]; !found {
-				providerOptions = append(providerOptions, ui.Option[string]{Value: a.defaultModel.Provider, Label: a.defaultModel.Provider})
+		providerItems := func() []base.SelectItem {
+			var items []base.SelectItem
+			selected, found := choice().Provider, false
+			for _, provider := range a.providers.Get() {
+				items = append(items, base.SelectItem{Value: provider.ID, Title: provider.ID})
+				found = found || provider.ID == selected
 			}
-		}
-		var modelOptions []ui.Option[string]
-		if provider, found := byID[a.defaultModel.Provider]; found {
-			for _, model := range provider.Models {
-				label := model.Name
-				if label == "" {
-					label = model.ID
-				} else if label != model.ID {
-					label += " · " + model.ID
-				}
-				modelOptions = append(modelOptions, ui.Option[string]{Value: model.ID, Label: label})
+			if selected != "" && !found {
+				items = append(items, base.SelectItem{Value: selected, Title: selected})
 			}
+			return items
 		}
-		if a.defaultModel.ID != "" {
-			found := false
-			for _, option := range modelOptions {
-				if option.Value == a.defaultModel.ID {
-					found = true
-					break
+		modelItems := func() []base.SelectItem {
+			selected := choice()
+			for _, provider := range a.providers.Get() {
+				if provider.ID == selected.Provider {
+					return modelSettingsItems(provider.Models, selected.ID)
 				}
 			}
-			if !found {
-				modelOptions = append(modelOptions, ui.Option[string]{Value: a.defaultModel.ID, Label: a.defaultModel.ID})
-			}
+			return modelSettingsItems(nil, selected.ID)
 		}
 		return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Width: core.Pct(100), Gap: 12, Padding: core.Edges{Bottom: 10}}, Children: []core.Node{
-			ui.Select[string]{Options: providerOptions, Value: func() string { return a.defaultModel.Provider },
-				Placeholder: apptext.T("跟随 pi 当前模型"), Label: apptext.T("供应商"), TestID: "default-model-provider", Searchable: true, SearchPlaceholder: apptext.T("搜索供应商"),
-				OnClear: func() { a.setDefaultModel(modelChoice{}) },
-				OnChange: func(provider string) {
-					choice := modelChoice{Provider: provider}
-					if provider == a.defaultModel.Provider {
-						choice.ID = a.defaultModel.ID
-					} else if info, found := byID[provider]; found && len(info.Models) > 0 {
-						choice.ID = info.Models[0].ID
-					}
-					a.setDefaultModel(choice)
-				},
-				Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(220), MinWidth: core.Pt(0)}},
-			ui.Select[string]{Options: modelOptions, Value: func() string { return a.defaultModel.ID },
-				Placeholder: apptext.T("选择模型"), Label: apptext.T("模型"), TestID: "default-model-select", Searchable: true, SearchPlaceholder: apptext.T("搜索模型名称或 ID"),
-				Disabled: func() bool { return a.defaultModel.Provider == "" },
-				OnChange: func(model string) { a.setDefaultModel(modelChoice{Provider: a.defaultModel.Provider, ID: model}) },
-				Style:    core.Style{FlexGrow: 2, FlexBasis: core.Pt(280), MinWidth: core.Pt(0)}},
+			core.View{Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(220), MinWidth: core.Pt(0)}, Children: []core.Node{
+				a.modelSettingsSelect(cx, modelSettingsPicker{id: "default-model-provider", label: apptext.T("供应商"), placeholder: apptext.T("跟随 pi 当前模型"), search: apptext.T("搜索供应商"), empty: apptext.T("没有匹配的供应商"), items: providerItems, value: func() string { return choice().Provider },
+					onClear: func() { a.setDefaultModel(modelChoice{}) },
+					onChange: func(provider string) {
+						selected := modelChoice{Provider: provider}
+						if provider == a.defaultModel.Provider {
+							return
+						}
+						for _, info := range a.providers.GetUntracked() {
+							if info.ID == provider && len(info.Models) > 0 {
+								selected.ID = info.Models[0].ID
+								break
+							}
+						}
+						a.setDefaultModel(selected)
+					}}),
+			}},
+			core.View{Style: core.Style{FlexGrow: 2, FlexBasis: core.Pt(280), MinWidth: core.Pt(0)}, Children: []core.Node{
+				a.modelSettingsSelect(cx, modelSettingsPicker{id: "default-model-select", label: apptext.T("模型"), placeholder: apptext.T("选择模型"), search: apptext.T("搜索模型名称或 ID"), empty: apptext.T("没有匹配的模型"), items: modelItems, value: func() string { return choice().ID },
+					disabled: func() bool { return choice().Provider == "" },
+					onChange: func(model string) { a.setDefaultModel(modelChoice{Provider: choice().Provider, ID: model}) }}),
+			}},
 		}}
 	})
 }

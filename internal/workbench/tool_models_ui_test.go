@@ -25,7 +25,12 @@ func TestToolModelSettingsSelectionPersists(t *testing.T) {
 	screen.WaitFor("id:tool-commit-provider", 5*time.Second)
 	screen.Press("id:tool-commit-provider")
 	screen.Press("id:tool-commit-provider-0")
+	if screen.Exists("id:tool-commit-provider-popup") || screen.Exists("id:tool-commit-model-popup") {
+		t.Fatal("selecting a provider must close only its own menu without opening the model menu")
+	}
+	shot(screen, "tools/provider-selected")
 	screen.Press("id:tool-commit-model")
+	shot(screen, "tools/model-open")
 	screen.Press("id:tool-commit-model-0")
 	if got := a.cfg.ToolModels["commit"]; got.Provider != "fixture" || got.Model != "fixture-chat" {
 		t.Fatalf("selected tool = %+v", got)
@@ -52,10 +57,10 @@ func toolModelUIFixture(t *testing.T) (*app, *nsgotest.App) {
 				{ID: "routing/fast", Name: "Fast"}, {ID: "routing/smart", Name: "Smart"},
 			}}}, nil),
 		}
-		return core.Dynamic(func(cx *core.Scope) core.Node {
-			a.settingsTick()
-			return core.View{Style: ui.FillRest.Merge(core.Style{Padding: core.All(16)}), Children: []core.Node{a.toolModelsGroup(), ui.Toasts{Toaster: a.toaster}}}
-		})
+		return core.View{Style: ui.FillRest.Merge(core.Style{Padding: core.All(16)}), Children: []core.Node{
+			core.Scroll{TestID: "tools-scroll", Style: ui.FillRest, Children: []core.Node{a.toolModelsGroup()}},
+			ui.Toasts{Toaster: a.toaster},
+		}}
 	}, nsgotest.Size(760, 640), nsgotest.Idiom(core.IdiomDesktop))
 	t.Cleanup(configWrites.Wait)
 	return a, screen
@@ -64,6 +69,7 @@ func toolModelUIFixture(t *testing.T) (*app, *nsgotest.App) {
 func TestToolModelSelectionPersists(t *testing.T) {
 	a, screen := toolModelUIFixture(t)
 	for _, tool := range toolNames {
+		screen.ScrollIntoView("id:tool-" + tool + "-provider")
 		screen.Press("id:tool-" + tool + "-provider")
 		screen.Press("id:tool-" + tool + "-provider-0")
 		screen.Press("id:tool-" + tool + "-model")
@@ -76,6 +82,7 @@ func TestToolModelSelectionPersists(t *testing.T) {
 			t.Fatalf("%s selected model is blank\n%s", tool, screen.Dump())
 		}
 	}
+	screen.ScrollIntoView("id:tool-commit-clear")
 	screen.Press("id:tool-commit-clear")
 	if a.cfg.ToolModels["commit"].Provider != "" || a.cfg.ToolModels["prompt"].Model != "routing/smart" {
 		t.Fatal("disabling one tool changed another tool's model")
