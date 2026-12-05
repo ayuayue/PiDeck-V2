@@ -32,7 +32,18 @@ func (c continuationSwitch) token() continuationSwitchToken {
 // No native call is allowed until the prepared handoff and its manifest pointer
 // are durable. Failure may leave an unreferenced handoff, never a send permit.
 func (s *store) prepareContinuationSwitch(ctx context.Context, revision uint64, h continuationHandoff) (continuationSwitch, error) {
+	return s.prepareContinuationSwitchWithCheck(ctx, revision, h, ctx.Err)
+}
+
+// The runtime keeps its source input and writer reserved. Recheck its evidence
+// at the durable writes, under the metadata lock; check must not reenter store
+// or lease. A failure after the handoff write leaves an unreferenced record,
+// never a published switch or permission to start a target.
+func (s *store) prepareContinuationSwitchWithCheck(ctx context.Context, revision uint64, h continuationHandoff, check func() error) (continuationSwitch, error) {
 	var c continuationSwitch
+	if check == nil {
+		return c, errContinuationSourceBusy
+	}
 	if err := h.validate(); err != nil {
 		return c, err
 	}
@@ -76,8 +87,14 @@ func (s *store) prepareContinuationSwitch(ctx context.Context, revision uint64, 
 		}
 		return c, errContinuationConflict
 	}
+	if err := check(); err != nil {
+		return c, err
+	}
 	c.Handoff, err = saveContinuationHandoff(root, h)
 	if err != nil {
+		return c, err
+	}
+	if err := check(); err != nil {
 		return c, err
 	}
 	m.PendingHandoffID = h.ID
