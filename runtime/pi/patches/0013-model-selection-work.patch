@@ -1,0 +1,517 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index c609e57..ada9431 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -357,0 +358,5 @@ export interface ModelMutationOptions {
++interface ModelSelectionWork {
++	finish(): void;
++	emitThinkingLevelSelect(level: ThinkingLevel, previousLevel: ThinkingLevel): void;
++}
++
+@@ -509,0 +515 @@ export class AgentSession {
++	private readonly _modelWork: SessionWorkOwner;
+@@ -592,0 +599 @@ export class AgentSession {
++		this._modelWork = this.sessionWork.registerOwner("agent-session-model-selection", "managed");
+@@ -2817,0 +2825,16 @@ export class AgentSession {
++	private _beginModelSelectionWork(): ModelSelectionWork {
++		const work = this._modelWork.begin("task");
++		let pending = 1;
++		const finish = () => {
++			if (--pending === 0) work.finish();
++		};
++		return {
++			finish,
++			emitThinkingLevelSelect: (level, previousLevel) => {
++				// An accepted mutation may dispatch after close; keep its original admission until every callback settles.
++				pending++;
++				void this._extensionRunner.emit({ type: "thinking_level_select", level, previousLevel }).finally(finish);
++			},
++		};
++	}
++
+@@ -2838,0 +2862,9 @@ export class AgentSession {
++		const work = this._beginModelSelectionWork();
++		try {
++			await this._setModel(model, options, work);
++		} finally {
++			work.finish();
++		}
++	}
++
++	private async _setModel(model: Model<any>, options: ModelMutationOptions, work: ModelSelectionWork): Promise<void> {
+@@ -2855 +2887 @@ export class AgentSession {
+-		this.setThinkingLevel(thinkingLevel);
++		this._setThinkingLevel(thinkingLevel, {}, work);
+@@ -2884,2 +2916,8 @@ export class AgentSession {
+-		if (this._scopedModels.length > 0) {
+-			return this._cycleScopedModel(direction, options);
++		const work = this._beginModelSelectionWork();
++		try {
++			if (this._scopedModels.length > 0) {
++				return await this._cycleScopedModel(direction, options, work);
++			}
++			return await this._cycleAvailableModel(direction, options, work);
++		} finally {
++			work.finish();
+@@ -2887 +2924,0 @@ export class AgentSession {
+-		return this._cycleAvailableModel(direction, options);
+@@ -2892,0 +2930 @@ export class AgentSession {
++		work: ModelSelectionWork,
+@@ -2920 +2958 @@ export class AgentSession {
+-		this.setThinkingLevel(thinkingLevel);
++		this._setThinkingLevel(thinkingLevel, {}, work);
+@@ -2929,0 +2968 @@ export class AgentSession {
++		work: ModelSelectionWork,
+@@ -2948 +2987 @@ export class AgentSession {
+-		this.setThinkingLevel(thinkingLevel);
++		this._setThinkingLevel(thinkingLevel, {}, work);
+@@ -2965,0 +3005,9 @@ export class AgentSession {
++		const work = this._beginModelSelectionWork();
++		try {
++			this._setThinkingLevel(level, options, work);
++		} finally {
++			work.finish();
++		}
++	}
++
++	private _setThinkingLevel(level: ThinkingLevel, options: ModelMutationOptions, work: ModelSelectionWork): void {
+@@ -2982,5 +3030 @@ export class AgentSession {
+-			void this._extensionRunner.emit({
+-				type: "thinking_level_select",
+-				level: effectiveLevel,
+-				previousLevel,
+-			});
++			work.emitThinkingLevelSelect(effectiveLevel, previousLevel);
+diff --git a/packages/coding-agent/test/agent-session-model-work.test.ts b/packages/coding-agent/test/agent-session-model-work.test.ts
+new file mode 100644
+index 0000000..1b43f09
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-model-work.test.ts
+@@ -0,0 +1,427 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI, ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++describe("AgentSession model selection work", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-model-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const apis: ExtensionAPI[] = [];
++		const load = async () => {
++			const runtime = createExtensionRuntime();
++			const extension = await loadExtensionFromFactory(
++				async (pi) => {
++					apis.push(pi);
++					await factory(pi);
++				},
++				cwd,
++				createEventBus(),
++				runtime,
++			);
++			return { extensions: [extension], errors: [], runtime };
++		};
++		let result = await load();
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => result;
++		loader.reload = async () => {
++			result = await load();
++		};
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const next = { ...model, id: "test-next-model", name: "Test next" };
++		const credentials = AuthStorage.inMemory();
++		await credentials.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(credentials, cwd);
++		const runtime = getModelRuntime(registry);
++		vi.spyOn(runtime, "getAvailableSnapshot").mockReturnValue([model, next]);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, thinkingLevel: "off", systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: runtime,
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, model, next, runtime, apis, loader };
++	}
++
++	function expectUnknown(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-model-selection",
++			coverage: "managed",
++		});
++		expect(() => session.sessionWork.freeze()).toThrow("unverified coverage");
++	}
++
++	it("owns auth before the first await and holds model_select through abort and native append", async () => {
++		const auth = deferred();
++		const entered = deferred();
++		const release = deferred();
++		const counts: number[] = [];
++		const { session, next, runtime } = await createSession((pi) => {
++			pi.on("model_select", async () => {
++				counts.push(session.sessionWork.snapshot().task);
++				entered.resolve();
++				await release.promise;
++			});
++		});
++		const original = readFileSync(session.sessionFile!);
++		const credential = await runtime.checkAuth(next.provider);
++		vi.spyOn(runtime, "checkAuth").mockImplementation(async () => {
++			await auth.promise;
++			return credential;
++		});
++		const selecting = session.setModel(next, { persist: true });
++		expect(session.isIdle).toBe(true);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(readFileSync(session.sessionFile!)).toEqual(original);
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		auth.resolve();
++		await entered.promise;
++		expect(counts).toEqual([1]);
++		expect(session.model).toBe(next);
++		expect(session.settingsManager.getDefaultModel()).toBe(next.id);
++		expect(
++			session.sessionManager.getBranch().some((entry) => entry.type === "model_change" && entry.modelId === next.id),
++		).toBe(true);
++		release.resolve();
++		await selecting;
++		expectUnknown(session);
++	});
++
++	it.each(["available", "scoped"] as const)(
++		"owns %s model cycling until the hook and preserves scope preferences",
++		async (scope) => {
++			const entered = deferred();
++			const release = deferred();
++			const { session, model, next } = await createSession((pi) => {
++				pi.on("model_select", async () => {
++					entered.resolve();
++					await release.promise;
++				});
++			});
++			if (scope === "scoped") session.setScopedModels([{ model }, { model: next, thinkingLevel: "high" }]);
++			const selecting = session.cycleModel();
++			await entered.promise;
++			expect(session.isIdle).toBe(true);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.model).toBe(next);
++			release.resolve();
++			expect(await selecting).toMatchObject({ model: next, isScoped: scope === "scoped" });
++			if (scope === "scoped") expect(session.thinkingLevel).toBe("high");
++			expect(session.settingsManager.getDefaultModel()).toBeUndefined();
++			expectUnknown(session);
++		},
++	);
++
++	it.each(["set", "cycle"] as const)("keeps detached thinking work after synchronous %s returns", async (method) => {
++		const release = deferred();
++		const seen: string[] = [];
++		const counts: number[] = [];
++		const { session } = await createSession((pi) => {
++			pi.on("thinking_level_select", async (event) => {
++				seen.push(`${event.previousLevel}->${event.level}`);
++				counts.push(session.sessionWork.snapshot().task);
++				await release.promise;
++			});
++		});
++		const before = session.thinkingLevel;
++		if (method === "set") expect(session.setThinkingLevel("high")).toBeUndefined();
++		else expect(session.cycleThinkingLevel()).toBeDefined();
++		expect(seen).toEqual([`${before}->${session.thinkingLevel}`]);
++		expect(counts).toEqual([1]);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("keeps independent thinking dispatch after setModel has already resolved", async () => {
++		const release = deferred();
++		const { session, next } = await createSession((pi) => {
++			pi.on("thinking_level_select", async () => {
++				await release.promise;
++			});
++		});
++		session.settingsManager.setModelThinkingLevel(next.provider, next.id, "high");
++		await session.setModel(next);
++		expect(session.model).toBe(next);
++		expect(session.thinkingLevel).toBe("high");
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it.each(["close", "dispose"] as const)(
++		"keeps an accepted auth wait and its later thinking callback after %s",
++		async (action) => {
++			const auth = deferred();
++			const release = deferred();
++			const { session, next, runtime } = await createSession((pi) => {
++				pi.on("thinking_level_select", async () => {
++					await release.promise;
++				});
++			});
++			const credential = await runtime.checkAuth(next.provider);
++			vi.spyOn(runtime, "checkAuth").mockImplementation(async () => {
++				await auth.promise;
++				return credential;
++			});
++			session.settingsManager.setModelThinkingLevel(next.provider, next.id, "high");
++			const selecting = session.setModel(next);
++			if (action === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			auth.resolve();
++			await selecting;
++			expect(session.model).toBe(next);
++			// dispose invalidates runtime APIs, but accepted event callbacks retain the original runner semantics.
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, closed: true });
++		},
++	);
++
++	it.each(["setModel", "cycleModel", "setThinkingLevel", "cycleThinkingLevel"] as const)(
++		"rejects new %s before auth, settings or native mutation",
++		async (method) => {
++			const { session, next, runtime } = await createSession();
++			const original = readFileSync(session.sessionFile!);
++			const previousModel = session.model;
++			const previousLevel = session.thinkingLevel;
++			const auth = vi.spyOn(runtime, "checkAuth");
++			session.sessionWork.close();
++			if (method === "setModel")
++				await expect(session.setModel(next, { persist: true })).rejects.toThrow("admission is closed");
++			else if (method === "cycleModel")
++				await expect(session.cycleModel("forward", { persist: true })).rejects.toThrow("admission is closed");
++			else if (method === "setThinkingLevel")
++				expect(() => session.setThinkingLevel("high", { persist: true })).toThrow("admission is closed");
++			else expect(() => session.cycleThinkingLevel({ persist: true })).toThrow("admission is closed");
++			expect(auth).not.toHaveBeenCalled();
++			expect(session.model).toBe(previousModel);
++			expect(session.thinkingLevel).toBe(previousLevel);
++			expect(session.settingsManager.getDefaultModel()).toBeUndefined();
++			expect(session.settingsManager.getDefaultThinkingLevel()).toBeUndefined();
++			expect(readFileSync(session.sessionFile!)).toEqual(original);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it.each(["missing", "throw"] as const)("releases failed %s auth without mutation", async (failure) => {
++		const { session, next, runtime } = await createSession();
++		const original = readFileSync(session.sessionFile!);
++		vi.spyOn(runtime, "checkAuth").mockImplementation(async () => {
++			if (failure === "throw") throw new Error("auth failure");
++			return undefined;
++		});
++		await expect(session.setModel(next)).rejects.toThrow(failure === "throw" ? "auth failure" : "No API key");
++		expect(readFileSync(session.sessionFile!)).toEqual(original);
++		expectUnknown(session);
++	});
++
++	it("releases native append failure and no-op selections without rolling back existing semantics", async () => {
++		const { session, next, runtime } = await createSession();
++		const append = vi.spyOn(session.sessionManager, "appendModelChange").mockImplementationOnce(() => {
++			throw new Error("append failure");
++		});
++		await expect(session.setModel(next)).rejects.toThrow("append failure");
++		expect(session.model).toBe(next);
++		expectUnknown(session);
++		append.mockRestore();
++		vi.spyOn(runtime, "getAvailableSnapshot").mockReturnValue([next]);
++		expect(await session.cycleModel()).toBeUndefined();
++		session.setThinkingLevel(session.thinkingLevel);
++		expectUnknown(session);
++	});
++
++	it.each(["model_select", "thinking_level_select"] as const)(
++		"keeps %s work until original handler errors are reported",
++		async (event) => {
++			const release = deferred();
++			const counts: number[] = [];
++			const errors: string[] = [];
++			const { session, next } = await createSession((pi) => {
++				const handler = async () => {
++					await release.promise;
++					throw new Error("handler failure");
++				};
++				if (event === "model_select") pi.on("model_select", handler);
++				else pi.on("thinking_level_select", handler);
++			});
++			await session.bindExtensions({
++				onError: (error) => {
++					counts.push(session.sessionWork.snapshot().task);
++					errors.push(error.event);
++				},
++			});
++			const selecting = event === "model_select" ? session.setModel(next) : undefined;
++			if (!selecting) session.setThinkingLevel("high");
++			await flushEvents();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await selecting;
++			await flushEvents();
++			expect(counts).toEqual([1]);
++			expect(errors).toEqual([event]);
++			expectUnknown(session);
++		},
++	);
++
++	it("keeps concurrent auth waits and model callbacks independent", async () => {
++		const firstAuth = deferred();
++		const secondAuth = deferred();
++		const secondHook = deferred();
++		const entered = deferred();
++		const { session, model, next, runtime } = await createSession((pi) => {
++			pi.on("model_select", async (event) => {
++				if (event.model.id === model.id) {
++					entered.resolve();
++					await secondHook.promise;
++				}
++			});
++		});
++		const credential = await runtime.checkAuth(next.provider);
++		let calls = 0;
++		vi.spyOn(runtime, "checkAuth").mockImplementation(async () => {
++			await (calls++ === 0 ? firstAuth.promise : secondAuth.promise);
++			return credential;
++		});
++		const first = session.setModel(next);
++		const second = session.setModel(model);
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		firstAuth.resolve();
++		await first;
++		expect(session.model).toBe(next);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		secondAuth.resolve();
++		await entered.promise;
++		expect(session.model).toBe(model);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		secondHook.resolve();
++		await second;
++		expectUnknown(session);
++	});
++
++	it("releases model work even when the original error reporter throws", async () => {
++		const counts: number[] = [];
++		const { session, next } = await createSession((pi) => {
++			pi.on("model_select", () => {
++				throw new Error("handler failure");
++			});
++		});
++		await session.bindExtensions({
++			onError: () => {
++				counts.push(session.sessionWork.snapshot().task);
++				throw new Error("reporter failure");
++			},
++		});
++		await expect(session.setModel(next)).rejects.toThrow("reporter failure");
++		expect(counts).toEqual([1]);
++		expect(session.model).toBe(next);
++		expectUnknown(session);
++	});
++
++	it("keeps reentrant thinking changes independent until each callback exits", async () => {
++		const outer = deferred();
++		const inner = deferred();
++		const counts: number[] = [];
++		const { session } = await createSession((pi) => {
++			pi.on("thinking_level_select", async (event) => {
++				counts.push(session.sessionWork.snapshot().task);
++				if (event.level === "high") {
++					session.setThinkingLevel("low");
++					await outer.promise;
++				} else await inner.promise;
++			});
++		});
++		session.setThinkingLevel("high");
++		expect(counts).toEqual([1, 2]);
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		outer.resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		inner.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("keeps old thinking callbacks owned across reload and new-runtime changes", async () => {
++		const old = deferred();
++		const current = deferred();
++		let index = 0;
++		const { session } = await createSession((pi) => {
++			const loaded = index++;
++			pi.on("thinking_level_select", async () => {
++				await (loaded === 0 ? old.promise : current.promise);
++			});
++		});
++		session.setThinkingLevel("high");
++		await session.reload();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		session.setThinkingLevel("low");
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		old.resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		current.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++});
