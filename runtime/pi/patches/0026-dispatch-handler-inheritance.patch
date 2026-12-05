@@ -1,0 +1,767 @@
+diff --git a/packages/coding-agent/src/core/extensions/dispatch-work.ts b/packages/coding-agent/src/core/extensions/dispatch-work.ts
+index 218bd6e29bde164967102c8d155b8a9ccef8ff5c..59dd7a18ee4464144c9bf8db92e6bc060e986d4e 100644
+--- a/packages/coding-agent/src/core/extensions/dispatch-work.ts
++++ b/packages/coding-agent/src/core/extensions/dispatch-work.ts
+@@ -1,0 +2 @@ import type { SessionWorkHandle, SessionWorkOwner } from "../session-work.ts";
++import { type ExtensionHandlerInvoker, invokeExtensionHandler } from "./handler-work.ts";
+@@ -49 +50 @@ export async function withExtensionDispatchWork<T>(
+-	action: () => Promise<T>,
++	action: (invoke: ExtensionHandlerInvoker) => Promise<T>,
+@@ -55,0 +57,5 @@ export async function withExtensionDispatchWork<T>(
++	const invoke: ExtensionHandlerInvoker = (handler, args) => {
++		if (!current.active.has(dispatch)) throw new Error("Extension dispatch has finished");
++		const dispatchSource = current.owner && dispatch.work ? { owner: current.owner, work: dispatch.work } : undefined;
++		return invokeExtensionHandler(runtime, handler, args, dispatchSource);
++	};
+@@ -57 +63 @@ export async function withExtensionDispatchWork<T>(
+-		return await action();
++		return await action(invoke);
+diff --git a/packages/coding-agent/src/core/extensions/handler-work.ts b/packages/coding-agent/src/core/extensions/handler-work.ts
+index e12fa13972076a83164d1fca40968c855533f85f..20ecfb0381f1b84e688c4699b4c0b2205678f9c5 100644
+--- a/packages/coding-agent/src/core/extensions/handler-work.ts
++++ b/packages/coding-agent/src/core/extensions/handler-work.ts
+@@ -1,0 +2 @@ import type { SessionWorkHandle, SessionWorkOwner } from "../session-work.ts";
++import type { ExtensionDispatchSource } from "./dispatch-work.ts";
+@@ -3,0 +5,27 @@ import type { ExtensionRuntime } from "./types.ts";
++export type ExtensionHandler = (...args: unknown[]) => Promise<unknown>;
++export type ExtensionHandlerInvoker = (handler: ExtensionHandler, args: unknown[]) => Promise<unknown>;
++
++const registeredHandlers = new WeakMap<ExtensionHandler, { runtime: ExtensionRuntime; handler: ExtensionHandler }>();
++
++/** Keep public calls ordinary; only the dispatcher can supply its own accepted work. */
++export function createExtensionHandler(runtime: ExtensionRuntime, handler: ExtensionHandler): ExtensionHandler {
++	const registered: ExtensionHandler = (...args) => withExtensionHandlerWork(runtime, () => handler(...args));
++	registeredHandlers.set(registered, { runtime, handler });
++	return registered;
++}
++
++export function invokeExtensionHandler(
++	runtime: ExtensionRuntime,
++	handler: ExtensionHandler,
++	args: unknown[],
++	source?: ExtensionDispatchSource,
++): Promise<unknown> {
++	const registered = registeredHandlers.get(handler);
++	if (registered && registered.runtime !== runtime) throw new Error("Extension handler belongs to another runtime");
++	return withExtensionHandlerWork(
++		runtime,
++		() => (registered?.handler ?? handler)(...args),
++		getHandlers(runtime).owner ? source : undefined,
++	);
++}
++
+@@ -41 +69,5 @@ export function observeExtensionHandlerWork(runtime: ExtensionRuntime, owner: Se
+-export function withExtensionHandlerWork<T>(runtime: ExtensionRuntime, action: () => T): T;
++export function withExtensionHandlerWork<T>(
++	runtime: ExtensionRuntime,
++	action: () => T,
++	source?: ExtensionDispatchSource,
++): T;
+@@ -43 +75,5 @@ export function withExtensionHandlerWork<T>(runtime: ExtensionRuntime, action: (
+-export function withExtensionHandlerWork(runtime: ExtensionRuntime, action: () => unknown): unknown {
++export function withExtensionHandlerWork(
++	runtime: ExtensionRuntime,
++	action: () => unknown,
++	source?: ExtensionDispatchSource,
++): unknown {
+@@ -45 +81,2 @@ export function withExtensionHandlerWork(runtime: ExtensionRuntime, action: () =
+-	const handler: HandlerWork = { work: current.owner?.begin("task") };
++	if (source && current.owner !== source.owner) throw new Error("Extension handler source belongs to another owner");
++	const handler: HandlerWork = { work: source ? source.work.fork("task") : current.owner?.begin("task") };
+diff --git a/packages/coding-agent/src/core/extensions/loader.ts b/packages/coding-agent/src/core/extensions/loader.ts
+index 93a37773ead564c9595c8c05fc99b83f331d172c..599e8c2c96998ddbfeadf2d9364fa6b4a0a5e4c6 100644
+--- a/packages/coding-agent/src/core/extensions/loader.ts
++++ b/packages/coding-agent/src/core/extensions/loader.ts
+@@ -27 +27 @@ import { withExtensionExecWork } from "./exec-work.ts";
+-import { withExtensionHandlerWork } from "./handler-work.ts";
++import { createExtensionHandler } from "./handler-work.ts";
+@@ -291 +291 @@ function createExtensionAPI(
+-			const registeredHandler: HandlerFn = (...args) => withExtensionHandlerWork(runtime, () => handler(...args));
++			const registeredHandler = createExtensionHandler(runtime, handler);
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 839d9c28f38ce5a931fb6f7149d1cf010a98d509..514acc083e8548d9a1755be2afc8ffb9e0373050 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -29,0 +30 @@ import { type ExtensionDispatchSource, withExtensionDispatchWork } from "./dispa
++import type { ExtensionHandlerInvoker } from "./handler-work.ts";
+@@ -314 +315 @@ export async function emitProjectTrustEvent(
+-		() => runProjectTrustEvent(extensionsResult, event, ctx),
++		(invoke) => runProjectTrustEvent(invoke, extensionsResult, event, ctx),
+@@ -319,0 +321 @@ async function runProjectTrustEvent(
++	invoke: ExtensionHandlerInvoker,
+@@ -330 +332 @@ async function runProjectTrustEvent(
+-				const handlerResult = (await handler(event, ctx)) as ProjectTrustEventResult;
++				const handlerResult = (await invoke(handler, [event, ctx])) as ProjectTrustEventResult;
+@@ -1101 +1103 @@ export class ExtensionRunner {
+-			() => this._emitBoundary(baseEvent, buildContext),
++			(invoke) => this._emitBoundary(invoke, baseEvent, buildContext),
+@@ -1106,0 +1109 @@ export class ExtensionRunner {
++		invoke: ExtensionHandlerInvoker,
+@@ -1125 +1128 @@ export class ExtensionRunner {
+-					const handlerResult = (await handler(event, ctx)) as BoundaryResult | undefined;
++					const handlerResult = (await invoke(handler, [event, ctx])) as BoundaryResult | undefined;
+@@ -1170 +1173 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emit(event), workSource);
++		return await withExtensionDispatchWork(this.runtime, (invoke) => this._emit(invoke, event), workSource);
+@@ -1173 +1176,4 @@ export class ExtensionRunner {
+-	private async _emit<TEvent extends RunnerEmitEvent>(event: TEvent): Promise<RunnerEmitResult<TEvent>> {
++	private async _emit<TEvent extends RunnerEmitEvent>(
++		invoke: ExtensionHandlerInvoker,
++		event: TEvent,
++	): Promise<RunnerEmitResult<TEvent>> {
+@@ -1182 +1188 @@ export class ExtensionRunner {
+-						const handlerResult = await handler(event, ctx);
++						const handlerResult = await invoke(handler, [event, ctx]);
+@@ -1214 +1220,5 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitCacheWarmingDecision(event), workSource);
++		return await withExtensionDispatchWork(
++			this.runtime,
++			(invoke) => this._emitCacheWarmingDecision(invoke, event),
++			workSource,
++		);
+@@ -1217 +1227,4 @@ export class ExtensionRunner {
+-	private async _emitCacheWarmingDecision(event: CacheWarmingDecisionEvent): Promise<CacheWarmingAction> {
++	private async _emitCacheWarmingDecision(
++		invoke: ExtensionHandlerInvoker,
++		event: CacheWarmingDecisionEvent,
++	): Promise<CacheWarmingAction> {
+@@ -1224 +1237 @@ export class ExtensionRunner {
+-					const result = (await handler(event, ctx)) as CacheWarmingDecisionEventResult | undefined;
++					const result = (await invoke(handler, [event, ctx])) as CacheWarmingDecisionEventResult | undefined;
+@@ -1244 +1257 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitMessageEnd(event), workSource);
++		return await withExtensionDispatchWork(this.runtime, (invoke) => this._emitMessageEnd(invoke, event), workSource);
+@@ -1247 +1260,4 @@ export class ExtensionRunner {
+-	private async _emitMessageEnd(event: MessageEndEvent): Promise<AgentMessage | undefined> {
++	private async _emitMessageEnd(
++		invoke: ExtensionHandlerInvoker,
++		event: MessageEndEvent,
++	): Promise<AgentMessage | undefined> {
+@@ -1256 +1272 @@ export class ExtensionRunner {
+-					const handlerResult = (await handler(currentEvent, ctx)) as MessageEndEventResult | undefined;
++					const handlerResult = (await invoke(handler, [currentEvent, ctx])) as MessageEndEventResult | undefined;
+@@ -1290 +1306 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitToolResult(event), workSource);
++		return await withExtensionDispatchWork(this.runtime, (invoke) => this._emitToolResult(invoke, event), workSource);
+@@ -1293 +1309,4 @@ export class ExtensionRunner {
+-	private async _emitToolResult(event: ToolResultEvent): Promise<ToolResultEventResult | undefined> {
++	private async _emitToolResult(
++		invoke: ExtensionHandlerInvoker,
++		event: ToolResultEvent,
++	): Promise<ToolResultEventResult | undefined> {
+@@ -1301 +1320 @@ export class ExtensionRunner {
+-					const handlerResult = (await handler(currentEvent, ctx)) as ToolResultEventResult | undefined;
++					const handlerResult = (await invoke(handler, [currentEvent, ctx])) as ToolResultEventResult | undefined;
+@@ -1356 +1375 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitToolCall(event), workSource);
++		return await withExtensionDispatchWork(this.runtime, (invoke) => this._emitToolCall(invoke, event), workSource);
+@@ -1359 +1378,4 @@ export class ExtensionRunner {
+-	private async _emitToolCall(event: ToolCallEvent): Promise<ToolCallEventResult | undefined> {
++	private async _emitToolCall(
++		invoke: ExtensionHandlerInvoker,
++		event: ToolCallEvent,
++	): Promise<ToolCallEventResult | undefined> {
+@@ -1365 +1387 @@ export class ExtensionRunner {
+-				const handlerResult = await handler(event, ctx);
++				const handlerResult = await invoke(handler, [event, ctx]);
+@@ -1383 +1405 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitUserBash(event), workSource);
++		return await withExtensionDispatchWork(this.runtime, (invoke) => this._emitUserBash(invoke, event), workSource);
+@@ -1386 +1408,4 @@ export class ExtensionRunner {
+-	private async _emitUserBash(event: UserBashEvent): Promise<UserBashEventResult | undefined> {
++	private async _emitUserBash(
++		invoke: ExtensionHandlerInvoker,
++		event: UserBashEvent,
++	): Promise<UserBashEventResult | undefined> {
+@@ -1392 +1417 @@ export class ExtensionRunner {
+-					const handlerResult = await handler(event, ctx);
++					const handlerResult = await invoke(handler, [event, ctx]);
+@@ -1423 +1448 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitContext(messages), workSource);
++		return await withExtensionDispatchWork(this.runtime, (invoke) => this._emitContext(invoke, messages), workSource);
+@@ -1426 +1451 @@ export class ExtensionRunner {
+-	private async _emitContext(messages: AgentMessage[]): Promise<AgentMessage[]> {
++	private async _emitContext(invoke: ExtensionHandlerInvoker, messages: AgentMessage[]): Promise<AgentMessage[]> {
+@@ -1436 +1461 @@ export class ExtensionRunner {
+-					const handlerResult = (await handler(event, ctx)) as ContextEventResult | undefined;
++					const handlerResult = (await invoke(handler, [event, ctx])) as ContextEventResult | undefined;
+@@ -1462 +1487 @@ export class ExtensionRunner {
+-					const handlerResult = (await handler(event, ctx)) as ContextEventResult | undefined;
++					const handlerResult = (await invoke(handler, [event, ctx])) as ContextEventResult | undefined;
+@@ -1490 +1515,5 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitBeforeProviderRequest(payload), workSource);
++		return await withExtensionDispatchWork(
++			this.runtime,
++			(invoke) => this._emitBeforeProviderRequest(invoke, payload),
++			workSource,
++		);
+@@ -1493 +1522 @@ export class ExtensionRunner {
+-	private async _emitBeforeProviderRequest(payload: unknown): Promise<unknown> {
++	private async _emitBeforeProviderRequest(invoke: ExtensionHandlerInvoker, payload: unknown): Promise<unknown> {
+@@ -1504 +1533 @@ export class ExtensionRunner {
+-					const handlerResult = await handler(event, ctx);
++					const handlerResult = await invoke(handler, [event, ctx]);
+@@ -1528 +1557,5 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitBeforeProviderHeaders(headers), workSource);
++		return await withExtensionDispatchWork(
++			this.runtime,
++			(invoke) => this._emitBeforeProviderHeaders(invoke, headers),
++			workSource,
++		);
+@@ -1531 +1564,4 @@ export class ExtensionRunner {
+-	private async _emitBeforeProviderHeaders(headers: ProviderHeaders): Promise<ProviderHeaders> {
++	private async _emitBeforeProviderHeaders(
++		invoke: ExtensionHandlerInvoker,
++		headers: ProviderHeaders,
++	): Promise<ProviderHeaders> {
+@@ -1542 +1578 @@ export class ExtensionRunner {
+-					await handler(event, ctx);
++					await invoke(handler, [event, ctx]);
+@@ -1566 +1602 @@ export class ExtensionRunner {
+-			() => this._emitBeforeAgentStart(trigger, systemPromptOptions),
++			(invoke) => this._emitBeforeAgentStart(invoke, trigger, systemPromptOptions),
+@@ -1571,0 +1608 @@ export class ExtensionRunner {
++		invoke: ExtensionHandlerInvoker,
+@@ -1598 +1635 @@ export class ExtensionRunner {
+-					const handlerResult = await handler(event, ctx);
++					const handlerResult = await invoke(handler, [event, ctx]);
+@@ -1632 +1669,5 @@ export class ExtensionRunner {
+-		return await withExtensionDispatchWork(this.runtime, () => this._emitResourcesDiscover(cwd, reason), workSource);
++		return await withExtensionDispatchWork(
++			this.runtime,
++			(invoke) => this._emitResourcesDiscover(invoke, cwd, reason),
++			workSource,
++		);
+@@ -1635,0 +1677 @@ export class ExtensionRunner {
++		invoke: ExtensionHandlerInvoker,
+@@ -1652 +1694 @@ export class ExtensionRunner {
+-					const handlerResult = await handler(event, ctx);
++					const handlerResult = await invoke(handler, [event, ctx]);
+@@ -1690 +1732 @@ export class ExtensionRunner {
+-			() => this._emitInput(text, images, source, streamingBehavior),
++			(invoke) => this._emitInput(invoke, text, images, source, streamingBehavior),
+@@ -1695,0 +1738 @@ export class ExtensionRunner {
++		invoke: ExtensionHandlerInvoker,
+@@ -1715 +1758 @@ export class ExtensionRunner {
+-					const result = (await handler(event, ctx)) as InputEventResult | undefined;
++					const result = (await invoke(handler, [event, ctx])) as InputEventResult | undefined;
+diff --git a/packages/coding-agent/test/extension-dispatch-handler-work.test.ts b/packages/coding-agent/test/extension-dispatch-handler-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3942172d6aaf4d806e748a235d8060cbc77379e
+--- /dev/null
++++ b/packages/coding-agent/test/extension-dispatch-handler-work.test.ts
+@@ -0,0 +1,504 @@
++import type { AgentMessage } from "@earendil-works/pi-agent-core";
++import { describe, expect, it, vi } from "vitest";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import {
++	type ExtensionDispatchSource,
++	observeExtensionDispatchWork,
++	withExtensionDispatchWork,
++} from "../src/core/extensions/dispatch-work.ts";
++import { type ExtensionHandlerInvoker, observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import { ExtensionRunner, emitProjectTrustEvent } from "../src/core/extensions/runner.ts";
++import type {
++	BoundaryContextPreview,
++	ExtensionAPI,
++	ExtensionFactory,
++	ProjectTrustContext,
++} from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SessionWorkCoordinator } from "../src/core/session-work.ts";
++import { createInMemoryModelRegistry } from "./model-runtime-test-utils.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function coordinator() {
++	const work = new SessionWorkCoordinator(() => ({
++		sessionId: "dispatch-handlers",
++		sessionFile: "dispatch-handlers.jsonl",
++		generation: "dispatch-handler-generation",
++		foregroundIdle: true,
++	}));
++	return { work, owner: work.registerOwner("dispatch-and-handlers", "managed") };
++}
++
++async function fixture(factory: ExtensionFactory) {
++	const runtime = createExtensionRuntime();
++	const extension = await loadExtensionFromFactory(factory, process.cwd(), createEventBus(), runtime);
++	const runner = new ExtensionRunner(
++		[extension],
++		runtime,
++		process.cwd(),
++		SessionManager.inMemory(),
++		await createInMemoryModelRegistry(AuthStorage.inMemory()),
++	);
++	return { runtime, extension, runner, result: { runtime, extensions: [extension], errors: [] } };
++}
++
++type Fixture = Awaited<ReturnType<typeof fixture>>;
++const message: AgentMessage = { role: "user", content: "request", timestamp: 0 };
++const preview: BoundaryContextPreview = {
++	contextEntries: [],
++	contextMessages: [],
++	llmMessages: [],
++	pendingMessages: [],
++	canContinue: false,
++};
++const trustContext: ProjectTrustContext = {
++	cwd: process.cwd(),
++	mode: "print",
++	hasUI: false,
++	ui: { select: async () => undefined, confirm: async () => false, input: async () => undefined, notify: () => {} },
++};
++const entries: Array<{
++	name: string;
++	register: (pi: ExtensionAPI, action: (...args: unknown[]) => Promise<void>) => void;
++	call: (f: Fixture, source?: ExtensionDispatchSource) => Promise<unknown>;
++}> = [
++	{
++		name: "boundary",
++		register: (pi, action) => {
++			pi.on("agent_before_settle", action);
++		},
++		call: (f, s) => f.runner.emitBoundary({ type: "agent_before_settle", outcome: "completed" }, () => preview, s),
++	},
++	{
++		name: "generic",
++		register: (pi, action) => {
++			pi.on("session_start", action);
++		},
++		call: (f, s) => f.runner.emit({ type: "session_start", reason: "startup" }, s),
++	},
++	{
++		name: "cache",
++		register: (pi, action) => {
++			pi.on("cache_warming_decision", action);
++		},
++		call: (f, s) =>
++			f.runner.emitCacheWarmingDecision(
++				{ type: "cache_warming_decision", warmCost: 0, missCost: 0, continuationProbability: 0, action: "warm" },
++				s,
++			),
++	},
++	{
++		name: "message",
++		register: (pi, action) => {
++			pi.on("message_end", action);
++		},
++		call: (f, s) => f.runner.emitMessageEnd({ type: "message_end", message }, s),
++	},
++	{
++		name: "tool result",
++		register: (pi, action) => {
++			pi.on("tool_result", action);
++		},
++		call: (f, s) =>
++			f.runner.emitToolResult(
++				{
++					type: "tool_result",
++					toolName: "tool",
++					toolCallId: "call",
++					input: {},
++					content: [],
++					details: {},
++					isError: false,
++				},
++				s,
++			),
++	},
++	{
++		name: "tool call",
++		register: (pi, action) => {
++			pi.on("tool_call", action);
++		},
++		call: (f, s) =>
++			f.runner.emitToolCall(
++				{ type: "tool_call", toolName: "bash", toolCallId: "call", input: { command: "unused" } },
++				s,
++			),
++	},
++	{
++		name: "user bash",
++		register: (pi, action) => {
++			pi.on("user_bash", action);
++		},
++		call: (f, s) =>
++			f.runner.emitUserBash(
++				{ type: "user_bash", command: "unused", cwd: process.cwd(), excludeFromContext: false },
++				s,
++			),
++	},
++	{
++		name: "context",
++		register: (pi, action) => {
++			pi.on("context", action);
++		},
++		call: (f, s) => f.runner.emitContext([message], s),
++	},
++	{
++		name: "provider request",
++		register: (pi, action) => {
++			pi.on("before_provider_request", action);
++		},
++		call: (f, s) => f.runner.emitBeforeProviderRequest({ value: 1 }, s),
++	},
++	{
++		name: "provider headers",
++		register: (pi, action) => {
++			pi.on("before_provider_headers", action);
++		},
++		call: (f, s) => f.runner.emitBeforeProviderHeaders({ header: "value" }, s),
++	},
++	{
++		name: "agent start",
++		register: (pi, action) => {
++			pi.on("before_agent_start", action);
++		},
++		call: (f, s) =>
++			f.runner.emitBeforeAgentStart(
++				{ messageType: "user", prompt: "request" },
++				{ cwd: process.cwd(), customPrompt: "prompt" },
++				s,
++			),
++	},
++	{
++		name: "resources",
++		register: (pi, action) => {
++			pi.on("resources_discover", action);
++		},
++		call: (f, s) => f.runner.emitResourcesDiscover(process.cwd(), "startup", s),
++	},
++	{
++		name: "input",
++		register: (pi, action) => {
++			pi.on("input", action);
++		},
++		call: (f, s) => f.runner.emitInput("request", undefined, "interactive", undefined, s),
++	},
++	{
++		name: "project trust",
++		register: (pi, action) => {
++			pi.on("project_trust", async (...args) => {
++				await action(...args);
++				return { trusted: "undecided" };
++			});
++		},
++		call: (f, s) => emitProjectTrustEvent(f.result, { type: "project_trust", cwd: process.cwd() }, trustContext, s),
++	},
++];
++
++describe("explicit extension dispatch to handler work", () => {
++	it.each(entries)(
++		"continues each $name handler from its own dispatch after close and parent exit",
++		async ({ register, call }) => {
++			const { work, owner } = coordinator();
++			const root = owner.begin("task");
++			const counts: number[] = [];
++			const argumentsSeen: number[] = [];
++			const f = await fixture((pi) => {
++				register(pi, async (...args) => {
++					counts.push(work.snapshot().task);
++					argumentsSeen.push(args.length);
++					root.finish();
++				});
++				register(pi, async (...args) => {
++					counts.push(work.snapshot().task);
++					argumentsSeen.push(args.length);
++				});
++			});
++			observeExtensionDispatchWork(f.runtime, owner);
++			observeExtensionHandlerWork(f.runtime, owner);
++			const errors: string[] = [];
++			f.runner.onError((error) => errors.push(error.error));
++			work.close();
++			await call(f, { owner, work: root });
++			expect(counts).toEqual([3, 2]);
++			expect(argumentsSeen).toEqual([2, 2]);
++			expect(errors).toEqual([]);
++			expect(work.snapshot().task).toBe(0);
++			await expect(call(f)).rejects.toThrow("admission is closed");
++			await expect(call(f, { owner, work: root })).rejects.toThrow("stale");
++		},
++	);
++
++	it("keeps direct, nested and unrelated calls ordinary while an accepted handler is waiting", async () => {
++		const { work, owner } = coordinator();
++		const pending = deferred();
++		const entered = deferred();
++		const counts: number[] = [];
++		let nestedError: unknown;
++		const f = await fixture((pi) => {
++			pi.on("input", async () => {
++				counts.push(work.snapshot().task);
++				entered.resolve();
++				await pending.promise;
++				try {
++					await f.runner.emitInput("nested", undefined, "rpc");
++				} catch (error) {
++					nestedError = error;
++				}
++			});
++			pi.on("input", () => {
++				counts.push(work.snapshot().task);
++				return { action: "handled" };
++			});
++		});
++		observeExtensionDispatchWork(f.runtime, owner);
++		observeExtensionHandlerWork(f.runtime, owner);
++		const completion = f.runner.emitInput("accepted", undefined, "rpc");
++		await entered.promise;
++		expect(work.snapshot().task).toBe(2);
++		work.close();
++		const callback = f.extension.handlers.get("input")![0];
++		expect(() => callback({}, {})).toThrow("admission is closed");
++		await expect(f.runner.emitInput("unrelated", undefined, "rpc")).rejects.toThrow("admission is closed");
++		f.runner.invalidate();
++		expect(work.snapshot().task).toBe(2);
++		pending.resolve();
++		expect(await completion).toEqual({ action: "handled" });
++		expect(counts).toEqual([2, 2]);
++		expect(nestedError).toBeInstanceOf(Error);
++		expect((nestedError as Error).message).toContain("admission is closed");
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it.each(["dispatch first", "handlers first"] as const)(
++		"inherits work adopted during an active callback: %s",
++		async (order) => {
++			const { work, owner } = coordinator();
++			const pending = deferred();
++			const counts: number[] = [];
++			const f = await fixture((pi) => {
++				pi.on("input", async () => {
++					counts.push(work.snapshot().task);
++					await pending.promise;
++				});
++				pi.on("input", () => {
++					counts.push(work.snapshot().task);
++					return { action: "handled" };
++				});
++			});
++			const completion = f.runner.emitInput("unbound", undefined, "rpc");
++			expect(counts).toEqual([0]);
++			if (order === "dispatch first") {
++				observeExtensionDispatchWork(f.runtime, owner);
++				observeExtensionHandlerWork(f.runtime, owner);
++			} else {
++				observeExtensionHandlerWork(f.runtime, owner);
++				observeExtensionDispatchWork(f.runtime, owner);
++			}
++			expect(work.snapshot().task).toBe(2);
++			work.close();
++			pending.resolve();
++			expect(await completion).toEqual({ action: "handled" });
++			expect(counts).toEqual([0, 2]);
++			expect(work.snapshot().task).toBe(0);
++		},
++	);
++
++	it("keeps concurrent dispatches and the two context phases independently owned", async () => {
++		const { work, owner } = coordinator();
++		const first = deferred();
++		const second = deferred();
++		const entered = deferred();
++		const seen: string[] = [];
++		const f = await fixture((pi) => {
++			pi.on("input", async (event) => {
++				await (event.text === "a" ? first.promise : second.promise);
++			});
++			pi.on("input", (event) => {
++				seen.push(event.text);
++				return { action: "handled" };
++			});
++			pi.on("context", async () => {
++				entered.resolve();
++				await first.promise;
++			});
++			pi.on("context_with_system", (event) => {
++				seen.push("system");
++				return { messages: event.messages };
++			});
++		});
++		observeExtensionDispatchWork(f.runtime, owner);
++		observeExtensionHandlerWork(f.runtime, owner);
++		const a = f.runner.emitInput("a", undefined, "rpc");
++		const b = f.runner.emitInput("b", undefined, "rpc");
++		const context = f.runner.emitContext([message]);
++		await entered.promise;
++		expect(work.snapshot().task).toBe(6);
++		work.close();
++		first.resolve();
++		await Promise.all([a, context]);
++		expect(seen).toEqual(["a", "system"]);
++		expect(work.snapshot().task).toBe(2);
++		second.resolve();
++		await b;
++		expect(seen).toEqual(["a", "system", "b"]);
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("rejects a different handler owner before user code and keeps the dispatch's original error channel", async () => {
++		const dispatch = coordinator();
++		const handlers = coordinator();
++		const callback = vi.fn(() => ({ action: "handled" as const }));
++		const f = await fixture((pi) => {
++			pi.on("input", callback);
++		});
++		observeExtensionDispatchWork(f.runtime, dispatch.owner);
++		observeExtensionHandlerWork(f.runtime, handlers.owner);
++		const errors: Array<[string, number]> = [];
++		f.runner.onError((error) => errors.push([error.error, dispatch.work.snapshot().task]));
++		expect(await f.runner.emitInput("request", undefined, "rpc")).toEqual({ action: "continue" });
++		expect(callback).not.toHaveBeenCalled();
++		expect(errors).toEqual([["Extension handler source belongs to another owner", 1]]);
++		expect(handlers.work.snapshot().task).toBe(0);
++		expect(dispatch.work.snapshot().task).toBe(0);
++	});
++
++	it("rejects an exact registered callback copied from a different runtime", async () => {
++		const { work, owner } = coordinator();
++		const callback = vi.fn(() => ({ action: "handled" as const }));
++		const old = await fixture((pi) => {
++			pi.on("input", callback);
++		});
++		const next = await fixture(() => {});
++		next.extension.handlers.set("input", old.extension.handlers.get("input")!);
++		observeExtensionDispatchWork(next.runtime, owner);
++		observeExtensionHandlerWork(next.runtime, owner);
++		const errors: string[] = [];
++		next.runner.onError((error) => errors.push(error.error));
++		expect(await next.runner.emitInput("request", undefined, "rpc")).toEqual({ action: "continue" });
++		expect(errors).toEqual(["Extension handler belongs to another runtime"]);
++		expect(callback).not.toHaveBeenCalled();
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("keeps unregistered callbacks' original receiver, arguments and result while owning their work", async () => {
++		const { work, owner } = coordinator();
++		const f = await fixture(() => {});
++		const seen: unknown[][] = [];
++		const output = { action: "handled" as const };
++		f.extension.handlers.set("input", [
++			async function (this: unknown, ...args) {
++				seen.push([this, args.length, work.snapshot().task]);
++				return output;
++			},
++		]);
++		observeExtensionDispatchWork(f.runtime, owner);
++		observeExtensionHandlerWork(f.runtime, owner);
++		const root = owner.begin("task");
++		work.close();
++		expect(await f.runner.emitInput("request", undefined, "rpc", undefined, { owner, work: root })).toBe(output);
++		expect(seen).toEqual([[undefined, 2, 3]]);
++		expect(work.snapshot().task).toBe(1);
++		root.finish();
++	});
++
++	it("leaves direct registered calls synchronous and preserves all extra arguments", async () => {
++		const { work, owner } = coordinator();
++		const output = { action: "handled" as const };
++		const seen: unknown[][] = [];
++		const f = await fixture((pi) => {
++			pi.on("input", (...args: unknown[]) => {
++				seen.push(args);
++				return output;
++			});
++		});
++		const callback = f.extension.handlers.get("input")![0];
++		observeExtensionHandlerWork(f.runtime, owner);
++		expect(callback(1, 2, 3, 4)).toBe(output);
++		expect(seen).toEqual([[1, 2, 3, 4]]);
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("retires only its own explicit invoker at dispatch exit", async () => {
++		const { work, owner } = coordinator();
++		const f = await fixture(() => {});
++		observeExtensionDispatchWork(f.runtime, owner);
++		observeExtensionHandlerWork(f.runtime, owner);
++		let saved: ExtensionHandlerInvoker | undefined;
++		await withExtensionDispatchWork(f.runtime, async (invoke) => {
++			saved = invoke;
++		});
++		const callback = vi.fn(async () => undefined);
++		expect(() => saved!(callback, [])).toThrow("Extension dispatch has finished");
++		expect(callback).not.toHaveBeenCalled();
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it.each(["sync", "async"] as const)(
++		"preserves a closed dispatch's %s callback failure and releases its work",
++		async (mode) => {
++			const { work, owner } = coordinator();
++			const failure = new Error("callback failed");
++			const counts: number[] = [];
++			const f = await fixture((pi) => {
++				pi.on("tool_call", () => {
++					counts.push(work.snapshot().task);
++					if (mode === "sync") throw failure;
++					return Promise.reject(failure);
++				});
++			});
++			observeExtensionDispatchWork(f.runtime, owner);
++			observeExtensionHandlerWork(f.runtime, owner);
++			const root = owner.begin("task");
++			const reported = vi.fn();
++			f.runner.onError(reported);
++			work.close();
++			await expect(
++				f.runner.emitToolCall(
++					{ type: "tool_call", toolName: "bash", toolCallId: "call", input: { command: "unused" } },
++					{ owner, work: root },
++				),
++			).rejects.toBe(failure);
++			expect(counts).toEqual([3]);
++			expect(reported).not.toHaveBeenCalled();
++			expect(work.snapshot().task).toBe(1);
++			root.finish();
++			expect(work.snapshot().task).toBe(0);
++		},
++	);
++
++	it("holds result merging and reporting after a closed dispatch's callback has exited", async () => {
++		const { work, owner } = coordinator();
++		const counts: number[] = [];
++		const f = await fixture((pi) => {
++			pi.on("input", () => {
++				counts.push(work.snapshot().task);
++				return {
++					get action(): "handled" {
++						counts.push(work.snapshot().task);
++						throw new Error("merge failed");
++					},
++				};
++			});
++		});
++		observeExtensionDispatchWork(f.runtime, owner);
++		observeExtensionHandlerWork(f.runtime, owner);
++		f.runner.onError(() => counts.push(work.snapshot().task));
++		const root = owner.begin("task");
++		work.close();
++		expect(await f.runner.emitInput("request", undefined, "rpc", undefined, { owner, work: root })).toEqual({
++			action: "continue",
++		});
++		expect(counts).toEqual([3, 2, 2]);
++		expect(work.snapshot().task).toBe(1);
++		root.finish();
++	});
++});
+diff --git a/packages/coding-agent/test/extension-dispatch-work.test.ts b/packages/coding-agent/test/extension-dispatch-work.test.ts
+index a4381661184e3a6c5f252e37bfc0cacb5b2d108b..b880bba5864d5191a6147ec0c8ff299f2fa879be 100644
+--- a/packages/coding-agent/test/extension-dispatch-work.test.ts
++++ b/packages/coding-agent/test/extension-dispatch-work.test.ts
+@@ -168 +168 @@ describe("entire extension event dispatch work", () => {
+-		observeExtensionHandlerWork(f.runtime, work.registerOwner("handlers", "managed"));
++		observeExtensionHandlerWork(f.runtime, owner);
+@@ -202 +202 @@ describe("entire extension event dispatch work", () => {
+-		observeExtensionHandlerWork(f.runtime, work.registerOwner("handlers", "managed"));
++		observeExtensionHandlerWork(f.runtime, owner);
