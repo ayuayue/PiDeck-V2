@@ -14,6 +14,11 @@ type continuationCodeBuddyRuntime struct {
 	client  *acpClient
 	binding continuationNativeBinding
 	input   *continuationACPInput
+	store   *store
+	lease   *continuationWriterLease
+	plan    *continuationCodeBuddyPlan
+	source  continuationSourceFiles
+	target  continuationNativeFile
 }
 
 func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuationSwitchToken, lease *continuationWriterLease,
@@ -49,7 +54,7 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 	if err != nil {
 		return nil, c, err
 	}
-	run = &continuationCodeBuddyRuntime{client: client}
+	run = &continuationCodeBuddyRuntime{client: client, store: st, lease: lease, plan: plan, source: source}
 	defer func() {
 		if err != nil {
 			stopCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
@@ -84,6 +89,7 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 	if err != nil {
 		return run, c, err
 	}
+	run.target = observed
 	run.input, err = client.reserveContinuationACP(run.binding, c.Handoff.Generation)
 	if err != nil {
 		return run, c, err

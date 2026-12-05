@@ -134,7 +134,29 @@ func TestSessionContinuationCodeBuddyStartupProtocolFixture(t *testing.T) {
 			if os.WriteFile(filepath.Join(filepath.Dir(commands), "prompt.json"), append(scan.Bytes(), '\n'), 0600) != nil {
 				os.Exit(3)
 			}
-			result = map[string]any{"stopReason": "end_turn"}
+			if sendMode := os.Getenv("PIDECK_CODEBUDDY_SEND_FIXTURE"); sendMode != "" {
+				if sendMode == "ack-save-failed" {
+					held, err := st.lockContinuationMetadata(context.Background(), h.SessionID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer held.Close()
+				}
+				switch sendMode {
+				case "disconnect":
+					os.Exit(0)
+				case "hang":
+					continue
+				case "permission":
+					fmt.Fprintln(os.Stdout, `{"jsonrpc":"2.0","id":999,"method":"session/request_permission","params":{}}`)
+				}
+				continuationCodeBuddySendNativeFixture(t, sendMode, scan.Bytes())
+			}
+			stopReason := "end_turn"
+			if os.Getenv("PIDECK_CODEBUDDY_SEND_FIXTURE") == "unknown-stop" {
+				stopReason = "future-stop-reason"
+			}
+			result = map[string]any{"stopReason": stopReason}
 		default:
 			os.Exit(3)
 		}
