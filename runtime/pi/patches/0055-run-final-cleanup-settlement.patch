@@ -1,0 +1,323 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 75cf386e824616b3d7af97084d42d345c42d92a9..4193a570254fba8e104a8a41f7f87b706fb1d7c1 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -2292,3 +2292,9 @@ export class AgentSession {
+-			await this.agent.prompt(messages, undefined, source);
+-			while (!this._agentRunAbortRequested) {
+-				if (await this._handlePostAgentRun(work)) {
++			try {
++				await this.agent.prompt(messages, undefined, source);
++				while (!this._agentRunAbortRequested) {
++					if (await this._handlePostAgentRun(work)) {
++						if (this._agentRunAbortRequested) break;
++						await this.agent.continue(source);
++						continue;
++					}
++					if (this._agentRunAbortRequested || !(await this._runBeforeSettleBoundary(work))) break;
+@@ -2297 +2302,0 @@ export class AgentSession {
+-					continue;
+@@ -2299,3 +2304,7 @@ export class AgentSession {
+-				if (this._agentRunAbortRequested || !(await this._runBeforeSettleBoundary(work))) break;
+-				if (this._agentRunAbortRequested) break;
+-				await this.agent.continue(source);
++			} finally {
++				if (this._agentRunAbortRequested) this._finishCancelledRetry();
++				this._failedResponse = undefined;
++				this._runSystemPromptOptions = undefined;
++				this._flushPendingBashMessages();
++				this._flushPendingCustomMessages();
++				await this._emitAgentSettled(work);
+@@ -2303,2 +2312,3 @@ export class AgentSession {
+-		} finally {
+-			if (this._agentRunAbortRequested) this._finishCancelledRetry();
++		} catch (error) {
++			// Failed persistence or settlement must not leave a finished native run marked active.
++			this._isAgentRunActive = false;
+@@ -2307,3 +2317,2 @@ export class AgentSession {
+-			this._flushPendingBashMessages();
+-			this._flushPendingCustomMessages();
+-			await this._emitAgentSettled(work);
++			this._resolveIdleWaitIfIdle();
++			throw error;
+diff --git a/packages/coding-agent/test/agent-session-final-cleanup-failure-work.test.ts b/packages/coding-agent/test/agent-session-final-cleanup-failure-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ed0e4ec5f1682ce5e91c2715db620e4bb2120cf
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-final-cleanup-failure-work.test.ts
+@@ -0,0 +1,275 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("AgentSession final cleanup failure settlement", () => {
++	const cleanups: Array<() => void> = [];
++	const releases: Array<() => void> = [];
++	const inputs: Promise<unknown>[] = [];
++
++	afterEach(async () => {
++		vi.restoreAllMocks();
++		while (releases.length) releases.pop()?.();
++		await Promise.allSettled(inputs.splice(0));
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(kind?: "custom" | "bash") {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-final-cleanup-failure-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const entered = Promise.withResolvers<void>();
++		let finish = () => {};
++		releases.push(() => finish());
++		let ends = 0;
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(
++			(pi) => {
++				pi.on("agent_end", async () => {
++					if (++ends !== 1) return;
++					for (const content of ["first", "second"]) {
++						if (kind === "custom") {
++							await session.sendCustomMessage(
++								{ customType: "final-cleanup", content, display: false },
++								{ triggerTurn: false },
++							);
++						} else if (kind === "bash") {
++							session.recordBashResult(content, {
++								output: "output",
++								exitCode: 0,
++								cancelled: false,
++								truncated: false,
++							});
++						}
++					}
++				});
++			},
++			cwd,
++			createEventBus(),
++			runtime,
++		);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const manager = SessionManager.create(cwd, join(cwd, "sessions"));
++		let calls = 0;
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: (currentModel) => {
++					calls++;
++					const stream = createAssistantMessageEventStream();
++					const done = () =>
++						stream.push({
++							type: "done",
++							reason: "stop",
++							message: {
++								...fauxAssistantMessage("done"),
++								api: currentModel.api,
++								provider: currentModel.provider,
++								model: currentModel.id,
++							},
++						});
++					if (calls === 1) {
++						finish = done;
++						entered.resolve();
++					} else queueMicrotask(done);
++					return stream;
++				},
++			}),
++			cwd,
++			sessionManager: manager,
++			settingsManager: SettingsManager.inMemory(),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		let settled = 0;
++		session.subscribe((event) => {
++			if (event.type === "agent_settled") settled++;
++		});
++		const result = session.prompt("first request").then(
++			() => undefined,
++			(error: unknown) => error,
++		);
++		inputs.push(result);
++		await entered.promise;
++		let idleResolved = false;
++		void session.waitForIdle().then(() => {
++			idleResolved = true;
++		});
++		return {
++			session,
++			result,
++			finish: () => finish(),
++			calls: () => calls,
++			settled: () => settled,
++			idleResolved: () => idleResolved,
++		};
++	}
++
++	function saved(session: AgentSession) {
++		return SessionManager.open(session.sessionFile!).getBranch();
++	}
++
++	function expectStopped(session: AgentSession, notifications = 0) {
++		expect(session.isIdle).toBe(true);
++		expect(session.isStreaming).toBe(false);
++		expect(session.agent.state.isStreaming).toBe(false);
++		expect((session as unknown as { _runSystemPromptOptions: unknown })._runSystemPromptOptions).toBeUndefined();
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: notifications,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each(["native", "message_start", "message_end"] as const)(
++		"releases final custom-message %s failure without replaying the failed append",
++		async (kind) => {
++			const fixture = await createSession("custom");
++			const { session } = fixture;
++			const failure = new Error("final custom append failed");
++			let unsubscribe = () => {};
++			if (kind === "native") {
++				vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementationOnce(() => {
++					throw failure;
++				});
++			} else {
++				unsubscribe = session.subscribe((event) => {
++					if (event.type === kind && event.message.role === "custom" && event.message.content === "first")
++						throw failure;
++				});
++			}
++			fixture.finish();
++			expect(await fixture.result).toBe(failure);
++			expectStopped(session, kind === "native" ? 2 : 1);
++			expect(fixture.idleResolved()).toBe(true);
++			expect(fixture.calls()).toBe(1);
++			expect(fixture.settled()).toBe(0);
++			unsubscribe();
++			await session.prompt("recovery request");
++			expectStopped(session, kind === "native" ? 1 : 0);
++			expect(fixture.calls()).toBe(2);
++			expect(fixture.settled()).toBe(1);
++			expect(
++				saved(session)
++					.filter((entry) => entry.type === "custom_message")
++					.map((entry) => entry.content),
++			).toEqual(kind === "native" ? ["second"] : ["first", "second"]);
++			expect(
++				saved(session).filter((entry) => entry.type === "message" && entry.message.role === "assistant"),
++			).toHaveLength(2);
++		},
++	);
++
++	it.each([false, true])("releases a final Bash append failure after native save=%s", async (saveFirst) => {
++		const fixture = await createSession("bash");
++		const { session } = fixture;
++		const failure = new Error("final Bash append failed");
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		const attempted: string[] = [];
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			if (message.role === "bashExecution") {
++				attempted.push(message.command);
++				if (attempted.length === 1) {
++					if (saveFirst) append(message);
++					throw failure;
++				}
++			}
++			return append(message);
++		});
++		fixture.finish();
++		expect(await fixture.result).toBe(failure);
++		expectStopped(session, 2);
++		expect(fixture.idleResolved()).toBe(true);
++		expect(fixture.calls()).toBe(1);
++		expect(fixture.settled()).toBe(0);
++		await session.prompt("recovery request");
++		expectStopped(session, 1);
++		expect(attempted).toEqual(["first", "second"]);
++		expect(
++			saved(session).flatMap((entry) =>
++				entry.type === "message" && entry.message.role === "bashExecution" ? [entry.message.command] : [],
++			),
++		).toEqual(saveFirst ? ["first", "second"] : ["second"]);
++		expect(fixture.calls()).toBe(2);
++	});
++
++	it("wakes existing idle waiters when a public settled listener throws", async () => {
++		const fixture = await createSession();
++		const failure = new Error("settled listener failed");
++		const unsubscribe = fixture.session.subscribe((event) => {
++			if (event.type === "agent_settled") throw failure;
++		});
++		fixture.finish();
++		expect(await fixture.result).toBe(failure);
++		expectStopped(fixture.session);
++		expect(fixture.idleResolved()).toBe(true);
++		expect(fixture.settled()).toBe(1);
++		unsubscribe();
++		await fixture.session.prompt("recovery request");
++		expectStopped(fixture.session);
++		expect(fixture.calls()).toBe(2);
++		expect(fixture.settled()).toBe(2);
++	});
++
++	it("wakes abort and idle waiters after close while preserving the untouched suffix", async () => {
++		const fixture = await createSession("custom");
++		const { session } = fixture;
++		const failure = new Error("closed final cleanup failed");
++		let aborted = false;
++		session.subscribe((event) => {
++			if (event.type === "agent_end") {
++				session.sessionWork.close();
++				void session.abort().then(() => {
++					aborted = true;
++				});
++			}
++			if (event.type === "message_end" && event.message.role === "custom" && event.message.content === "first")
++				throw failure;
++		});
++		fixture.finish();
++		expect(await fixture.result).toBe(failure);
++		expectStopped(session, 1);
++		expect(fixture.idleResolved()).toBe(true);
++		expect(aborted).toBe(true);
++		expect(fixture.settled()).toBe(0);
++		await expect(session.prompt("late")).rejects.toThrow("admission is closed");
++		expect(
++			saved(session)
++				.filter((entry) => entry.type === "custom_message")
++				.map((entry) => entry.content),
++		).toEqual(["first"]);
++	});
++
++	it("preserves successful final cleanup, one settled notification and zero pending work", async () => {
++		const fixture = await createSession("custom");
++		fixture.finish();
++		expect(await fixture.result).toBeUndefined();
++		expectStopped(fixture.session);
++		expect(fixture.idleResolved()).toBe(true);
++		expect(fixture.calls()).toBe(1);
++		expect(fixture.settled()).toBe(1);
++		expect(
++			saved(fixture.session)
++				.filter((entry) => entry.type === "custom_message")
++				.map((entry) => entry.content),
++		).toEqual(["first", "second"]);
++	});
++});
