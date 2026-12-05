@@ -1,0 +1,614 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 34f0c37418311eced3fd8e403895d7e7b70c6d87..25947ec4e36ba79090b3a9335b2b8d8b40500db6 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -166 +166 @@ import { createAllToolDefinitions } from "./tools/index.ts";
+-import { createToolDefinitionFromAgentTool } from "./tools/tool-definition-wrapper.ts";
++import { createToolDefinitionFromAgentTool, withToolContext } from "./tools/tool-definition-wrapper.ts";
+@@ -523,0 +524 @@ export class AgentSession {
++	private readonly _nestedToolWork: SessionWorkOwner;
+@@ -616,0 +618 @@ export class AgentSession {
++		this._nestedToolWork = this.sessionWork.registerOwner("agent-session-nested-tools", "managed");
+@@ -967,0 +970,16 @@ export class AgentSession {
++		parentWork?: SessionWorkHandle,
++	): Promise<AgentToolCallOutcome> {
++		const work = parentWork ? parentWork.fork("task") : this._nestedToolWork.begin("task");
++		try {
++			return await this._runNestedToolCall(parentToolCallId, name, args, options, work);
++		} finally {
++			work.finish();
++		}
++	}
++
++	private async _runNestedToolCall(
++		parentToolCallId: string,
++		name: string,
++		args: unknown,
++		options: ExecuteToolOptions,
++		work: SessionWorkHandle,
+@@ -972 +990 @@ export class AgentSession {
+-			runToolCall: (toolCall, parentId, signal, onUpdate) => {
++			runToolCall: (toolCall, parentId, signal, onUpdate, callWork) => {
+@@ -980,0 +999 @@ export class AgentSession {
++				const runner = this._extensionRunner;
+@@ -982 +1001,3 @@ export class AgentSession {
+-					tools: this._getCallableTools(),
++					tools: this._getCallableTools().map((tool) =>
++						withToolContext(tool, (id, childSignal) => runner.createToolContext(id, childSignal, callWork)),
++					),
+@@ -985,2 +1006,2 @@ export class AgentSession {
+-					beforeToolCall: (context) => this._beforeToolCall(context, parentId),
+-					afterToolCall: (context) => this._afterToolCall(context, parentId),
++					beforeToolCall: (context) => this._beforeToolCall(context, parentId, callWork),
++					afterToolCall: (context) => this._afterToolCall(context, parentId, callWork),
+@@ -991,2 +1012,3 @@ export class AgentSession {
+-			emit: async (event) => {
+-				await this._extensionRunner.emit(event);
++			emit: async (event, callWork) => {
++				const runner = this._extensionRunner;
++				await runner.emit(event, callWork ? runner.getDispatchSource(callWork) : undefined);
+@@ -996 +1018 @@ export class AgentSession {
+-		return this._nestedToolCalls.execute(parentToolCallId, name, args, options);
++		return this._nestedToolCalls.execute(parentToolCallId, name, args, options, work);
+@@ -4046 +4068,3 @@ export class AgentSession {
+-				executeTool: (callerId, name, args, options) => this._executeNestedToolCall(callerId, name, args, options),
++				getToolWork: (signal) => (signal ? this._agentRunWork.get(signal) : undefined),
++				executeTool: (callerId, name, args, options, work) =>
++					this._executeNestedToolCall(callerId, name, args, options, work),
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 6bea1f4c582fa2521f7f23c18bc4587fd089e761..b5311da0e6654177463d4363f6982eeb8a2a21c6 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -409,0 +410 @@ export class ExtensionRunner {
++	private getToolWorkFn: ExtensionContextActions["getToolWork"];
+@@ -490,0 +492 @@ export class ExtensionRunner {
++		this.getToolWorkFn = contextActions.getToolWork;
+@@ -1036 +1038,5 @@ export class ExtensionRunner {
+-	createToolContext(toolCallId: string, signal: AbortSignal | undefined): ExtensionToolContext {
++	createToolContext(
++		toolCallId: string,
++		signal: AbortSignal | undefined,
++		work: SessionWorkHandle | undefined = this.getToolWorkFn?.(signal),
++	): ExtensionToolContext {
+@@ -1059 +1065,7 @@ export class ExtensionRunner {
+-					return runner.executeToolFn(toolCallId, name, args, { ...options, signal: options.signal ?? signal });
++					return runner.executeToolFn(
++						toolCallId,
++						name,
++						args,
++						{ ...options, signal: options.signal ?? signal },
++						work,
++					);
+diff --git a/packages/coding-agent/src/core/extensions/types.ts b/packages/coding-agent/src/core/extensions/types.ts
+index f679b6d8dd80852c0ffaf171917ac8e7faf5633f..20f3c9842f7596e2b761e9bc38a0cc3dfefa9bf3 100644
+--- a/packages/coding-agent/src/core/extensions/types.ts
++++ b/packages/coding-agent/src/core/extensions/types.ts
+@@ -82,0 +83 @@ import type {
++import type { SessionWorkHandle } from "../session-work.ts";
+@@ -2298,0 +2300,2 @@ export interface ExtensionContextActions {
++	/** Resolve the original run only while creating a tool context, before any cancellation override. */
++	getToolWork?: (signal: AbortSignal | undefined) => SessionWorkHandle | undefined;
+@@ -2304,0 +2308 @@ export interface ExtensionContextActions {
++		work?: SessionWorkHandle,
+diff --git a/packages/coding-agent/src/core/nested-tool-calls.ts b/packages/coding-agent/src/core/nested-tool-calls.ts
+index ad5b79e63c1ce2b5b73141830bfb0d8ecd57148e..aec37ff260e1049fe337126207e747ff06afc330 100644
+--- a/packages/coding-agent/src/core/nested-tool-calls.ts
++++ b/packages/coding-agent/src/core/nested-tool-calls.ts
+@@ -18,0 +19 @@ import type { JsonObject, NestedToolCallRecord, NestedToolCalls, TextContent, Us
++import type { SessionWorkHandle } from "./session-work.ts";
+@@ -141,0 +143 @@ export interface NestedToolCallHost {
++		work?: SessionWorkHandle,
+@@ -143 +145 @@ export interface NestedToolCallHost {
+-	emit(event: NestedToolExecutionEvent): Promise<void>;
++	emit(event: NestedToolExecutionEvent, work?: SessionWorkHandle): Promise<void>;
+@@ -180,0 +183 @@ export class NestedToolCallRunner {
++		work?: SessionWorkHandle,
+@@ -194,7 +197,10 @@ export class NestedToolCallRunner {
+-		await this.host.emit({
+-			type: "tool_execution_start",
+-			toolCallId: toolCall.id,
+-			toolName: name,
+-			args: toolCall.arguments,
+-			parentToolCallId: callerId,
+-		});
++		await this.host.emit(
++			{
++				type: "tool_execution_start",
++				toolCallId: toolCall.id,
++				toolName: name,
++				args: toolCall.arguments,
++				parentToolCallId: callerId,
++			},
++			work,
++		);
+@@ -221,11 +227,20 @@ export class NestedToolCallRunner {
+-			outcome = await this.host.runToolCall(toolCall, callerId, options.signal, async (partialResult) => {
+-				options.onUpdate?.(partialResult);
+-				await this.host.emit({
+-					type: "tool_execution_update",
+-					toolCallId: toolCall.id,
+-					toolName: name,
+-					args: toolCall.arguments,
+-					partialResult,
+-					parentToolCallId: callerId,
+-				});
+-			});
++			outcome = await this.host.runToolCall(
++				toolCall,
++				callerId,
++				options.signal,
++				async (partialResult) => {
++					options.onUpdate?.(partialResult);
++					await this.host.emit(
++						{
++							type: "tool_execution_update",
++							toolCallId: toolCall.id,
++							toolName: name,
++							args: toolCall.arguments,
++							partialResult,
++							parentToolCallId: callerId,
++						},
++						work,
++					);
++				},
++				work,
++			);
+@@ -240,9 +255,12 @@ export class NestedToolCallRunner {
+-		await this.host.emit({
+-			type: "tool_execution_end",
+-			toolCallId: toolCall.id,
+-			toolName: name,
+-			result: outcome.result,
+-			isError: outcome.isError,
+-			...(outcome.durationMs === undefined ? {} : { durationMs: outcome.durationMs }),
+-			parentToolCallId: callerId,
+-		});
++		await this.host.emit(
++			{
++				type: "tool_execution_end",
++				toolCallId: toolCall.id,
++				toolName: name,
++				result: outcome.result,
++				isError: outcome.isError,
++				...(outcome.durationMs === undefined ? {} : { durationMs: outcome.durationMs }),
++				parentToolCallId: callerId,
++			},
++			work,
++		);
+diff --git a/packages/coding-agent/src/core/tools/tool-definition-wrapper.ts b/packages/coding-agent/src/core/tools/tool-definition-wrapper.ts
+index 700dfd35c65bfe71d5dc631cd33e1212040e61c3..3e9dcf241b8b6457fb4adc47bd5f4f32ff1df47a 100644
+--- a/packages/coding-agent/src/core/tools/tool-definition-wrapper.ts
++++ b/packages/coding-agent/src/core/tools/tool-definition-wrapper.ts
+@@ -50,0 +51,17 @@ export function wrapToolDefinition<TDetails = unknown>(
++/** Supply a call-specific context to a wrapped tool without rebuilding its definition or changing its metadata. */
++export function withToolContext(tool: AgentTool, ctxFactory: ToolContextFactory): AgentTool {
++	// Wrapped definitions accept this optional fifth argument; plain AgentTools ignore it.
++	const execute: (
++		toolCallId: string,
++		params: unknown,
++		signal?: AbortSignal,
++		onUpdate?: AgentToolUpdateCallback,
++		ctx?: ExtensionToolContext,
++	) => ReturnType<AgentTool["execute"]> = tool.execute;
++	return {
++		...tool,
++		execute: (toolCallId, params, signal, onUpdate) =>
++			execute.call(tool, toolCallId, params, signal, onUpdate, ctxFactory(toolCallId, signal)),
++	};
++}
++
+diff --git a/packages/coding-agent/test/agent-session-nested-tool-work.test.ts b/packages/coding-agent/test/agent-session-nested-tool-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..69c6924ea76428bad58eb5c2beb3c7c7c6d9c452
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-nested-tool-work.test.ts
+@@ -0,0 +1,409 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent, type AgentToolResult } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { Type } from "typebox";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory, ExtensionToolContext } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++const result = (): AgentToolResult<unknown> => ({ content: [{ type: "text", text: "nested result" }], details: {} });
++
++describe("AgentSession nested tool work inheritance", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(
++		parent: (ctx: ExtensionToolContext) => Promise<AgentToolResult<unknown>>,
++		factory: ExtensionFactory = () => {},
++	) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-nested-tool-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(
++			async (pi) => {
++				pi.registerTool({
++					name: "parent",
++					label: "Parent",
++					description: "Parent",
++					parameters: Type.Object({}),
++					execute: async (_id, _args, _signal, _onUpdate, ctx) => parent(ctx),
++				});
++				pi.registerTool({
++					name: "leaf",
++					label: "Leaf",
++					description: "Leaf",
++					parameters: Type.Object({}),
++					execute: async (_id, _args, _signal, onUpdate) => {
++						await onUpdate?.(result());
++						return result();
++					},
++				});
++				await factory(pi);
++			},
++			cwd,
++			createEventBus(),
++			runtime,
++		);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		let requests = 0;
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model: getModel("anthropic", "claude-sonnet-4-6")!, tools: [] },
++				streamFn: () => {
++					const stream = createAssistantMessageEventStream();
++					const reason = requests++ % 2 === 0 ? "toolUse" : "stop";
++					const message =
++						reason === "toolUse"
++							? fauxAssistantMessage([fauxToolCall("parent", {})], { stopReason: reason })
++							: fauxAssistantMessage("done");
++					queueMicrotask(() => stream.push({ type: "done", reason, message }));
++					return stream;
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++			initialActiveToolNames: ["parent", "leaf", "middle", "serial"],
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage(fauxAssistantMessage("seed"));
++		session.refreshContext();
++		const bind = () => {
++			const owner = session.sessionWork.registerOwner("test-nested-dispatch", "managed");
++			observeExtensionDispatchWork(runtime, owner);
++			observeExtensionHandlerWork(runtime, owner);
++		};
++		return { session, bind };
++	}
++
++	function finished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each([
++		"tool_execution_start",
++		"tool_call",
++		"tool_execution_update",
++		"tool_result",
++		"tool_execution_end",
++	] as const)("owns the original run and an independent nested call through %s", async (kind) => {
++		const entered = barrier();
++		const release = barrier();
++		const counts: number[] = [];
++		const { session, bind } = await createSession(
++			async (ctx) => (await ctx.executeTool("leaf", {})).result,
++			(pi) => {
++				const handler = async (event: { parentToolCallId?: string }) => {
++					if (!event.parentToolCallId) return;
++					counts.push(session.sessionWork.snapshot().task);
++					entered.resolve();
++					await release.promise;
++				};
++				if (kind === "tool_execution_start") pi.on("tool_execution_start", handler);
++				else if (kind === "tool_call") pi.on("tool_call", handler);
++				else if (kind === "tool_execution_update") pi.on("tool_execution_update", handler);
++				else if (kind === "tool_result") pi.on("tool_result", handler);
++				else pi.on("tool_execution_end", handler);
++			},
++		);
++		bind();
++		const running = session.agent.prompt("nested");
++		await entered.promise;
++		expect(counts).toEqual([4]);
++		session.sessionWork.close();
++		expect(session.sessionWork.snapshot().task).toBe(4);
++		release.resolve();
++		await running;
++		expect(readFileSync(session.sessionFile!, "utf8")).toContain('"nestedCalls"');
++		expect(readFileSync(session.sessionFile!, "utf8")).toContain('"status":"ok"');
++		finished(session);
++	});
++
++	it("keeps the parent source across recursive contexts and independent cancellation signals after close", async () => {
++		const middleSignal = new AbortController().signal;
++		const leafSignal = new AbortController().signal;
++		const signals: Array<AbortSignal | undefined> = [];
++		const counts: number[] = [];
++		const { session, bind } = await createSession(
++			async (ctx) => {
++				session.sessionWork.close();
++				return (await ctx.executeTool("middle", {}, { signal: middleSignal })).result;
++			},
++			(pi) => {
++				pi.registerTool({
++					name: "middle",
++					label: "Middle",
++					description: "Middle",
++					parameters: Type.Object({}),
++					execute: async (_id, _args, signal, _update, ctx) => {
++						signals.push(signal);
++						counts.push(session.sessionWork.snapshot().task);
++						return (await ctx.executeTool("leaf", {}, { signal: leafSignal })).result;
++					},
++				});
++				pi.registerTool({
++					name: "leaf",
++					label: "Leaf",
++					description: "Leaf",
++					parameters: Type.Object({}),
++					execute: async (_id, _args, signal) => {
++						signals.push(signal);
++						counts.push(session.sessionWork.snapshot().task);
++						return result();
++					},
++				});
++			},
++		);
++		bind();
++		await session.agent.prompt("recursive");
++		expect(signals).toEqual([middleSignal, leafSignal]);
++		expect(counts).toEqual([2, 3]);
++		const parent = session.messages.findLast((message) => message.role === "toolResult");
++		if (!parent || parent.role !== "toolResult") throw new Error("Missing parent result");
++		expect(parent.nestedCalls?.calls.map((call) => call.status)).toEqual(["ok", "ok"]);
++		expect(parent.nestedCalls?.calls[1].id).toBe(`${parent.nestedCalls?.calls[0].id}/1`);
++		finished(session);
++	});
++
++	it("retains detached calls while queued and after the original run and recorder have ended", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const pending: Array<Promise<unknown>> = [];
++		const executions: number[] = [];
++		const { session, bind } = await createSession(
++			async (ctx) => {
++				pending.push(ctx.executeTool("serial", {}), ctx.executeTool("serial", {}));
++				await entered.promise;
++				return result();
++			},
++			(pi) => {
++				pi.registerTool({
++					name: "serial",
++					label: "Serial",
++					description: "Serial",
++					parameters: Type.Object({}),
++					executionMode: "sequential",
++					execute: async () => {
++						executions.push(session.sessionWork.snapshot().task);
++						entered.resolve();
++						await release.promise;
++						return result();
++					},
++				});
++			},
++		);
++		bind();
++		await session.agent.prompt("detached");
++		expect(session.isIdle).toBe(true);
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(executions).toHaveLength(1);
++		const saved = readFileSync(session.sessionFile!, "utf8");
++		expect(saved).toContain('"status":"unfinished"');
++		session.sessionWork.close();
++		release.resolve();
++		await Promise.all(pending);
++		expect(executions).toHaveLength(2);
++		expect(readFileSync(session.sessionFile!, "utf8")).toBe(saved);
++		finished(session);
++	});
++
++	it("does not release accepted work when the original run and custom cancellation signal are aborted", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const controller = new AbortController();
++		const signals: Array<AbortSignal | undefined> = [];
++		const { session, bind } = await createSession(
++			async (ctx) => (await ctx.executeTool("leaf", {}, { signal: controller.signal })).result,
++			(pi) => {
++				pi.registerTool({
++					name: "leaf",
++					label: "Leaf",
++					description: "Leaf",
++					parameters: Type.Object({}),
++					execute: async (_id, _args, signal) => {
++						signals.push(signal);
++						entered.resolve();
++						await release.promise;
++						return result();
++					},
++				});
++			},
++		);
++		bind();
++		const running = session.agent.prompt("abort nested");
++		await entered.promise;
++		controller.abort();
++		session.agent.abort();
++		expect(signals).toEqual([controller.signal]);
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.agent.signal?.aborted).toBe(true);
++		session.sessionWork.close();
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		release.resolve();
++		await running;
++		finished(session);
++	});
++
++	it.each(["tool_execution_start", "tool_execution_end"] as const)(
++		"releases the nested call when a public %s listener rejects the original path",
++		async (kind) => {
++			const { session, bind } = await createSession(async () => result());
++			bind();
++			const failure = new Error("public listener failed");
++			const counts: number[] = [];
++			session.subscribe((event) => {
++				if (event.type === kind && event.parentToolCallId) {
++					counts.push(session.sessionWork.snapshot().task);
++					throw failure;
++				}
++			});
++			const ctx = session.extensionRunner.createToolContext("direct", undefined);
++			await expect(ctx.executeTool("leaf", {})).rejects.toBe(failure);
++			expect(counts).toEqual([1]);
++			finished(session);
++		},
++	);
++
++	it("does not borrow another active run for a saved tool context, even with that run's signal", async () => {
++		let saved!: ExtensionToolContext;
++		const entered = barrier();
++		const release = barrier();
++		let calls = 0;
++		const { session, bind } = await createSession(async (ctx) => {
++			if (calls++ === 0) {
++				saved = ctx;
++				return result();
++			}
++			entered.resolve();
++			await release.promise;
++			return result();
++		});
++		bind();
++		await session.agent.prompt("first");
++		const running = session.agent.prompt("second");
++		await entered.promise;
++		session.sessionWork.close();
++		const nested = vi.fn();
++		session.subscribe((event) => {
++			if (event.type === "tool_execution_start" && event.parentToolCallId) nested();
++		});
++		await expect(saved.executeTool("leaf", {}, { signal: session.agent.signal })).rejects.toThrow("handle is stale");
++		expect(nested).not.toHaveBeenCalled();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await running;
++		finished(session);
++	});
++
++	it("admits direct contexts independently and rejects new work before emitting or allocating a nested id", async () => {
++		const { session, bind } = await createSession(async () => result());
++		bind();
++		const ctx = session.extensionRunner.createToolContext("direct", undefined);
++		const first = await ctx.executeTool("leaf", {});
++		expect(first.toolCall.id).toBe("direct/1");
++		finished(session);
++		session.sessionWork.close();
++		const events = vi.fn();
++		session.subscribe(events);
++		await expect(ctx.executeTool("leaf", {})).rejects.toThrow("admission is closed");
++		expect(events).not.toHaveBeenCalled();
++		finished(session);
++	});
++
++	it.each(["before", "after", "update"] as const)(
++		"preserves %s errors and releases only the completed nested call",
++		async (phase) => {
++			const counts: number[] = [];
++			const errors: boolean[] = [];
++			const failures: unknown[] = [];
++			const { session, bind } = await createSession(
++				async (ctx) => {
++					try {
++						const nested = await ctx.executeTool(
++							"leaf",
++							{},
++							{
++								onUpdate:
++									phase === "update"
++										? () => {
++												throw new Error("update failure");
++											}
++										: undefined,
++							},
++						);
++						errors.push(nested.isError);
++						return nested.result;
++					} catch (error) {
++						failures.push(error);
++						return result();
++					}
++				},
++				(pi) => {
++					if (phase === "before")
++						pi.on("tool_call", (event) => {
++							if (event.parentToolCallId) throw new Error("before failure");
++						});
++					if (phase === "after")
++						pi.on("tool_result", (event) => {
++							if (event.parentToolCallId) throw new Error("after failure");
++						});
++				},
++			);
++			bind();
++			session.extensionRunner.onError(() => counts.push(session.sessionWork.snapshot().task));
++			await session.agent.prompt("errors");
++			expect(counts).toEqual(phase === "after" ? [3] : []);
++			expect(errors).toEqual(phase === "update" ? [] : [phase === "before"]);
++			expect(failures).toEqual(phase === "update" ? [new Error("update failure")] : []);
++			finished(session);
++		},
++	);
++
++	it("keeps coverage unknown and the nested owner active when ordinary dispatch is not bound", async () => {
++		const counts: number[] = [];
++		const { session } = await createSession(
++			async (ctx) => (await ctx.executeTool("leaf", {})).result,
++			(pi) => {
++				pi.on("tool_call", (event) => {
++					if (event.parentToolCallId) counts.push(session.sessionWork.snapshot().task);
++				});
++			},
++		);
++		await session.agent.prompt("unbound");
++		expect(counts).toEqual([2]);
++		finished(session);
++	});
++});
