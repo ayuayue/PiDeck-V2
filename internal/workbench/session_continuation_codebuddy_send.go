@@ -52,7 +52,8 @@ func (run *continuationCodeBuddyRuntime) send(ctx context.Context, token continu
 		return state, run.checkSendSource(ctx)
 	}
 	claimed := false
-	_, err = run.client.promptContinuationACP(ctx, run.input, c.Handoff, func() error {
+	var stop string
+	stop, err = run.client.promptContinuationACP(ctx, run.input, c.Handoff, func() error {
 		var claimErr error
 		c, claimErr = run.store.claimContinuationSendLocked(ctx, token, run.lease, check)
 		claimed = claimErr == nil
@@ -60,6 +61,9 @@ func (run *continuationCodeBuddyRuntime) send(ctx context.Context, token continu
 	})
 	if !claimed {
 		return c, err
+	}
+	if err == nil {
+		run.stopReason = stop
 	}
 	if err == nil {
 		var entryID string

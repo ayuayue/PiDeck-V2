@@ -67,7 +67,7 @@ func (st *store) finishContinuationPiProjection(ctx context.Context, token conti
 	if err != nil {
 		return c, err
 	}
-	count, err := continuationPiJournalPrefix(ctx, root, c.Manifest.SessionID, segment, turns)
+	count, err := continuationJournalPrefix(ctx, root, c.Manifest.SessionID, segment, turns)
 	if err != nil {
 		return c, err
 	}

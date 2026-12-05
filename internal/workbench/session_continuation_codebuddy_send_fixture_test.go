@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -110,6 +111,9 @@ func continuationCodeBuddySendNativeFixture(t *testing.T, mode string, frame []b
 	}
 	user := map[string]any{"type": "message", "role": "user", "id": "native-user-entry", "sessionId": sent.Params.SessionID, "cwd": cwd,
 		"timestamp": 1796428800000, "content": content}
+	if strings.HasPrefix(mode, "projection-") {
+		user["providerData"] = map[string]any{"conversationRequestId": "conversation-request", "rootRequestId": "root-request"}
+	}
 	switch mode {
 	case "wrong-session":
 		user["sessionId"] = "foreign-session"
@@ -135,6 +139,13 @@ func continuationCodeBuddySendNativeFixture(t *testing.T, mode string, frame []b
 		}
 		if err := encoder.Encode(user); err != nil {
 			t.Fatal(err)
+		}
+	}
+	if strings.HasPrefix(mode, "projection-") {
+		for _, row := range continuationCodeBuddyProjectionFixtureRows(sent.Params.SessionID, cwd, mode) {
+			if err := encoder.Encode(row); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if mode == "partial-native" {

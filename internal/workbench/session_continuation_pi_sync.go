@@ -72,7 +72,7 @@ func (st *store) syncContinuationPi(ctx context.Context, sessionID string, revis
 			return m, source, err
 		}
 	}
-	count, err := continuationPiJournalPrefix(ctx, root, sessionID, segment, turns)
+	count, err := continuationJournalPrefix(ctx, root, sessionID, segment, turns)
 	if err != nil {
 		return m, source, err
 	}
@@ -120,7 +120,7 @@ func (st *store) syncContinuationPi(ctx context.Context, sessionID string, revis
 // The caller holds the metadata lock. Verify every existing envelope and blob,
 // not just the append index, before any new rows may be written. Missing saved
 // data, an inserted note, a rewritten reply or a different branch all fail closed.
-func continuationPiJournalPrefix(ctx context.Context, root *os.Root, sessionID string,
+func continuationJournalPrefix(ctx context.Context, root *os.Root, sessionID string,
 	segment continuationSegment, native []turn) (int, error) {
 	file, err := root.Open(continuationProjectionPath(sessionID, segment.ID))
 	if errors.Is(err, os.ErrNotExist) && segment.FirstTurn == "" && segment.LastTurn == "" {
@@ -146,7 +146,7 @@ func continuationPiJournalPrefix(ctx context.Context, root *os.Root, sessionID s
 			return 0, err
 		}
 		if seen[record.TurnID] || count >= len(native) || record.TurnID != native[count].ID {
-			return 0, fmt.Errorf("%w: pi journal is not a prefix of the native display history", errContinuationConflict)
+			return 0, fmt.Errorf("%w: journal is not a prefix of the native display history", errContinuationConflict)
 		}
 		if _, err := readContinuationSnapshot(root, record); err != nil {
 			return 0, err
@@ -156,7 +156,7 @@ func continuationPiJournalPrefix(ctx context.Context, root *os.Root, sessionID s
 			return 0, err
 		}
 		if expected.Hash != record.Hash || expected.Bytes != record.Bytes {
-			return 0, fmt.Errorf("%w: committed pi display content changed", errContinuationConflict)
+			return 0, fmt.Errorf("%w: committed display content changed", errContinuationConflict)
 		}
 		seen[record.TurnID] = true
 		lastFound = lastFound || record.TurnID == segment.LastTurn
@@ -167,7 +167,7 @@ func continuationPiJournalPrefix(ctx context.Context, root *os.Root, sessionID s
 	}
 	if (segment.FirstTurn == "") != (segment.LastTurn == "") || !lastFound ||
 		(segment.FirstTurn != "" && (count == 0 || segment.FirstTurn != native[0].ID)) {
-		return 0, errors.New("pi journal does not cover the committed manifest references")
+		return 0, errors.New("journal does not cover the committed manifest references")
 	}
 	return count, nil
 }

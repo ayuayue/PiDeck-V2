@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -153,8 +154,13 @@ func TestSessionContinuationCodeBuddyStartupProtocolFixture(t *testing.T) {
 				continuationCodeBuddySendNativeFixture(t, sendMode, scan.Bytes())
 			}
 			stopReason := "end_turn"
+			if stop := os.Getenv("PIDECK_CODEBUDDY_SEND_FIXTURE"); strings.HasPrefix(stop, "projection-stop-") {
+				stopReason = strings.TrimPrefix(stop, "projection-stop-")
+			}
 			if os.Getenv("PIDECK_CODEBUDDY_SEND_FIXTURE") == "unknown-stop" {
 				stopReason = "future-stop-reason"
+			} else if os.Getenv("PIDECK_CODEBUDDY_SEND_FIXTURE") == "projection-cancelled" {
+				stopReason = "cancelled"
 			}
 			result = map[string]any{"stopReason": stopReason}
 		default:

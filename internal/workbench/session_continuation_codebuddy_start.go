@@ -11,14 +11,15 @@ import (
 // Private startup handle, not an ordinary session engine. Keep the shared
 // writer until the caller has proved both sides safe to retire.
 type continuationCodeBuddyRuntime struct {
-	client  *acpClient
-	binding continuationNativeBinding
-	input   *continuationACPInput
-	store   *store
-	lease   *continuationWriterLease
-	plan    *continuationCodeBuddyPlan
-	source  continuationSourceFiles
-	target  continuationNativeFile
+	client     *acpClient
+	binding    continuationNativeBinding
+	input      *continuationACPInput
+	store      *store
+	lease      *continuationWriterLease
+	plan       *continuationCodeBuddyPlan
+	source     continuationSourceFiles
+	target     continuationNativeFile
+	stopReason string // protected by lease.mu; verified session/prompt response
 }
 
 func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuationSwitchToken, lease *continuationWriterLease,
