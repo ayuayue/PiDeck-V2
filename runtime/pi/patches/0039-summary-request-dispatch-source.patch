@@ -1,0 +1,493 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index abd3af51d41138131662c16ae5e20f039fd33baf..278b535cbe1c55ed6a78745cfb690209778c5a90 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -329,0 +330,2 @@ export interface AgentSessionConfig {
++		/** Bind only this SDK's own stream to the explicitly admitted summarization operation. */
++		bindSummarizationStream?: (streamFn: StreamFn, work: SessionWorkHandle) => StreamFn;
+@@ -3291,0 +3294,5 @@ export class AgentSession {
++	private _getSummarizationStreamFunction(work?: SessionWorkHandle): StreamFn {
++		const streamFn = this.agent.streamFunction;
++		return work ? (this._extensionRunnerRef?.bindSummarizationStream?.(streamFn, work) ?? streamFn) : streamFn;
++	}
++
+@@ -3298,0 +3306 @@ export class AgentSession {
++		work?: SessionWorkHandle,
+@@ -3310 +3318 @@ export class AgentSession {
+-			this.agent.streamFunction,
++			this._getSummarizationStreamFunction(work),
+@@ -3423,0 +3432 @@ export class AgentSession {
++					work,
+@@ -3774,0 +3784 @@ export class AgentSession {
++					work,
+@@ -4796 +4806 @@ export class AgentSession {
+-					streamFn: this.agent.streamFunction,
++					streamFn: this._getSummarizationStreamFunction(work),
+diff --git a/packages/coding-agent/src/core/sdk.ts b/packages/coding-agent/src/core/sdk.ts
+index 86b08214c24c2c177096d74e580b63c196fca2bf..9ebc7ad1fff91d60baab36244b627c7200956b94 100644
+--- a/packages/coding-agent/src/core/sdk.ts
++++ b/packages/coding-agent/src/core/sdk.ts
+@@ -2 +2,7 @@ import { join } from "node:path";
+-import { Agent, type AgentMessage, setDefaultStreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
++import {
++	Agent,
++	type AgentMessage,
++	type StreamFn,
++	setDefaultStreamFn,
++	type ThinkingLevel,
++} from "@earendil-works/pi-agent-core";
+@@ -19,0 +26 @@ import { getDefaultSessionDir, SessionManager } from "./session-manager.ts";
++import type { SessionWorkHandle } from "./session-work.ts";
+@@ -346,0 +354 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
++		work?: SessionWorkHandle,
+@@ -351 +359,4 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-			return runner.emitBeforeProviderRequest(payload, extensionRunnerRef.getDispatchSource?.(runner, signal));
++			return runner.emitBeforeProviderRequest(
++				payload,
++				work ? runner.getDispatchSource(work) : extensionRunnerRef.getDispatchSource?.(runner, signal),
++			);
+@@ -358 +369 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-				extensionRunnerRef.getDispatchSource?.(runner, signal),
++				work ? runner.getDispatchSource(work) : extensionRunnerRef.getDispatchSource?.(runner, signal),
+@@ -366 +377 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-				extensionRunnerRef.getDispatchSource?.(runner, signal),
++				work ? runner.getDispatchSource(work) : extensionRunnerRef.getDispatchSource?.(runner, signal),
+@@ -371,2 +382,6 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-	const buildRequestOptions = (options: ModelsSimpleStreamOptions = {}): ModelsSimpleStreamOptions => {
+-		const requestCallbacks = options.signal ? createProviderCallbacks(options.signal) : providerCallbacks;
++	const buildRequestOptions = (
++		options: ModelsSimpleStreamOptions = {},
++		work?: SessionWorkHandle,
++	): ModelsSimpleStreamOptions => {
++		const requestCallbacks =
++			work || options.signal ? createProviderCallbacks(options.signal, work) : providerCallbacks;
+@@ -378 +393,3 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-			? extensionRunnerRef.getDispatchSource?.(headerRunner, options.signal)
++			? work
++				? headerRunner.getDispatchSource(work)
++				: extensionRunnerRef.getDispatchSource?.(headerRunner, options.signal)
+@@ -415,11 +432,4 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-	const agent = new Agent({
+-		initialState: {
+-			systemPrompt: "",
+-			model,
+-			thinkingLevel,
+-			tools: [],
+-			messages: existingSession.messages,
+-		},
+-		convertToLlm: convertToLlmWithBlockImages,
+-		streamFn: async (model, context, options) => {
+-			const requestOptions = buildRequestOptions(options);
++	const createStreamFunction =
++		(work?: SessionWorkHandle): StreamFn =>
++		async (model, context, options) => {
++			const requestOptions = buildRequestOptions(options, work);
+@@ -438,0 +449,9 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
++		};
++
++	const agent = new Agent({
++		initialState: {
++			systemPrompt: "",
++			model,
++			thinkingLevel,
++			tools: [],
++			messages: existingSession.messages,
+@@ -439,0 +459,2 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
++		convertToLlm: convertToLlmWithBlockImages,
++		streamFn: createStreamFunction(),
+@@ -454 +475,4 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-	markRuntimeStreamFunction(agent.streamFunction, modelRuntime);
++	const runtimeStream = agent.streamFunction;
++	markRuntimeStreamFunction(runtimeStream, modelRuntime);
++	extensionRunnerRef.bindSummarizationStream = (streamFn, work) =>
++		streamFn === runtimeStream ? createStreamFunction(work) : streamFn;
+diff --git a/packages/coding-agent/test/sdk-summary-dispatch-work.test.ts b/packages/coding-agent/test/sdk-summary-dispatch-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3f5c3530bb44cc0c28dd115105303c0c717e8d2
+--- /dev/null
++++ b/packages/coding-agent/test/sdk-summary-dispatch-work.test.ts
+@@ -0,0 +1,384 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import {
++	createAssistantMessageEventStream,
++	fauxAssistantMessage,
++	type ModelsSimpleStreamOptions,
++	normalizeContext,
++	type SimpleStreamOptions,
++} from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import type { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { createAgentSession } from "../src/core/sdk.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import type { SessionWorkHandle } from "../src/core/session-work.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("SDK summary request admission inheritance", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(
++		factory: ExtensionFactory = () => {},
++		bind = true,
++		beforeReply?: (options?: SimpleStreamOptions) => Promise<void>,
++	) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-sdk-summary-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const model = {
++			...getModel("openai", "gpt-4o")!,
++			provider: "summary-work",
++			id: "summary",
++			contextWindow: 65536,
++			maxTokens: 8192,
++		};
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory({ [model.provider]: { type: "api_key", key: "test-key" } }),
++			modelsPath: null,
++			allowModelNetwork: false,
++		});
++		let providerCalls = 0;
++		const received: Array<SimpleStreamOptions | undefined> = [];
++		modelRuntime.registerProvider(model.provider, {
++			api: model.api,
++			headers: { "x-base": "retained" },
++			streamSimple: (requestModel, _context, options) => {
++				providerCalls++;
++				received.push(options);
++				const stream = createAssistantMessageEventStream();
++				const message = {
++					...fauxAssistantMessage("owned SDK summary"),
++					api: requestModel.api,
++					provider: requestModel.provider,
++					model: requestModel.id,
++				};
++				const send = () => stream.push({ type: "done", reason: "stop", message });
++				if (beforeReply) {
++					void beforeReply(options).then(send, (error: unknown) =>
++						stream.push({
++							type: "error",
++							reason: "error",
++							error: { ...message, stopReason: "error", errorMessage: String(error) },
++						}),
++					);
++				} else queueMicrotask(send);
++				return stream;
++			},
++		});
++		cleanups.push(() => modelRuntime.unregisterProvider(model.provider));
++		const requests: ModelsSimpleStreamOptions[] = [];
++		const original = modelRuntime.streamSimple.bind(modelRuntime);
++		vi.spyOn(modelRuntime, "streamSimple").mockImplementation((current, context, options) => {
++			requests.push(options ?? {});
++			return original(current, context, options);
++		});
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const { session } = await createAgentSession({
++			cwd,
++			agentDir: cwd,
++			model,
++			modelRuntime,
++			settingsManager: SettingsManager.inMemory({
++				compaction: { keepRecentTokens: 1, reserveTokens: 100 },
++				retry: { enabled: false },
++				cacheWarming: "off",
++			}),
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			resourceLoader: createTestResourceLoader({
++				extensionsResult: { extensions: [extension], errors: [], runtime },
++			}),
++		});
++		cleanups.push(() => session.dispose());
++		const ids: string[] = [];
++		for (const text of ["first", "second"]) {
++			ids.push(session.sessionManager.appendMessage({ role: "user", content: text, timestamp: 1 }));
++			ids.push(
++				session.sessionManager.appendMessage({
++					...fauxAssistantMessage(`${text} response`),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				}),
++			);
++		}
++		session.refreshContext();
++		if (bind) {
++			const owner = session.sessionWork.registerOwner("test-summary-dispatch", "managed");
++			observeExtensionDispatchWork(runtime, owner);
++			observeExtensionHandlerWork(runtime, owner);
++		}
++		const errors: string[] = [];
++		session.extensionRunner.onError((error) => errors.push(error.error));
++		return { session, model, ids, requests, received, errors, providerCalls: () => providerCalls };
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each(["manual", "tree"] as const)(
++		"keeps accepted %s summary headers owned after close through native persistence",
++		async (kind) => {
++			const entered = barrier();
++			const release = barrier();
++			const counts: number[] = [];
++			const { session, ids, requests, received, errors, providerCalls } = await createSession((pi) => {
++				pi.on("session_before_compact", () => {
++					session.sessionWork.close();
++				});
++				pi.on("session_before_tree", () => {
++					session.sessionWork.close();
++				});
++				pi.on("before_provider_headers", async (event) => {
++					counts.push(session.sessionWork.snapshot().task);
++					entered.resolve();
++					await release.promise;
++					event.headers["x-owned"] = "summary";
++				});
++			});
++			const before = readFileSync(session.sessionFile!, "utf8");
++			const operation = kind === "manual" ? session.compact() : session.navigateTree(ids[0], { summarize: true });
++			await Promise.race([
++				entered.promise,
++				operation.then(() => {
++					throw new Error("Summary exited before headers");
++				}),
++			]);
++			try {
++				expect(counts).toEqual([3]);
++				expect(providerCalls()).toBe(0);
++				expect(session.sessionWork.snapshot().task).toBe(3);
++				expect(readFileSync(session.sessionFile!, "utf8")).toBe(before);
++				await expect(session.compact()).rejects.toThrow("admission is closed");
++				await expect(session.navigateTree(ids[0])).rejects.toThrow("admission is closed");
++			} finally {
++				release.resolve();
++			}
++			await operation;
++			expect(errors).toEqual([]);
++			const expectedRequests = kind === "manual" ? 2 : 1;
++			expect(providerCalls()).toBe(expectedRequests);
++			expect(counts).toEqual(Array(expectedRequests).fill(3));
++			for (const options of received)
++				expect(options?.headers).toMatchObject({ "x-base": "retained", "x-owned": "summary" });
++			for (const options of requests) {
++				expect(options.sessionId).not.toBe(session.sessionId);
++				expect(options.cacheRetention).toBe("none");
++				for (const key of ["onPayload", "onResponse", "onProviderStreamEvent"] as const)
++					expect(options[key]).toBeUndefined();
++			}
++			expect(readFileSync(session.sessionFile!, "utf8")).toContain("owned SDK summary");
++			expectFinished(session);
++		},
++	);
++
++	it("carries the explicitly admitted automatic compaction parent into the SDK request", async () => {
++		const counts: Array<{ task: number; continuation: number }> = [];
++		const { session, errors } = await createSession((pi) => {
++			pi.on("session_before_compact", () => {
++				session.sessionWork.close();
++			});
++			pi.on("before_provider_headers", () => {
++				counts.push(session.sessionWork.snapshot());
++			});
++		});
++		const owner = session.sessionWork.registerOwner("test-auto-parent", "managed");
++		const work = owner.begin("continuation");
++		const internal = session as unknown as {
++			_runAutoCompaction(reason: "threshold", willRetry: boolean, work: SessionWorkHandle): Promise<boolean>;
++		};
++		try {
++			await internal._runAutoCompaction("threshold", false, work);
++		} finally {
++			work.finish();
++		}
++		expect(counts).toEqual([
++			expect.objectContaining({ task: 2, continuation: 1 }),
++			expect.objectContaining({ task: 2, continuation: 1 }),
++		]);
++		expect(errors).toEqual([]);
++		expect(session.sessionManager.getEntries().some((entry) => entry.type === "compaction")).toBe(true);
++		expectFinished(session);
++	});
++
++	it("keeps error reporting and later summary-header handlers under the same admission", async () => {
++		const counts: number[] = [];
++		const { session, ids, errors } = await createSession((pi) => {
++			pi.on("before_provider_headers", () => {
++				session.sessionWork.close();
++				throw new Error("header failed");
++			});
++			pi.on("before_provider_headers", (event) => {
++				counts.push(session.sessionWork.snapshot().task);
++				event.headers["x-later"] = "merged";
++			});
++		});
++		session.extensionRunner.onError(() => {
++			counts.push(session.sessionWork.snapshot().task);
++		});
++		await session.navigateTree(ids[0], { summarize: true });
++		expect(errors).toEqual(["header failed"]);
++		expect(counts).toEqual([2, 3]);
++		expectFinished(session);
++	});
++
++	it("does not let a stream with only the summary cancellation signal borrow the summary admission", async () => {
++		const entered = barrier();
++		const release = barrier();
++		let first = true;
++		const { session, model, ids, requests, providerCalls } = await createSession((pi) => {
++			pi.on("before_provider_headers", async () => {
++				if (!first) return;
++				first = false;
++				entered.resolve();
++				await release.promise;
++			});
++		});
++		const operation = session.navigateTree(ids[0], { summarize: true });
++		await Promise.race([
++			entered.promise,
++			operation.then(() => {
++				throw new Error("Missing summary headers");
++			}),
++		]);
++		try {
++			session.sessionWork.close();
++			const foreign = await session.agent.streamFunction(model, normalizeContext({ messages: [] }), {
++				signal: requests[0].signal,
++			});
++			expect(await foreign.result()).toMatchObject({
++				stopReason: "error",
++				errorMessage: expect.stringContaining("admission is closed"),
++			});
++			expect(providerCalls()).toBe(0);
++			expect(session.sessionWork.snapshot().task).toBe(3);
++		} finally {
++			release.resolve();
++			await operation;
++		}
++		expect(providerCalls()).toBe(1);
++		expectFinished(session);
++	});
++
++	it("rejects an expired saved header source while a later summary is still admitted", async () => {
++		const entered = barrier();
++		const release = barrier();
++		let hold = false;
++		const { session, model, ids, requests } = await createSession((pi) => {
++			pi.on("before_provider_headers", async () => {
++				if (hold) {
++					entered.resolve();
++					await release.promise;
++				}
++			});
++		});
++		await session.navigateTree(ids[0], { summarize: true });
++		const saved = requests[0].transformHeaders!;
++		for (const text of ["later one", "later two"]) {
++			session.sessionManager.appendMessage({ role: "user", content: text, timestamp: 2 });
++			session.sessionManager.appendMessage({
++				...fauxAssistantMessage(text),
++				api: model.api,
++				provider: model.provider,
++				model: model.id,
++			});
++		}
++		session.refreshContext();
++		hold = true;
++		const operation = session.compact();
++		await Promise.race([
++			entered.promise,
++			operation.then(() => {
++				throw new Error("Missing later headers");
++			}),
++		]);
++		try {
++			session.sessionWork.close();
++			await expect(saved({})).rejects.toThrow("handle is stale");
++			expect(session.sessionWork.snapshot().task).toBe(3);
++		} finally {
++			release.resolve();
++			await operation;
++		}
++		expectFinished(session);
++	});
++
++	it("holds the summary root until the provider stream actually finishes", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const { session, ids } = await createSession(
++			() => {},
++			true,
++			async () => {
++				entered.resolve();
++				await release.promise;
++			},
++		);
++		const operation = session.navigateTree(ids[0], { summarize: true });
++		await Promise.race([
++			entered.promise,
++			operation.then(() => {
++				throw new Error("Missing provider stream");
++			}),
++		]);
++		session.sessionWork.close();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await operation;
++		expectFinished(session);
++	});
++
++	it("keeps custom stream behavior and absent callbacks unchanged", async () => {
++		const { session, ids, requests } = await createSession();
++		const original = session.agent.streamFunction;
++		const custom = vi.fn(original);
++		session.agent.streamFunction = custom;
++		await session.navigateTree(ids[0], { summarize: true });
++		expect(custom).toHaveBeenCalledOnce();
++		expect(requests).toHaveLength(1);
++		expect(requests[0].onPayload).toBeUndefined();
++		expect(requests[0].onResponse).toBeUndefined();
++		expect(requests[0].onProviderStreamEvent).toBeUndefined();
++		expectFinished(session);
++	});
++
++	it("preserves unbound SDK summaries without claiming complete background coverage", async () => {
++		const seen: number[] = [];
++		const { session, ids, providerCalls } = await createSession((pi) => {
++			pi.on("before_provider_headers", () => {
++				seen.push(session.sessionWork.snapshot().task);
++			});
++		}, false);
++		await session.navigateTree(ids[0], { summarize: true });
++		expect(seen).toEqual([1]);
++		expect(providerCalls()).toBe(1);
++		expectFinished(session);
++	});
++});
