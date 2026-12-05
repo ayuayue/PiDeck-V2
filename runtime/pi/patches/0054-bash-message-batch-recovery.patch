@@ -1,0 +1,270 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index b34caee2a4612ff51bc89186fb7796b984833309..75cf386e824616b3d7af97084d42d345c42d92a9 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -4696,3 +4696 @@ export class AgentSession {
+-		for (const bashMessage of this._pendingBashMessages) {
+-			this._appendBashMessage(bashMessage);
+-		}
++		const pending = this._pendingBashMessages;
+@@ -4699,0 +4698,11 @@ export class AgentSession {
++		let next = 0;
++		try {
++			while (next < pending.length) {
++				const bashMessage = pending[next++];
++				this._appendBashMessage(bashMessage);
++			}
++		} catch (error) {
++			// A failed append may already be saved; retain only messages never attempted.
++			this._pendingBashMessages = pending.slice(next).concat(this._pendingBashMessages);
++			throw error;
++		}
+diff --git a/packages/coding-agent/test/agent-session-bash-batch-recovery.test.ts b/packages/coding-agent/test/agent-session-bash-batch-recovery.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67fbcf770e3845525571ca7ec3ee227d863cc71f
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-bash-batch-recovery.test.ts
+@@ -0,0 +1,243 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { BashResult } from "../src/core/bash-executor.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++const bashResult: BashResult = { output: "output", exitCode: 0, cancelled: false, truncated: false };
++
++describe("AgentSession Bash-message batch recovery", () => {
++	const cleanups: Array<() => void> = [];
++	const releases: Array<() => void> = [];
++	const inputs: Promise<unknown>[] = [];
++
++	afterEach(async () => {
++		vi.restoreAllMocks();
++		while (releases.length) releases.pop()?.();
++		await Promise.allSettled(inputs.splice(0));
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(commands = ["first", "second", "third"]) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-bash-batch-recovery-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const entered = Promise.withResolvers<void>();
++		const release = Promise.withResolvers<void>();
++		releases.push(release.resolve);
++		let starts = 0;
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(
++			(pi) => {
++				pi.on("before_agent_start", async () => {
++					if (++starts !== 1) return;
++					entered.resolve();
++					await release.promise;
++				});
++			},
++			cwd,
++			createEventBus(),
++			runtime,
++		);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const manager = SessionManager.create(cwd, join(cwd, "sessions"));
++		manager.appendMessage({ role: "user", content: [{ type: "text", text: "existing" }], timestamp: 1 });
++		let calls = 0;
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: (currentModel) => {
++					calls++;
++					const stream = createAssistantMessageEventStream();
++					queueMicrotask(() =>
++						stream.push({
++							type: "done",
++							reason: "stop",
++							message: {
++								...fauxAssistantMessage("done"),
++								api: currentModel.api,
++								provider: currentModel.provider,
++								model: currentModel.id,
++							},
++						}),
++					);
++					return stream;
++				},
++			}),
++			cwd,
++			sessionManager: manager,
++			settingsManager: SettingsManager.inMemory(),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		const result = session.prompt("failed request").then(
++			() => undefined,
++			(error: unknown) => error,
++		);
++		inputs.push(result);
++		await entered.promise;
++		for (const command of commands) {
++			if (command === "second") {
++				await session.executeBash(command, undefined, { operations: { exec: async () => ({ exitCode: 0 }) } });
++			} else session.recordBashResult(command, bashResult);
++		}
++		return { session, release, result, calls: () => calls };
++	}
++
++	function saved(session: AgentSession) {
++		return SessionManager.open(session.sessionFile!)
++			.getBranch()
++			.flatMap((entry) =>
++				entry.type === "message" && entry.message.role === "bashExecution" ? [entry.message.command] : [],
++			);
++	}
++
++	function expectStopped(session: AgentSession, notifications: number, pending: boolean) {
++		expect(session.isIdle).toBe(true);
++		expect(session.isBashRunning).toBe(false);
++		expect(session.hasPendingBashMessages).toBe(pending);
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: notifications,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each([1, 2])("does not retry the successful prefix or failed append %s on the next real run", async (failAt) => {
++		const { session, release, result, calls } = await createSession();
++		const failure = new Error("Bash append failed");
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		const attempted: string[] = [];
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			if (message.role === "bashExecution") {
++				attempted.push(message.command);
++				if (attempted.length === failAt) throw failure;
++			}
++			return append(message);
++		});
++		release.resolve();
++		expect(await result).toBe(failure);
++		expectStopped(session, 4 - failAt, true);
++		expect(calls()).toBe(0);
++		await session.prompt("recovery request");
++		expect(attempted).toEqual(["first", "second", "third"]);
++		expect(saved(session)).toEqual(failAt === 1 ? ["second", "third"] : ["first", "third"]);
++		expectStopped(session, 1, false);
++		expect(calls()).toBe(1);
++	});
++
++	it("does not replay an append that saved to native history before throwing", async () => {
++		const { session, release, result, calls } = await createSession();
++		const failure = new Error("saved Bash append failed");
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		const attempted: string[] = [];
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			const entryId = append(message);
++			if (message.role === "bashExecution") {
++				attempted.push(message.command);
++				if (attempted.length === 2) throw failure;
++			}
++			return entryId;
++		});
++		release.resolve();
++		expect(await result).toBe(failure);
++		expect(saved(session)).toEqual(["first", "second"]);
++		expectStopped(session, 2, true);
++		await session.prompt("recovery request");
++		expect(attempted).toEqual(["first", "second", "third"]);
++		expect(saved(session)).toEqual(["first", "second", "third"]);
++		// The throwing append never acknowledged its saved entry to the work owner.
++		expectStopped(session, 1, false);
++		expect(calls()).toBe(1);
++	});
++
++	it("keeps the older untouched suffix ahead of results queued during the failed batch", async () => {
++		const { session, release, result } = await createSession();
++		const failure = new Error("second append failed");
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		const attempted: string[] = [];
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			if (message.role === "bashExecution") {
++				attempted.push(message.command);
++				if (attempted.length === 1) session.recordBashResult("fourth", bashResult);
++				if (attempted.length === 2) throw failure;
++			}
++			return append(message);
++		});
++		release.resolve();
++		expect(await result).toBe(failure);
++		expectStopped(session, 3, true);
++		await session.prompt("recovery request");
++		expect(attempted).toEqual(["first", "second", "third", "fourth"]);
++		expect(saved(session)).toEqual(["first", "third", "fourth"]);
++		expectStopped(session, 1, false);
++	});
++
++	it("keeps the remaining suffix across consecutive failures without replaying attempted results", async () => {
++		const { session, release, result, calls } = await createSession(["first", "second", "third", "fourth"]);
++		const secondFailure = new Error("second append failed");
++		const thirdFailure = new Error("third append failed");
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		const attempted: string[] = [];
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			if (message.role === "bashExecution") {
++				attempted.push(message.command);
++				if (attempted.length === 2) throw secondFailure;
++				if (attempted.length === 3) throw thirdFailure;
++			}
++			return append(message);
++		});
++		release.resolve();
++		expect(await result).toBe(secondFailure);
++		await expect(session.prompt("second failed request")).rejects.toBe(thirdFailure);
++		expectStopped(session, 3, true);
++		expect(calls()).toBe(0);
++		await session.prompt("recovery request");
++		expect(attempted).toEqual(["first", "second", "third", "fourth"]);
++		expect(saved(session)).toEqual(["first", "fourth"]);
++		expectStopped(session, 2, false);
++		expect(calls()).toBe(1);
++	});
++
++	it("retains the untouched suffix and unknown append after close without opening new admission", async () => {
++		const { session, release, result, calls } = await createSession();
++		const failure = new Error("closed append failed");
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		const attempted: string[] = [];
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			if (message.role === "bashExecution") {
++				attempted.push(message.command);
++				if (attempted.length === 2) throw failure;
++			}
++			return append(message);
++		});
++		session.sessionWork.close();
++		release.resolve();
++		expect(await result).toBe(failure);
++		expectStopped(session, 2, true);
++		session.clearQueue();
++		session.abortBash();
++		await expect(session.prompt("late")).rejects.toThrow("admission is closed");
++		expect(attempted).toEqual(["first", "second"]);
++		expect(saved(session)).toEqual(["first"]);
++		expectStopped(session, 2, true);
++		expect(calls()).toBe(0);
++	});
++});
