@@ -1,0 +1,432 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index b4ffb086c931a3715a23127b417d9089fa99606f..d5fe46a25f67368651c0d5e38660e45c07c48f6d 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -516,0 +517 @@ export class AgentSession {
++	private readonly _settingsWork: SessionWorkOwner;
+@@ -604,0 +606 @@ export class AgentSession {
++		this._settingsWork = this.sessionWork.registerOwner("agent-session-settings", "managed");
+@@ -1637,2 +1639,7 @@ export class AgentSession {
+-		this.settingsManager.setCacheWarmingMode(mode);
+-		this._cacheWarmer?.onModeChanged();
++		const work = this._settingsWork.begin("task");
++		try {
++			this.settingsManager.setCacheWarmingMode(mode);
++			this._cacheWarmer?.onModeChanged();
++		} finally {
++			work.finish();
++		}
+@@ -1883 +1890,6 @@ export class AgentSession {
+-		this._scopedModels = scopedModels;
++		const work = this._settingsWork.begin("task");
++		try {
++			this._scopedModels = scopedModels;
++		} finally {
++			work.finish();
++		}
+@@ -3111,2 +3123,7 @@ export class AgentSession {
+-		this.agent.steeringMode = mode;
+-		this.settingsManager.setSteeringMode(mode);
++		const work = this._settingsWork.begin("task");
++		try {
++			this.agent.steeringMode = mode;
++			this.settingsManager.setSteeringMode(mode);
++		} finally {
++			work.finish();
++		}
+@@ -3120,2 +3137,7 @@ export class AgentSession {
+-		this.agent.followUpMode = mode;
+-		this.settingsManager.setFollowUpMode(mode);
++		const work = this._settingsWork.begin("task");
++		try {
++			this.agent.followUpMode = mode;
++			this.settingsManager.setFollowUpMode(mode);
++		} finally {
++			work.finish();
++		}
+@@ -3660 +3682,6 @@ export class AgentSession {
+-		this.settingsManager.setCompactionEnabled(enabled);
++		const work = this._settingsWork.begin("task");
++		try {
++			this.settingsManager.setCompactionEnabled(enabled);
++		} finally {
++			work.finish();
++		}
+@@ -4271 +4298,6 @@ export class AgentSession {
+-		this.settingsManager.setRetryEnabled(enabled);
++		const work = this._settingsWork.begin("task");
++		try {
++			this.settingsManager.setRetryEnabled(enabled);
++		} finally {
++			work.finish();
++		}
+diff --git a/packages/coding-agent/test/agent-session-settings-work.test.ts b/packages/coding-agent/test/agent-session-settings-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..36ce1007c0b5a5924a5594aff91e124a3d37c68d
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-settings-work.test.ts
+@@ -0,0 +1,364 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++type Operation = "cache" | "scoped" | "steering" | "followUp" | "compaction" | "retry";
++type ScopedModels = Parameters<AgentSession["setScopedModels"]>[0];
++const operations: Operation[] = ["cache", "scoped", "steering", "followUp", "compaction", "retry"];
++const persistedOperations = ["cache", "steering", "followUp", "compaction", "retry"] as const;
++
++function perform(session: AgentSession, operation: Operation, models: ScopedModels): unknown {
++	switch (operation) {
++		case "cache":
++			return session.setCacheWarmingMode("off");
++		case "scoped":
++			return session.setScopedModels(models);
++		case "steering":
++			return session.setSteeringMode("all");
++		case "followUp":
++			return session.setFollowUpMode("all");
++		case "compaction":
++			return session.setAutoCompactionEnabled(false);
++		case "retry":
++			return session.setAutoRetryEnabled(false);
++	}
++}
++
++function observeSettings(session: AgentSession, before: (operation: Operation) => void) {
++	const settings = session.settingsManager;
++	const cache = settings.setCacheWarmingMode.bind(settings);
++	const steering = settings.setSteeringMode.bind(settings);
++	const followUp = settings.setFollowUpMode.bind(settings);
++	const compaction = settings.setCompactionEnabled.bind(settings);
++	const retry = settings.setRetryEnabled.bind(settings);
++	vi.spyOn(settings, "setCacheWarmingMode").mockImplementation((mode) => {
++		before("cache");
++		cache(mode);
++	});
++	vi.spyOn(settings, "setSteeringMode").mockImplementation((mode) => {
++		before("steering");
++		steering(mode);
++	});
++	vi.spyOn(settings, "setFollowUpMode").mockImplementation((mode) => {
++		before("followUp");
++		followUp(mode);
++	});
++	vi.spyOn(settings, "setCompactionEnabled").mockImplementation((enabled) => {
++		before("compaction");
++		compaction(enabled);
++	});
++	vi.spyOn(settings, "setRetryEnabled").mockImplementation((enabled) => {
++		before("retry");
++		retry(enabled);
++	});
++}
++
++function settingsState(session: AgentSession) {
++	return {
++		cache: session.settingsManager.getCacheWarmingMode(),
++		steering: session.agent.steeringMode,
++		savedSteering: session.settingsManager.getSteeringMode(),
++		followUp: session.agent.followUpMode,
++		savedFollowUp: session.settingsManager.getFollowUpMode(),
++		compaction: session.autoCompactionEnabled,
++		retry: session.autoRetryEnabled,
++		scoped: session.scopedModels,
++	};
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++describe("AgentSession synchronous settings work", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}, withWarmer = true) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-settings-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const load = async () => {
++			const runtime = createExtensionRuntime();
++			const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++			return { extensions: [extension], errors: [], runtime };
++		};
++		let result = await load();
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => result;
++		loader.reload = async () => {
++			result = await load();
++		};
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const warmer = {
++			status: { state: "inactive" as const },
++			cancel: vi.fn(),
++			onAgentSettled: vi.fn(),
++			onModeChanged: vi.fn(),
++			observeWork: vi.fn(),
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory({
++				cacheWarming: "idle",
++				steeringMode: "one-at-a-time",
++				followUpMode: "one-at-a-time",
++				compaction: { enabled: true },
++				retry: { enabled: true },
++			}),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++			cacheWarmer: withWarmer ? warmer : undefined,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		const models: ScopedModels = [{ model, thinkingLevel: "high" }];
++		return { session, warmer, models, loader };
++	}
++
++	function expectReleased(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-settings",
++			coverage: "managed",
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "session-core-and-extensions",
++			coverage: "unverified",
++		});
++	}
++
++	it.each(persistedOperations)(
++		"owns %s before the settings update and preserves synchronous results",
++		async (operation) => {
++			const { session, warmer, models } = await createSession();
++			const original = readFileSync(session.sessionFile!, "utf8");
++			const counts: Array<[Operation, number, boolean]> = [];
++			observeSettings(session, (kind) => counts.push([kind, session.sessionWork.snapshot().task, session.isIdle]));
++			const warmCounts: Array<[number, string]> = [];
++			warmer.onModeChanged.mockImplementation(() => {
++				warmCounts.push([session.sessionWork.snapshot().task, session.settingsManager.getCacheWarmingMode()]);
++			});
++			expect(perform(session, operation, models)).toBeUndefined();
++			expect(counts).toEqual([[operation, 1, true]]);
++			expect(warmCounts).toEqual(operation === "cache" ? [[1, "off"]] : []);
++			expect(settingsState(session)).toMatchObject({
++				[operation]:
++					operation === "cache" ? "off" : operation === "steering" || operation === "followUp" ? "all" : false,
++			});
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(original);
++			expectReleased(session);
++		},
++	);
++
++	it("preserves scoped-list identity, clearing and synchronous no-op behavior without model or settings work", async () => {
++		const { session, models } = await createSession();
++		const writes: Operation[] = [];
++		observeSettings(session, (operation) => writes.push(operation));
++		expect(session.setScopedModels(models)).toBeUndefined();
++		expect(session.scopedModels).toBe(models);
++		session.setScopedModels(models);
++		models.push({ model: models[0]!.model });
++		expect(session.scopedModels).toHaveLength(2);
++		const cleared: ScopedModels = [];
++		session.setScopedModels(cleared);
++		expect(session.scopedModels).toBe(cleared);
++		expect(writes).toEqual([]);
++		expectReleased(session);
++	});
++
++	for (const close of ["close", "dispose"] as const) {
++		it.each(operations)(`rejects %s before any mutation after ${close}`, async (operation) => {
++			const { session, warmer, models } = await createSession();
++			const before = settingsState(session);
++			const original = readFileSync(session.sessionFile!, "utf8");
++			const writes: Operation[] = [];
++			observeSettings(session, (kind) => writes.push(kind));
++			if (close === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(() => perform(session, operation, models)).toThrow("Session work admission is closed");
++			expect(settingsState(session)).toEqual(before);
++			expect(session.scopedModels).toBe(before.scoped);
++			expect(writes).toEqual([]);
++			expect(warmer.onModeChanged).not.toHaveBeenCalled();
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(original);
++			expectReleased(session);
++		});
++	}
++
++	it.each(persistedOperations)(
++		"releases %s when the settings callback throws without changing partial-mutation semantics",
++		async (operation) => {
++			const { session, warmer, models } = await createSession();
++			const before = settingsState(session);
++			const counts: number[] = [];
++			observeSettings(session, () => {
++				counts.push(session.sessionWork.snapshot().task);
++				throw new Error("settings failure");
++			});
++			expect(() => perform(session, operation, models)).toThrow("settings failure");
++			expect(counts).toEqual([1]);
++			expect(warmer.onModeChanged).not.toHaveBeenCalled();
++			expect(settingsState(session)).toEqual({
++				...before,
++				...(operation === "steering" ? { steering: "all" } : operation === "followUp" ? { followUp: "all" } : {}),
++			});
++			expectReleased(session);
++		},
++	);
++
++	it("retains the saved cache mode and releases work when reconciliation throws", async () => {
++		const { session, warmer } = await createSession();
++		const counts: number[] = [];
++		warmer.onModeChanged.mockImplementation(() => {
++			counts.push(session.sessionWork.snapshot().task);
++			throw new Error("warming failure");
++		});
++		expect(() => session.setCacheWarmingMode("off")).toThrow("warming failure");
++		expect(counts).toEqual([1]);
++		expect(session.settingsManager.getCacheWarmingMode()).toBe("off");
++		expectReleased(session);
++	});
++
++	it("counts nested settings independently through the outer cache reconciliation", async () => {
++		const { session, warmer } = await createSession();
++		const counts: Array<[Operation | "warmer", number]> = [];
++		observeSettings(session, (operation) => {
++			counts.push([operation, session.sessionWork.snapshot().task]);
++			if (operation === "cache") {
++				session.setSteeringMode("all");
++				counts.push([operation, session.sessionWork.snapshot().task]);
++			} else if (operation === "steering") session.setAutoRetryEnabled(false);
++		});
++		warmer.onModeChanged.mockImplementation(() => {
++			counts.push(["warmer", session.sessionWork.snapshot().task]);
++		});
++		session.setCacheWarmingMode("off");
++		expect(counts).toEqual([
++			["cache", 1],
++			["steering", 2],
++			["retry", 3],
++			["cache", 1],
++			["warmer", 1],
++		]);
++		expectReleased(session);
++	});
++
++	for (const close of ["close", "dispose"] as const) {
++		it.each(persistedOperations)(
++			`finishes accepted %s after ${close} inside the original settings call`,
++			async (operation) => {
++				const { session, warmer, models } = await createSession();
++				const counts: number[] = [];
++				observeSettings(session, () => {
++					counts.push(session.sessionWork.snapshot().task);
++					if (close === "close") session.sessionWork.close();
++					else session.dispose();
++					counts.push(session.sessionWork.snapshot().task);
++				});
++				const warming: number[] = [];
++				warmer.onModeChanged.mockImplementation(() => {
++					warming.push(session.sessionWork.snapshot().task);
++				});
++				expect(perform(session, operation, models)).toBeUndefined();
++				expect(counts).toEqual([1, 1]);
++				expect(warming).toEqual(operation === "cache" ? [1] : []);
++				expect(() => session.setAutoRetryEnabled(true)).toThrow("Session work admission is closed");
++				expectReleased(session);
++			},
++		);
++	}
++
++	it("does not release an asynchronous event parent when nested settings finish or abort is requested", async () => {
++		let release!: () => void;
++		const pending = new Promise<void>((resolve) => {
++			release = resolve;
++		});
++		const counts: number[] = [];
++		const { session, models } = await createSession((pi) => {
++			pi.on("session_info_changed", async () => {
++				for (const operation of operations) {
++					counts.push(session.sessionWork.snapshot().task);
++					perform(session, operation, models);
++					counts.push(session.sessionWork.snapshot().task);
++				}
++				await pending;
++			});
++		});
++		const children: number[] = [];
++		observeSettings(session, () => {
++			children.push(session.sessionWork.snapshot().task);
++		});
++		session.setSessionName("settings parent");
++		await flushEvents();
++		expect(counts).toEqual(Array.from({ length: 12 }, () => 1));
++		expect(children).toEqual([2, 2, 2, 2, 2]);
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release();
++		await flushEvents();
++		expectReleased(session);
++	});
++
++	it("keeps accepted cache-owner work after the synchronous setting returns", async () => {
++		const { session, warmer } = await createSession();
++		const owner = session.sessionWork.registerOwner("test-cache-lifetime", "managed");
++		let finish!: () => void;
++		warmer.onModeChanged.mockImplementation(() => {
++			const work = owner.begin("task");
++			finish = () => work.finish();
++		});
++		session.setCacheWarmingMode("off");
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		finish();
++		expectReleased(session);
++	});
++
++	it("preserves setting changes across reload and allows cache policy changes without a warmer", async () => {
++		const { session, models } = await createSession(() => {}, false);
++		for (const operation of operations) perform(session, operation, models);
++		const before = settingsState(session);
++		await session.reload();
++		expect(settingsState(session)).toEqual(before);
++		expect(session.scopedModels).toBe(models);
++		expect(session.setCacheWarmingMode("off")).toBeUndefined();
++		expectReleased(session);
++	});
++});
