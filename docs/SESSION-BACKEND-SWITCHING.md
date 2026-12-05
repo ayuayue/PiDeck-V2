@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据、分段历史投影、普通会话只读加载及待处理事务核验、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查、旧 pi 原生历史首次接入逻辑分段，以及 pi 压缩/编辑后的只读模型上下文投影及其与完整 journal 核对后的交接生成、已有压缩/编辑/扩展上下文的首次导入、当前 pi 分段原生追加历史的同步、全新 pi 目标的内部启动绑定、一次投递的原生请求确认、确认后终态投影及显式离线原生历史核对，并在 pi 启动及发送前检查当前模型的图片能力声明，另已提供 CodeBuddy 启动作用域冻结、私有 ACP 新建与原生新文件绑定、独占输入围栏、一次投递传输原语、领域发送、原生用户请求确认、匹配原生终态后的完整显示投影、显式离线原生核对，以及持有运行句柄时的发送器退役与退出证明；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载及待处理事务核验、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查、旧 pi 原生历史首次接入逻辑分段，以及 pi 压缩/编辑后的只读模型上下文投影及其与完整 journal 核对后的交接生成、已有压缩/编辑/扩展上下文的首次导入、当前 pi 分段原生追加历史的同步、全新 pi 目标的内部启动绑定、一次投递的原生请求确认、确认后终态投影及显式离线原生历史核对，并在 pi 启动及发送前检查当前模型的图片能力声明，另已提供 CodeBuddy 启动作用域冻结、私有 ACP 新建与原生新文件绑定、独占输入围栏、一次投递传输原语、领域发送、原生用户请求确认、匹配原生终态后的完整显示投影、显式离线原生核对，以及持有运行句柄时的发送器退役与退出证明、显式权限处理器下的 CodeBuddy 请求/选项核验与专用回复通道；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -343,7 +343,11 @@ CodeBuddy 新增 [`session_continuation_codebuddy_plan.go`](../internal/workbenc
 
 CodeBuddy 空会话可能只创建零字节文件，或仅写 `session-meta`；启动器允许这两种情况，元数据存在时校验 session ID 与可用的 cwd，拒绝已有消息及未知记录。发布 `target_ready` 前再次核对源状态、配置作用域和目标文件观察并取得目标写锁。失败时等待目标进程退出，超时保留运行句柄；不释放源/目标写锁、不自动重建或发送 prompt，也不自行补写原生头。新建响应、实际子进程 cwd 与新文件出现共同支持启动绑定，不代表空文件自带身份头，更不证明原生 CLI 已能列出或恢复它。目标实际模型的图片处理、终态保存和 CLI 恢复实机验收仍待实现。
 
-[`acp_continuation.go`](../internal/workbench/acp_continuation.go) 与 [`acp_continuation_prompt.go`](../internal/workbench/acp_continuation_prompt.go) 已接入该私有启动连接的输入预留。取得真实目标绑定后固定连接、native ID 和运行代次；普通 call、通知及直接写入在实际输入处受围栏约束，已开始准备但尚未写入的普通请求也不能越过预留。首条 prompt 前的任何原生消息使预留失效；发送后只放行同 native ID 的合法更新，匹配响应由私有调用接收。重复/无归属/畸形响应、其他会话更新、权限及宿主工具请求均保守拒绝；权限与宿主工具的运行适配尚未接入，不自动批准或合成结果。
+[`acp_continuation.go`](../internal/workbench/acp_continuation.go) 与 [`acp_continuation_prompt.go`](../internal/workbench/acp_continuation_prompt.go) 已接入该私有启动连接的输入预留。取得真实目标绑定后固定连接、native ID 和运行代次；普通 call、通知及直接写入在实际输入处受围栏约束，已开始准备但尚未写入的普通请求也不能越过预留。首条 prompt 前的任何原生消息使预留失效；发送后只放行同 native ID 的合法更新，匹配响应由私有调用接收。重复/无归属/畸形响应、其他会话更新及宿主工具请求均保守拒绝。权限请求仅在本次领域发送显式提供专属处理器时接入下述通道；默认入口仍拒绝，不沿用其他后端的批准或普通 ACP hooks。
+
+[`acp_continuation_permission.go`](../internal/workbench/acp_continuation_permission.go) 为 `sendWithPermission` 提供本次 prompt 所属的权限通道。请求必须属于固定 native ID，带非空 tool ID、唯一选项 ID 及已知的 allow/reject once/always 类型；最多串行处理 128 个请求，每个最多 32 个选项，同一请求 ID 不得重复，同时只能有一个未决请求。只有处理器明确选择原请求提供的 option ID 才发送 selected；空选择只发送 cancelled，处理器错误或未知选项封连接并保留未知投递。未决权限期间收到 prompt 终止响应、并发权限、外来消息或无归属宿主请求均拒绝，不能跳过待决批准生成完成事实。
+
+权限回复复用本次发送的总预算和输入串行区，在实际写入前重查当前 owner、输入撤销、未决 ID、终止状态和取消；阻塞/短写不能补写或重发 prompt。`retire` 在安排 stdin 关闭前同步撤销输入权限，堵住退役门禁关闭与管道实际关闭之间的回调窗口。处理器收到独立请求副本及 `Done`/context；取消、断线、输入失效或退役后结束等待，迟到回调只进入废弃的本地结果槽，不再拥有原生写入权。调用方仍须按逻辑会话和代次绑定权限 UI 并通过 `cx.Post` 回到图；本轮只接内部运行链，尚未开放普通 UI。发送器等待期间仍持有 writer，处理器不得重入 writer 或调用重入该锁的存储操作；忽略取消的 UI 回调可暂存活，但不会阻塞发送活动收尾或进程退出证明，也不能代表原生任务仍在执行。该通道不改写目标权限配置、不自动选择 allow，也不处理宿主文件/终端请求。
 
 一次投递先把冻结交接文本、当前请求及完整图片序列化为独立记录，再持输入写入权执行调用方的持久 `sending` 申请及源/目标重验。申请失败不写入，围栏保留；申请成功即消耗本次许可，随后取消、事件失效、阻塞/短写或断线都不能复用或补发。成功与失败均保留普通输入围栏，连接退役不等于进程退出，也不释放源/目标写锁。该传输原语仅识别匹配响应的已知 `stopReason`，不把 ACP 终止响应当作原生 user entry 确认，不设置 `accepted/completed`、清除 pending 或改写原生历史；领域层的原生请求核对与终态保存另见下文。
 
@@ -365,7 +369,7 @@ CodeBuddy 空会话可能只创建零字节文件，或仅写 `session-meta`；�
 
 离线保存沿用相同 journal/blob 前缀核对与同步顺序；已同步快照、已发布分段引用或 completed 后中断时可只补元数据，不能重复行、覆盖冲突、截断半写记录或修补缺失 blob。退出证明丢失、作用域或文件变化立即返回错误，已同步的证据保留；成功和失败均不释放 writer、不改写原生记录或附件，也不重发请求。
 
-[`session_continuation_codebuddy_retire.go`](../internal/workbench/session_continuation_codebuddy_retire.go) 新增活句柄的 `retire` 与被动 `senderStopped` 检查。发送和终态保存从进入到退出（包含管道关闭后的元数据收尾）都登记运行活动；退役先永久关闭新活动入口，再关闭该私有进程的 stdin 打断持有 client 锁的阻塞写，沿用现有停止逻辑等待子进程回收。退役等待最多 6 秒，只有 `exited` 已关闭且所有已登记活动结束，才可给离线核对提供可重复的退出证明；只关闭连接、只观察子进程退出或超时都不算。超时保留退役门禁、pending、最后事务状态与双侧 writer，后续只能继续等待或离线核对，不能重新发送；调用前已经取消则不启动退役。退出检查不获取 store/writer 锁、不触发进程操作，可直接用于上文显式离线核对。该证据只属于当前活句柄及其子进程，不证明所有后代已退出，也不能处理应用重启后失去句柄的孤立进程；普通启动退出证据采集与恢复调度仍未接入。
+[`session_continuation_codebuddy_retire.go`](../internal/workbench/session_continuation_codebuddy_retire.go) 新增活句柄的 `retire` 与被动 `senderStopped` 检查。发送和终态保存从进入到退出（包含管道关闭后的元数据收尾）都登记运行活动；退役先永久关闭新活动入口并同步撤销私有输入权限，再关闭该私有进程的 stdin 打断持有 client 锁的阻塞写，沿用现有停止逻辑等待子进程回收。退役等待最多 6 秒，只有 `exited` 已关闭且所有已登记活动结束，才可给离线核对提供可重复的退出证明；只关闭连接、只观察子进程退出或超时都不算。超时保留退役门禁、pending、最后事务状态与双侧 writer，后续只能继续等待或离线核对，不能重新发送；调用前已经取消则不启动退役。退出检查不获取 store/writer 锁、不触发进程操作，可直接用于上文显式离线核对。该证据只属于当前活句柄及其子进程，不证明所有后代已退出，也不能处理应用重启后失去句柄的孤立进程；普通启动退出证据采集与恢复调度仍未接入。
 
 这些内部适配器已通过独立测试进程的 CodeBuddy ACP 初始化、新建与原生文件绑定、输入预留、一次传输、领域原生请求确认、匹配终态后的完整显示保存及显式离线原生核对，Codex JSON 协议，以及 pi 目标启动、一次投递 RPC、原生终态保存与显式离线历史核对验证，尚未从普通 `submitTurn` 调用。源原生子任务/通知的真实适配、目标容量与供应商附件限制校验、运行代次与普通会话 UI 事件绑定、普通启动的恢复调度与普通续聊仍待接入；目前继续保持逻辑会话只读门禁，不能据此宣称已经实现真实后端的 exactly-once 投递。测试替身不能替代 Codex CLI、pi 或 CodeBuddy 实机验收。
 
@@ -544,6 +548,8 @@ CodeBuddy 确认后终态投影单元新增验证：沿用上述相关测试范�
 CodeBuddy 显式离线核对单元新增验证：`go test ./internal/workbench -run '^TestSessionContinuationCodeBuddy(Projection|Receipt|Recovery)' -count=1` 与 `go test ./internal/workbench -run '^TestSessionContinuationCodeBuddy(Plan|Startup|Send|Input|ProjectEncoding)' -count=1` 两批串行正常包测试分别通过 138 项与 123 项，共 261 项、跳过 3 项、失败 0 项，其中新增离线核对 64 个通过项；依赖与桌面构建约束 2 项通过。静态临时文件覆盖 sending/unknown/accepted、五种已知结束原因、错误/取消、大输出与全部图片，核对普通历史重开、双侧 writer 保留、原生逐字不变以及没有启动或发送命令。另用独立绝对路径测试进程验证存活时退出检查拒绝，实际退出并由新 store 重新取得双侧 writer 后只补存结果，既有 prompt 仍只有一次。拒绝过期 token、错误代次、取消、缺少/关闭/单侧/其他数据根 writer、变化的选择/配置作用域、子 Agent ID、越界文件及缺少退出证明；歧义/缺失/损坏请求或图片保留未知，缺失/外来/未知终态、分支或未结束工具保留 accepted。模拟确认与保存窗口退出证明丢失、原生文件追加、快照同步后中断、不可写/冲突/额外/半写 journal、缺失 blob 及 completed 后 pending 未清，验证保留证据、只补保存而不重复行或请求。3 个符号链接用例仍因 Windows `A required privilege is not held by the client.` 跳过；没有运行真实 CLI/模型或全仓构建，本结果不证明当前 CodeBuddy 原生格式、模型图片处理、原生列表/恢复或普通启动退出证据与调度已经验收。权限/多模态工具适配及普通切换入口仍待接入。
 
 CodeBuddy 活句柄退出证明单元新增验证：两批串行正常包测试 `^TestSessionContinuationCodeBuddy(Projection|Receipt|Recovery|Retirement)` 与 `^TestSessionContinuationCodeBuddy(Plan|Startup|Send|Input|ProjectEncoding)` 分别通过 146 项与 123 项，共 269 项、跳过 3 项、失败 0 项，依赖与桌面构建约束 2 项通过。新增 8 个通过项覆盖进程已退出但发送活动尚未结束、活动已结束但进程仍存活、退役超时后永久拒绝新发送/终态保存、等待结束后重复退役、调用前取消、nil 句柄以及真实发送函数在零字节/部分写入时被退役打断；错误保留 delivery_unknown、双侧 writer 和原生证据，缺少原生 receipt 时不能补成完成。既有独立测试进程的实际退出后恢复用例改为使用生产 `retire` / `senderStopped`，验证重开历史保存且既有 prompt 仍只有一次。3 个符号链接用例仍因 Windows `A required privilege is not held by the client.` 跳过。未运行真实 CLI/模型或全仓构建；不证明孤立进程、所有进程后代或普通启动恢复调度已验收，普通切换入口仍关闭。
+
+CodeBuddy 权限通道单元新增验证：三批串行正常包测试覆盖 `TestSessionContinuationACP` 及原有 ACP 传输调用方、`^TestSessionContinuationCodeBuddy(Projection|Receipt|Recovery|Retirement|Permission)` 和 `^TestSessionContinuationCodeBuddy(Plan|Startup|Send|Input|ProjectEncoding)`，分别通过 88、151、123 项，共 362 项、跳过 3 项、失败 0 项；依赖与桌面构建约束 2 项通过。本轮新增 37 个通过项覆盖允许/拒绝/取消、多个顺序权限、缺少或非法身份/工具/选项、请求重放及数量上限、未决期间终止/并发请求、处理器错误/改写选项、取消/断线/外来消息/退役后迟到回调、响应阻塞与短写不补写，以及同步撤销输入后管道尚未关闭的窗口。独立绝对路径测试进程核对权限发生前已有 durable sending，三种明确决定后仍按原生 receipt 和完整终态保存普通历史；另验证真实进程退役可排空发送活动、保留 delivery_unknown 和 writer，迟到批准不能写回且 prompt 仍只有一次。3 个既有符号链接用例仍因 Windows `A required privilege is not held by the client.` 跳过。未运行真实 CLI/模型或全仓构建，未验收普通 UI 绑定、CodeBuddy 当前真实版本格式/原生列表与恢复、工具多模态或孤立进程恢复；普通切换入口继续关闭。
 
 ## 9. 最终验收
 

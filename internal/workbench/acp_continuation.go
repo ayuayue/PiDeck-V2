@@ -5,10 +5,12 @@ package workbench
 import (
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 )
 
 // This private target connection never becomes an ordinary ACP engine. All
-// fields, including observations made before the first prompt, belong to c.mu.
+// fields, including observations made before the first prompt, belong to c.mu,
+// except the atomic revocation used to fence retirement without waiting on I/O.
 // There is deliberately no release: retiring input does not prove process exit.
 type continuationACPInput struct {
 	client     *acpClient
@@ -21,6 +23,12 @@ type continuationACPInput struct {
 	id         int
 	response   chan acpResponse
 	failed     chan struct{}
+
+	permissionEnabled bool
+	revoked           atomic.Bool
+	permissions       chan acpPermission
+	permission        *acpPermission
+	permissionIDs     map[int]bool
 }
 
 func (c *acpClient) reserveContinuationACP(binding continuationNativeBinding, generation uint64) (*continuationACPInput, error) {
@@ -34,7 +42,7 @@ func (c *acpClient) reserveContinuationACP(binding continuationNativeBinding, ge
 		c.writeGate = make(chan struct{}, 1)
 	}
 	input := &continuationACPInput{client: c, binding: binding, generation: generation,
-		response: make(chan acpResponse, 1), failed: make(chan struct{})}
+		response: make(chan acpResponse, 1), failed: make(chan struct{}), permissions: make(chan acpPermission, 1)}
 	c.continuationInput = input
 	return input, nil
 }
@@ -48,16 +56,15 @@ func (input *continuationACPInput) reject() {
 
 // Called with c.mu held. Ordinary input remains fenced after success or failure.
 func (c *acpClient) checkContinuationACP(input *continuationACPInput) error {
-	if input == nil || c.closed || c.continuationInput != input || input.client != c || input.invalid {
+	if input == nil || c.closed || c.continuationInput != input || input.client != c || input.invalid || input.revoked.Load() {
 		return errContinuationSourceBusy
 	}
 	return nil
 }
 
 // Consume private responses before ordinary dispatch. Unexpected native work
-// invalidates the reservation before any UI callback can run. Permission and
-// host-tool requests need an explicit owning runtime adapter; until connected,
-// fail closed rather than silently approve or synthesize their answers.
+// invalidates the reservation before any UI callback can run. Only an explicit
+// prompt-owned permission handler may answer permissions; host tools stay fenced.
 func (c *acpClient) observeContinuationACP(line []byte) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -66,12 +73,12 @@ func (c *acpClient) observeContinuationACP(line []byte) bool {
 		return true
 	}
 	var msg acpMessage
-	if input.invalid || !input.written || json.Unmarshal(line, &msg) != nil || msg.JSONRPC != "2.0" {
+	if input.invalid || input.revoked.Load() || !input.written || json.Unmarshal(line, &msg) != nil || msg.JSONRPC != "2.0" {
 		input.reject()
 		return false
 	}
 	if msg.ID != nil && msg.Method == "" {
-		if *msg.ID != input.id || input.replied || (len(msg.Result) == 0) == (msg.Error == nil) || len(msg.Params) != 0 {
+		if *msg.ID != input.id || input.replied || input.permission != nil || (len(msg.Result) == 0) == (msg.Error == nil) || len(msg.Params) != 0 {
 			input.reject()
 			return false
 		}
@@ -88,6 +95,11 @@ func (c *acpClient) observeContinuationACP(line []byte) bool {
 		}
 		if json.Unmarshal(msg.Params, &params) == nil && params.SessionID == input.binding.NativeSessionID && params.Update.Kind != "" {
 			return true
+		}
+	}
+	if msg.Method == "session/request_permission" && msg.ID != nil && len(msg.Result) == 0 && msg.Error == nil {
+		if c.queueContinuationPermission(input, *msg.ID, msg.Params) {
+			return false
 		}
 	}
 	input.reject()

@@ -52,6 +52,11 @@ func (run *continuationCodeBuddyRuntime) retire(ctx context.Context) error {
 	run.activityMu.Lock()
 	if !run.retiring {
 		run.retiring = true
+		if run.input != nil {
+			// Revoke before scheduling pipe closure: a permission callback may
+			// finish in that window and must not acquire new write authority.
+			run.input.revoked.Store(true)
+		}
 		run.drained = make(chan struct{})
 		if run.active == 0 {
 			close(run.drained)

@@ -12,7 +12,11 @@ import (
 // A terminal ACP response is only a trigger for native receipt verification; it
 // contains no native user entry ID. This primitive does not advance accepted.
 // beforeSend owns the durable sending claim and source/target revalidation.
-func (c *acpClient) promptContinuationACP(ctx context.Context, input *continuationACPInput, h continuationHandoff, beforeSend func() error) (reason string, err error) {
+func (c *acpClient) promptContinuationACP(ctx context.Context, input *continuationACPInput, h continuationHandoff, beforeSend func() error) (string, error) {
+	return c.promptContinuationACPWithPermission(ctx, input, h, beforeSend, nil)
+}
+
+func (c *acpClient) promptContinuationACPWithPermission(ctx context.Context, input *continuationACPInput, h continuationHandoff, beforeSend func() error, ask continuationACPPermissionHandler) (reason string, err error) {
 	if input == nil || beforeSend == nil {
 		return "", errContinuationSourceBusy
 	}
@@ -75,6 +79,8 @@ func (c *acpClient) promptContinuationACP(ctx context.Context, input *continuati
 	input.used = true
 	err = errors.Join(c.checkContinuationACP(input), ctx.Err())
 	if err == nil {
+		input.permissionEnabled = ask != nil
+		input.permissionIDs = make(map[int]bool)
 		input.id, input.written = id, true
 		// Holding mu orders reader observations after this one record. The
 		// cancellation watcher closes stdin without taking mu, unblocking I/O.
@@ -87,17 +93,26 @@ func (c *acpClient) promptContinuationACP(ctx context.Context, input *continuati
 		return "", err
 	}
 	var response acpResponse
-	select {
-	case response = <-input.response:
-	case <-input.failed:
-		return "", errContinuationSourceBusy
-	case <-ctx.Done():
-		return "", ctx.Err()
-	case <-c.done:
+waitResponse:
+	for {
 		select {
+		case request := <-input.permissions:
+			if err = c.answerContinuationPermission(ctx, input, request, ask); err != nil {
+				return "", err
+			}
 		case response = <-input.response:
-		default:
-			return "", errors.New("ACP exited before native receipt could be checked")
+			break waitResponse
+		case <-input.failed:
+			return "", errContinuationSourceBusy
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-c.done:
+			select {
+			case response = <-input.response:
+				break waitResponse
+			default:
+				return "", errors.New("ACP exited before native receipt could be checked")
+			}
 		}
 	}
 	c.mu.Lock()

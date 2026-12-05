@@ -12,6 +12,11 @@ import (
 // both writers until terminal projection or explicit recovery can finish it.
 func (run *continuationCodeBuddyRuntime) send(ctx context.Context, token continuationSwitchToken,
 	inspect func(context.Context) (continuationSourceState, error)) (c continuationSwitch, err error) {
+	return run.sendWithPermission(ctx, token, inspect, nil)
+}
+
+func (run *continuationCodeBuddyRuntime) sendWithPermission(ctx context.Context, token continuationSwitchToken,
+	inspect func(context.Context) (continuationSourceState, error), ask continuationACPPermissionHandler) (c continuationSwitch, err error) {
 	if run == nil || run.store == nil || run.client == nil || run.lease == nil || run.input == nil || run.plan == nil || inspect == nil {
 		return c, errors.New("CodeBuddy sending requires its native runtime, writer and source reservation")
 	}
@@ -57,12 +62,12 @@ func (run *continuationCodeBuddyRuntime) send(ctx context.Context, token continu
 	}
 	claimed := false
 	var stop string
-	stop, err = run.client.promptContinuationACP(ctx, run.input, c.Handoff, func() error {
+	stop, err = run.client.promptContinuationACPWithPermission(ctx, run.input, c.Handoff, func() error {
 		var claimErr error
 		c, claimErr = run.store.claimContinuationSendLocked(ctx, token, run.lease, check)
 		claimed = claimErr == nil
 		return claimErr
-	})
+	}, ask)
 	if !claimed {
 		return c, err
 	}

@@ -116,6 +116,7 @@ func TestSessionContinuationCodeBuddyStartupProtocolFixture(t *testing.T) {
 			}
 			result = map[string]any{"sessionId": id}
 		case "session/prompt":
+			promptFrame := append([]byte(nil), scan.Bytes()...)
 			if mode != "prompt" {
 				os.Exit(3)
 			}
@@ -151,7 +152,10 @@ func TestSessionContinuationCodeBuddyStartupProtocolFixture(t *testing.T) {
 				case "permission":
 					fmt.Fprintln(os.Stdout, `{"jsonrpc":"2.0","id":999,"method":"session/request_permission","params":{}}`)
 				}
-				continuationCodeBuddySendNativeFixture(t, sendMode, scan.Bytes())
+				if strings.HasPrefix(sendMode, "projection-permission-") {
+					continuationCodeBuddyPermissionFixture(t, scan, promptFrame, sendMode, commands)
+				}
+				continuationCodeBuddySendNativeFixture(t, sendMode, promptFrame)
 			}
 			stopReason := "end_turn"
 			if stop := os.Getenv("PIDECK_CODEBUDDY_SEND_FIXTURE"); strings.HasPrefix(stop, "projection-stop-") {
