@@ -1,0 +1,479 @@
+diff --git a/packages/agent/src/agent.ts b/packages/agent/src/agent.ts
+index ec61187..9f4aefc 100644
+--- a/packages/agent/src/agent.ts
++++ b/packages/agent/src/agent.ts
+@@ -148,0 +149,6 @@ export interface AgentOptions {
++/** Ownership of one prompt/continue call, including all awaited run listeners. */
++export interface AgentRunWork {
++	/** Called after the call settles; must not throw or reenter the Agent. */
++	finish(): void;
++}
++
+@@ -214,0 +221 @@ export class Agent {
++	private runObserver?: () => AgentRunWork;
+@@ -348,0 +356,12 @@ export class Agent {
++	/**
++	 * Bind one run owner for this Agent lifetime while no run is active.
++	 * Admission runs before prompt normalization or continuation queue removal.
++	 * The observer must not reenter the Agent; rejection prevents the call from starting.
++	 */
++	observeRuns(observer: () => AgentRunWork): void {
++		if (this.activeRun || this.runObserver) {
++			throw new Error("Agent run ownership is already bound or a run is active");
++		}
++		this.runObserver = observer;
++	}
++
+@@ -430,2 +449 @@ export class Agent {
+-		const messages = this.normalizePromptInput(input, images);
+-		await this.runPromptMessages(messages);
++		await this.withRunWork(() => this.runPromptMessages(this.normalizePromptInput(input, images)));
+@@ -438,0 +457,11 @@ export class Agent {
++		await this.withRunWork(() => this.continueFromTranscript());
++	}
++
++	private async withRunWork(action: () => Promise<void>): Promise<void> {
++		const work = this.runObserver?.();
++		try {
++			await action();
++		} finally {
++			work?.finish();
++		}
++	}
+@@ -439,0 +469 @@ export class Agent {
++	private async continueFromTranscript(): Promise<void> {
+diff --git a/packages/agent/test/agent-run-work.test.ts b/packages/agent/test/agent-run-work.test.ts
+new file mode 100644
+index 0000000..038cb9d
+--- /dev/null
++++ b/packages/agent/test/agent-run-work.test.ts
+@@ -0,0 +1,175 @@
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { describe, expect, it, vi } from "vitest";
++import { Agent, type AgentMessage } from "../src/index.ts";
++
++function createAgent() {
++	const streamFn = vi.fn(() => {
++		const stream = createAssistantMessageEventStream();
++		queueMicrotask(() => stream.push({ type: "done", reason: "stop", message: fauxAssistantMessage("done") }));
++		return stream;
++	});
++	return new Agent({ initialState: { model: getModel("anthropic", "claude-sonnet-4-6")! }, streamFn });
++}
++
++function user(): AgentMessage {
++	return { role: "user", content: "queued", timestamp: 1 };
++}
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function track(agent: Agent) {
++	const finish = vi.fn();
++	const begin = vi.fn(() => ({ finish }));
++	agent.observeRuns(begin);
++	return { begin, finish };
++}
++
++describe("Agent prompt and continuation ownership", () => {
++	it("registers before the first event and finishes only after awaited agent_end listeners", async () => {
++		const agent = createAgent();
++		const work = track(agent);
++		const entered = barrier();
++		const release = barrier();
++		agent.subscribe(async (event) => {
++			expect(work.begin).toHaveBeenCalledTimes(1);
++			expect(work.finish).not.toHaveBeenCalled();
++			if (event.type === "agent_end") {
++				entered.resolve();
++				await release.promise;
++			}
++		});
++		const run = agent.prompt("first");
++		expect(work.begin).toHaveBeenCalledTimes(1);
++		await entered.promise;
++		expect(agent.state.isStreaming).toBe(true);
++		release.resolve();
++		await run;
++		expect(work.finish).toHaveBeenCalledTimes(1);
++		expect(agent.signal).toBeUndefined();
++	});
++
++	it.each(["user", "steer", "followUp"] as const)(
++		"registers a %s continuation before hooks or removal of queued occurrences",
++		async (kind) => {
++			const agent = createAgent();
++			const work = track(agent);
++			agent.observeQueuedMessages(() => ({
++				dequeue: () => {
++					expect(work.begin).toHaveBeenCalledTimes(1);
++					expect(work.finish).not.toHaveBeenCalled();
++				},
++				discard: () => {},
++			}));
++			agent.state.messages = kind === "user" ? [user()] : [fauxAssistantMessage("previous")];
++			if (kind !== "user") agent[kind](user());
++			agent.transformContext = async (messages) => {
++				expect(work.begin).toHaveBeenCalledTimes(1);
++				expect(work.finish).not.toHaveBeenCalled();
++				return messages;
++			};
++			await agent.continue();
++			expect(work.finish).toHaveBeenCalledTimes(1);
++			expect(agent.hasQueuedMessages()).toBe(false);
++		},
++	);
++
++	it.each(["prompt", "steer", "followUp"] as const)(
++		"rejects closed admission before %s mutates the transcript or drains queues",
++		async (kind) => {
++			const agent = createAgent();
++			const previous = fauxAssistantMessage("previous");
++			agent.state.messages = [previous];
++			const message = user();
++			if (kind !== "prompt") agent[kind](message);
++			agent.observeRuns(() => {
++				throw new Error("admission closed");
++			});
++			const event = vi.fn();
++			agent.subscribe(event);
++			await expect(kind === "prompt" ? agent.prompt("late") : agent.continue()).rejects.toThrow("admission closed");
++			expect(agent.state.messages).toEqual([previous]);
++			expect(agent.peekQueuedMessages()).toEqual(kind === "prompt" ? [] : [message]);
++			expect(agent.streamFunction).not.toHaveBeenCalled();
++			expect(event).not.toHaveBeenCalled();
++			expect(agent.signal).toBeUndefined();
++		},
++	);
++
++	it("finishes a rejected continuation validation without taking ownership of queued input", async () => {
++		const agent = createAgent();
++		const work = track(agent);
++		agent.followUp(user());
++		await expect(agent.continue()).rejects.toThrow("No messages to continue from");
++		expect(work.begin).toHaveBeenCalledTimes(1);
++		expect(work.finish).toHaveBeenCalledTimes(1);
++		expect(agent.hasQueuedMessages()).toBe(true);
++	});
++
++	it("holds ownership during failure events and releases even if a failure listener rejects", async () => {
++		const agent = createAgent();
++		const work = track(agent);
++		agent.transformContext = async () => {
++			throw new Error("projection failed");
++		};
++		agent.subscribe((event) => {
++			if (event.type === "message_end" && event.message.role === "assistant") {
++				expect(work.finish).not.toHaveBeenCalled();
++				throw new Error("failure listener rejected");
++			}
++		});
++		await expect(agent.prompt("first")).rejects.toThrow("failure listener rejected");
++		expect(work.finish).toHaveBeenCalledTimes(1);
++		expect(agent.signal).toBeUndefined();
++	});
++
++	it("keeps abort and colliding calls from releasing an active run or replacing its owner", async () => {
++		const agent = createAgent();
++		const work = track(agent);
++		const entered = barrier();
++		const release = barrier();
++		agent.subscribe(async (event) => {
++			if (event.type !== "agent_start") return;
++			entered.resolve();
++			await release.promise;
++		});
++		const run = agent.prompt("first");
++		await entered.promise;
++		await expect(agent.prompt("collision")).rejects.toThrow("already processing");
++		await expect(agent.continue()).rejects.toThrow("already processing");
++		expect(() => agent.observeRuns(() => ({ finish: () => {} }))).toThrow("already bound");
++		agent.abort();
++		expect(work.begin).toHaveBeenCalledTimes(1);
++		expect(work.finish).not.toHaveBeenCalled();
++		release.resolve();
++		await run;
++		expect(work.finish).toHaveBeenCalledTimes(1);
++		agent.reset();
++		expect(() => agent.observeRuns(() => ({ finish: () => {} }))).toThrow("already bound");
++	});
++
++	it("refuses late binding to an unowned active run, then allows binding after it settles", async () => {
++		const agent = createAgent();
++		const entered = barrier();
++		const release = barrier();
++		agent.subscribe(async (event) => {
++			if (event.type !== "agent_end") return;
++			entered.resolve();
++			await release.promise;
++		});
++		const run = agent.prompt("first");
++		await entered.promise;
++		expect(() => agent.observeRuns(() => ({ finish: () => {} }))).toThrow("run is active");
++		release.resolve();
++		await run;
++		const work = track(agent);
++		await agent.prompt("owned");
++		expect(work.finish).toHaveBeenCalledTimes(1);
++	});
++});
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index e60050e..d225b9a 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -580,0 +581,2 @@ export class AgentSession {
++		const runWork = this.sessionWork.registerOwner("agent-session-agent-runs", "managed");
++		this.agent.observeRuns(() => runWork.begin("task"));
+diff --git a/packages/coding-agent/test/agent-session-run-work.test.ts b/packages/coding-agent/test/agent-session-run-work.test.ts
+new file mode 100644
+index 0000000..df29296
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-run-work.test.ts
+@@ -0,0 +1,223 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent, type AgentMessage } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function user() {
++	return {
++		role: "user",
++		content: [{ type: "text", text: "continue with this" }],
++		timestamp: 1,
++	} satisfies AgentMessage;
++}
++
++describe("AgentSession ownership of direct native Agent runs", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession() {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-run-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const agent = new Agent({
++			initialState: { model, systemPrompt: "Test", tools: [] },
++			streamFn: (currentModel) => {
++				const stream = createAssistantMessageEventStream();
++				queueMicrotask(() =>
++					stream.push({
++						type: "done",
++						reason: "stop",
++						message: {
++							...fauxAssistantMessage("done"),
++							api: currentModel.api,
++							provider: currentModel.provider,
++							model: currentModel.id,
++						},
++					}),
++				);
++				return stream;
++			},
++		});
++		const session = new AgentSession({
++			agent,
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: createTestResourceLoader(),
++		});
++		cleanups.push(() => session.dispose());
++		return session;
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it("owns direct prompt before projection awaits even though ordinary session foreground is idle", async () => {
++		const session = await createSession();
++		const entered = barrier();
++		const release = barrier();
++		session.agent.transformContext = async (messages) => {
++			entered.resolve();
++			await release.promise;
++			return messages;
++		};
++		const run = session.agent.prompt("direct SDK input");
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await entered.promise;
++		expect(session.isIdle).toBe(true);
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, continuation: 0, backgroundKnown: false });
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-agent-runs",
++			coverage: "managed",
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "session-core-and-extensions",
++			coverage: "unverified",
++		});
++		release.resolve();
++		await run;
++		expectFinished(session);
++		const file = session.sessionFile;
++		if (!file) throw new Error("Expected native session file");
++		expect(
++			SessionManager.open(file)
++				.getBranch()
++				.filter((entry) => entry.type === "message" && entry.message.role === "user"),
++		).toHaveLength(1);
++		expect(
++			SessionManager.open(file)
++				.getBranch()
++				.filter((entry) => entry.type === "message" && entry.message.role === "assistant"),
++		).toHaveLength(1);
++	});
++
++	it.each(["user", "steer", "followUp"] as const)(
++		"holds direct %s continuation through final listeners and native persistence",
++		async (kind) => {
++			const session = await createSession();
++			await session.agent.prompt("first");
++			const message = user();
++			if (kind === "user") {
++				session.sessionManager.appendMessage(message);
++				session.agent.state.messages = [...session.agent.state.messages, message];
++			} else {
++				session.agent[kind](message);
++			}
++			const entered = barrier();
++			const release = barrier();
++			session.agent.subscribe(async (event) => {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				if (event.type !== "agent_end") return;
++				entered.resolve();
++				await release.promise;
++			});
++			const run = session.agent.continue();
++			await entered.promise;
++			expect(session.isIdle).toBe(true);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, notification: 0, continuation: 0 });
++			session.clearQueue();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await run;
++			expectFinished(session);
++			const file = session.sessionFile;
++			if (!file) throw new Error("Expected native session file");
++			expect(
++				SessionManager.open(file)
++					.getBranch()
++					.filter((entry) => entry.type === "message" && entry.message.role === "assistant"),
++			).toHaveLength(2);
++		},
++	);
++
++	it.each(["prompt", "steer", "followUp"] as const)(
++		"rejects direct %s after close before taking queued messages or touching native history",
++		async (kind) => {
++			const session = await createSession();
++			await session.agent.prompt("first");
++			if (kind !== "prompt") session.agent[kind](user());
++			const entries = session.sessionManager.getBranch();
++			const messages = session.agent.state.messages.slice();
++			const event = vi.fn();
++			session.agent.subscribe(event);
++			session.sessionWork.close();
++			await expect(kind === "prompt" ? session.agent.prompt("late") : session.agent.continue()).rejects.toThrow(
++				"admission is closed",
++			);
++			expect(session.sessionManager.getBranch()).toEqual(entries);
++			expect(session.agent.state.messages).toEqual(messages);
++			expect(session.agent.hasQueuedMessages()).toBe(kind !== "prompt");
++			expect(session.sessionWork.snapshot()).toMatchObject({
++				task: 0,
++				notification: kind === "prompt" ? 0 : 1,
++				closed: true,
++			});
++			expect(event).not.toHaveBeenCalled();
++			session.clearQueue();
++			expectFinished(session);
++		},
++	);
++
++	it.each(["close", "dispose"] as const)("does not erase an accepted run when %s seals admission", async (method) => {
++		const session = await createSession();
++		const entered = barrier();
++		const release = barrier();
++		session.agent.subscribe(async (event) => {
++			if (event.type !== "agent_end") return;
++			entered.resolve();
++			await release.promise;
++		});
++		const run = session.agent.prompt("accepted before close");
++		await entered.promise;
++		if (method === "dispose") session.dispose();
++		else session.sessionWork.close();
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++		await expect(session.agent.prompt("late")).rejects.toThrow("already processing");
++		release.resolve();
++		await run;
++		expectFinished(session);
++		await expect(session.agent.prompt("late after settlement")).rejects.toThrow("admission is closed");
++	});
++
++	it("releases direct run work after projection failure without claiming a new successful turn", async () => {
++		const session = await createSession();
++		session.agent.transformContext = async () => {
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			throw new Error("direct projection failed");
++		};
++		await session.agent.prompt("direct failure");
++		expect(session.agent.state.errorMessage).toBe("direct projection failed");
++		expectFinished(session);
++		expect(() => session.sessionWork.freeze()).toThrow("unverified coverage");
++	});
++});
+diff --git a/packages/coding-agent/test/agent-session-work.test.ts b/packages/coding-agent/test/agent-session-work.test.ts
+index 55c3b8c..19c6af2 100644
+--- a/packages/coding-agent/test/agent-session-work.test.ts
++++ b/packages/coding-agent/test/agent-session-work.test.ts
+@@ -217 +217 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-		let retryEvents = 0;
++		const retryWork: Array<{ type: string; task: number; continuation: number }> = [];
+@@ -242,2 +242,2 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-				retryEvents++;
+-				expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, continuation: 1 });
++				const { task, continuation } = session.sessionWork.snapshot();
++				retryWork.push({ type: event.type, task, continuation });
+@@ -248 +248,4 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-		expect(retryEvents).toBe(2);
++		expect(retryWork).toEqual([
++			{ type: "auto_retry_start", task: 1, continuation: 1 },
++			{ type: "auto_retry_end", task: 2, continuation: 1 },
++		]);
