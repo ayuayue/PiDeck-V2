@@ -1,0 +1,449 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 49c8ee3bff4f077fe582d382dc8d04e8652a4c68..abd3af51d41138131662c16ae5e20f039fd33baf 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -4679 +4679,5 @@ export class AgentSession {
+-		return await this._withSessionWork("task", () => this._navigateTree(targetId, options), this._contextWork);
++		return await this._withSessionWork(
++			"task",
++			(work) => this._navigateTree(targetId, options, work),
++			this._contextWork,
++		);
+@@ -4684,0 +4689 @@ export class AgentSession {
++		work: SessionWorkHandle,
+@@ -4747,5 +4752,9 @@ export class AgentSession {
+-				const result = (await this._extensionRunner.emit({
+-					type: "session_before_tree",
+-					preparation,
+-					signal: abortController.signal,
+-				})) as SessionBeforeTreeResult | undefined;
++				const runner = this._extensionRunner;
++				const result = (await runner.emit(
++					{
++						type: "session_before_tree",
++						preparation,
++						signal: abortController.signal,
++					},
++					runner.getDispatchSource(work),
++				)) as SessionBeforeTreeResult | undefined;
+@@ -4846,7 +4855,11 @@ export class AgentSession {
+-			await this._extensionRunner.emit({
+-				type: "session_tree",
+-				newLeafId: this.sessionManager.getLeafId(),
+-				oldLeafId,
+-				summaryEntry,
+-				fromExtension: summaryText ? fromExtension : undefined,
+-			});
++			const runner = this._extensionRunner;
++			await runner.emit(
++				{
++					type: "session_tree",
++					newLeafId: this.sessionManager.getLeafId(),
++					oldLeafId,
++					summaryEntry,
++					fromExtension: summaryText ? fromExtension : undefined,
++				},
++				runner.getDispatchSource(work),
++			);
+diff --git a/packages/coding-agent/test/agent-session-tree-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-tree-dispatch-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d90677337c929d381218e3c4156b2de50d64b68
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-tree-dispatch-work.test.ts
+@@ -0,0 +1,396 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import {
++	createAssistantMessageEventStream,
++	fauxAssistantMessage,
++	fauxProvider,
++	InMemoryModelsStore,
++} from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("AgentSession tree-navigation dispatch admission inheritance", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-tree-dispatch-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "summary", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "summary")!;
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: (currentModel) => {
++					const stream = createAssistantMessageEventStream();
++					queueMicrotask(() =>
++						stream.push({
++							type: "done",
++							reason: "stop",
++							message: {
++								...fauxAssistantMessage("native branch summary"),
++								api: currentModel.api,
++								provider: currentModel.provider,
++								model: currentModel.id,
++							},
++						}),
++					);
++					return stream;
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			resourceLoader: createTestResourceLoader({
++				extensionsResult: { extensions: [extension], errors: [], runtime },
++			}),
++		});
++		cleanups.push(() => session.dispose());
++		session.settingsManager.applyOverrides({ retry: { enabled: false } });
++		const ids: string[] = [];
++		for (const text of ["first", "second"]) {
++			ids.push(session.sessionManager.appendMessage({ role: "user", content: text, timestamp: 1 }));
++			ids.push(
++				session.sessionManager.appendMessage({
++					...fauxAssistantMessage(`${text} response`),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				}),
++			);
++		}
++		session.refreshContext();
++		const owner = session.sessionWork.registerOwner("test-tree-dispatch", "managed");
++		observeExtensionDispatchWork(runtime, owner);
++		observeExtensionHandlerWork(runtime, owner);
++		const errors: string[] = [];
++		session.extensionRunner.onError((error) => errors.push(error.error));
++		return { session, ids, errors };
++	}
++
++	function native(session: AgentSession) {
++		if (!session.sessionFile) throw new Error("Expected native session file");
++		return SessionManager.open(session.sessionFile);
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	function closeOnTargetRead(session: AgentSession, target: string) {
++		const getEntry = session.sessionManager.getEntry.bind(session.sessionManager);
++		const counts: number[] = [];
++		vi.spyOn(session.sessionManager, "getEntry").mockImplementation((id) => {
++			if (id === target && counts.length === 0) {
++				counts.push(session.sessionWork.snapshot().task);
++				session.sessionWork.close();
++			}
++			return getEntry(id);
++		});
++		return counts;
++	}
++
++	it.each(["extension", "default"] as const)(
++		"inherits accepted navigation into %s summary events after close",
++		async (summary) => {
++			const entered = barrier();
++			const release = barrier();
++			const installed = barrier();
++			const finish = barrier();
++			const counts: number[] = [];
++			const fromExtension: Array<boolean | undefined> = [];
++			const { session, ids, errors } = await createSession((pi) => {
++				pi.on("session_before_tree", async () => {
++					counts.push(session.sessionWork.snapshot().task);
++					entered.resolve();
++					await release.promise;
++					return {
++						...(summary === "extension"
++							? { summary: { summary: "extension branch summary", details: { kept: true } } }
++							: {}),
++						label: "extension label",
++					};
++				});
++				pi.on("session_tree", async (event) => {
++					counts.push(session.sessionWork.snapshot().task);
++					fromExtension.push(event.fromExtension);
++					installed.resolve();
++					await finish.promise;
++				});
++			});
++			const reads = closeOnTargetRead(session, ids[1]);
++			const operation = session.navigateTree(ids[1], { summarize: true, label: "initial label" });
++			await entered.promise;
++			expect(reads).toEqual([1]);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, closed: true });
++			expect(
++				native(session)
++					.getEntries()
++					.filter((entry) => entry.type === "branch_summary"),
++			).toHaveLength(0);
++			await expect(session.navigateTree(ids[0])).rejects.toThrow("closed");
++			release.resolve();
++			await installed.promise;
++			expect(session.isIdle).toBe(true);
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			const summaries = native(session)
++				.getEntries()
++				.filter((entry) => entry.type === "branch_summary");
++			expect(summaries).toHaveLength(1);
++			expect(summaries[0]).toMatchObject({
++				parentId: ids[1],
++				summary:
++					summary === "extension"
++						? "extension branch summary"
++						: "The user explored a different conversation branch before returning here.\nSummary of that exploration:\n\nnative branch summary",
++			});
++			expect(native(session).getLabel(summaries[0].id)).toBe("extension label");
++			finish.resolve();
++			await expect(operation).resolves.toMatchObject({ cancelled: false, summaryEntry: summaries[0] });
++			expect(counts).toEqual([3, 3]);
++			expect(fromExtension).toEqual([summary === "extension"]);
++			expect(errors).toEqual([]);
++			expectFinished(session);
++		},
++	);
++
++	it.each([0, 1, 2])("preserves target %i editor and branch behavior without a summary after close", async (index) => {
++		const seen: Array<{ newLeafId: string | null; oldLeafId: string | null; task: number }> = [];
++		const { session, ids, errors } = await createSession((pi) => {
++			pi.on("session_before_tree", () => ({ label: "target label" }));
++			pi.on("session_tree", (event) => {
++				seen.push({
++					newLeafId: event.newLeafId,
++					oldLeafId: event.oldLeafId,
++					task: session.sessionWork.snapshot().task,
++				});
++			});
++		});
++		closeOnTargetRead(session, ids[index]);
++		const result = await session.navigateTree(ids[index]);
++		const expectedLeaf = index === 0 ? null : ids[1];
++		expect(result).toEqual({
++			cancelled: false,
++			editorText: index === 1 ? undefined : index === 0 ? "first" : "second",
++			summaryEntry: undefined,
++		});
++		const label = session.sessionManager.getLeafEntry();
++		expect(label).toMatchObject({
++			type: "label",
++			parentId: expectedLeaf,
++			targetId: ids[index],
++			label: "target label",
++		});
++		expect(native(session).getEntry(label!.id)).toEqual(label);
++		expect(native(session).getLabel(ids[index])).toBe("target label");
++		expect(seen).toEqual([{ newLeafId: label!.id, oldLeafId: ids[3], task: 3 }]);
++		expect(errors).toEqual([]);
++		expectFinished(session);
++	});
++
++	it("keeps extension cancellation before native branch changes after close", async () => {
++		let after = 0;
++		const counts: number[] = [];
++		const { session, ids, errors } = await createSession((pi) => {
++			pi.on("session_before_tree", () => {
++				counts.push(session.sessionWork.snapshot().task);
++				return { cancel: true };
++			});
++			pi.on("session_tree", () => {
++				after++;
++			});
++		});
++		const entries = native(session).getEntries();
++		closeOnTargetRead(session, ids[1]);
++		await expect(session.navigateTree(ids[1], { summarize: true })).resolves.toEqual({ cancelled: true });
++		expect(session.sessionManager.getLeafId()).toBe(ids[3]);
++		expect(native(session).getEntries()).toEqual(entries);
++		expect(counts).toEqual([3]);
++		expect(after).toBe(0);
++		expect(errors).toEqual([]);
++		expectFinished(session);
++	});
++
++	it("keeps the original abort signal and root until a cancelled provider actually exits", async () => {
++		const entered = barrier();
++		let signal: AbortSignal | undefined;
++		const { session, ids, errors } = await createSession((pi) => {
++			pi.on("session_before_tree", (event) => {
++				signal = event.signal;
++			});
++		});
++		const stream = createAssistantMessageEventStream();
++		session.agent.streamFunction = () => {
++			entered.resolve();
++			return stream;
++		};
++		closeOnTargetRead(session, ids[1]);
++		const operation = session.navigateTree(ids[1], { summarize: true });
++		await entered.promise;
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		session.abortBranchSummary();
++		expect(signal?.aborted).toBe(true);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		stream.push({
++			type: "error",
++			reason: "aborted",
++			error: fauxAssistantMessage("cancelled", { stopReason: "aborted" }),
++		});
++		await expect(operation).resolves.toEqual({ cancelled: true, aborted: true });
++		expect(session.sessionManager.getLeafId()).toBe(ids[3]);
++		expect(
++			native(session)
++				.getEntries()
++				.filter((entry) => entry.type === "branch_summary"),
++		).toHaveLength(0);
++		expect(errors).toEqual([]);
++		expectFinished(session);
++	});
++
++	it("preserves the native append error and never emits installation on failure", async () => {
++		let after = 0;
++		const { session, ids, errors } = await createSession((pi) => {
++			pi.on("session_before_tree", () => ({ summary: { summary: "not installed" } }));
++			pi.on("session_tree", () => {
++				after++;
++			});
++		});
++		const error = new Error("native branch append failed");
++		vi.spyOn(session.sessionManager, "branchWithSummary").mockImplementationOnce(() => {
++			throw error;
++		});
++		closeOnTargetRead(session, ids[1]);
++		await expect(session.navigateTree(ids[1], { summarize: true })).rejects.toBe(error);
++		expect(after).toBe(0);
++		expect(session.sessionManager.getLeafId()).toBe(ids[3]);
++		expect(errors).toEqual([]);
++		expectFinished(session);
++	});
++
++	it("keeps whole-dispatch work through the original before and after error reports", async () => {
++		const counts: number[] = [];
++		const reports: number[] = [];
++		const { session, ids, errors } = await createSession((pi) => {
++			pi.on("session_before_tree", () => {
++				counts.push(session.sessionWork.snapshot().task);
++				throw new Error("before failed");
++			});
++			pi.on("session_tree", () => {
++				counts.push(session.sessionWork.snapshot().task);
++				throw new Error("after failed");
++			});
++		});
++		session.extensionRunner.onError(() => {
++			reports.push(session.sessionWork.snapshot().task);
++		});
++		const entries = native(session).getEntries();
++		closeOnTargetRead(session, ids[1]);
++		await expect(session.navigateTree(ids[1])).resolves.toMatchObject({ cancelled: false });
++		expect(counts).toEqual([3, 3]);
++		expect(reports).toEqual([2, 2]);
++		expect(errors).toEqual(["before failed", "after failed"]);
++		expect(session.sessionManager.getLeafId()).toBe(ids[1]);
++		expect(native(session).getEntries()).toEqual(entries);
++		expectFinished(session);
++	});
++
++	it.each(["close", "dispose"] as const)("retains the idle installation callback after %s", async (mode) => {
++		const entered = barrier();
++		const release = barrier();
++		const { session, ids, errors } = await createSession((pi) => {
++			pi.on("session_tree", async () => {
++				entered.resolve();
++				await release.promise;
++			});
++		});
++		const entries = native(session).getEntries();
++		const operation = session.navigateTree(ids[1]);
++		await entered.promise;
++		expect(session.isIdle).toBe(true);
++		if (mode === "close") session.sessionWork.close();
++		else session.dispose();
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		release.resolve();
++		await expect(operation).resolves.toMatchObject({ cancelled: false });
++		expect(session.sessionManager.getLeafId()).toBe(ids[1]);
++		expect(native(session).getEntries()).toEqual(entries);
++		expect(errors).toEqual([]);
++		expectFinished(session);
++	});
++
++	it("uses the nested navigation root after its parent installation has finished", async () => {
++		const entered = barrier();
++		const release = barrier();
++		let nextTarget = "";
++		let launched = false;
++		let nested: Promise<unknown> | undefined;
++		const installed: string[] = [];
++		const { session, ids, errors } = await createSession((pi) => {
++			pi.on("session_before_tree", async (event) => {
++				if (event.preparation.targetId === nextTarget) {
++					entered.resolve();
++					await release.promise;
++				}
++			});
++			pi.on("session_tree", (event) => {
++				installed.push(event.newLeafId!);
++				if (!launched) {
++					launched = true;
++					nested = session.navigateTree(nextTarget);
++				}
++			});
++		});
++		nextTarget = ids[3];
++		const outer = session.navigateTree(ids[1]);
++		await entered.promise;
++		await expect(outer).resolves.toMatchObject({ cancelled: false });
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		session.sessionWork.close();
++		release.resolve();
++		await expect(nested).resolves.toMatchObject({ cancelled: false });
++		expect(installed).toEqual([ids[1], ids[3]]);
++		expect(session.sessionManager.getLeafId()).toBe(ids[3]);
++		expect(errors).toEqual([]);
++		expectFinished(session);
++	});
++});
