@@ -79,7 +79,7 @@ func TestSessionContinuationCodeBuddyRecoveryPreservesSavedEvidence(t *testing.T
 			st, c, lease, plan, commands := continuationCodeBuddyRecoveryFixture(t, "projection-large")
 			c = mustAdvanceContinuationSwitch(t, st, c, continuationAccepted, "native-user-entry")
 			binding := c.Manifest.Segments[1].Binding
-			row, _, err := continuationCodeBuddyTerminalProjection(context.Background(), binding, c.Handoff, "")
+			row, _, _, err := continuationCodeBuddyTerminalProjection(context.Background(), binding, c.Handoff, "")
 			if err != nil {
 				t.Fatal(err)
 			}

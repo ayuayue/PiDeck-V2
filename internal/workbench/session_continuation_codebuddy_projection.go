@@ -68,7 +68,7 @@ func (st *store) finishContinuationCodeBuddyProjection(ctx context.Context, toke
 	if segment.ID != c.Handoff.TargetSegmentID || segment.Binding != binding || segment.HandoffID != c.Handoff.ID {
 		return c, errContinuationConflict
 	}
-	t, before, err := continuationCodeBuddyTerminalProjection(ctx, binding, c.Handoff, stop)
+	t, before, assets, err := continuationCodeBuddyTerminalProjection(ctx, binding, c.Handoff, stop)
 	if err != nil {
 		return c, err
 	}
@@ -83,7 +83,10 @@ func (st *store) finishContinuationCodeBuddyProjection(ctx context.Context, toke
 		if err := check(); err != nil {
 			return err
 		}
-		return checkContinuationCodeBuddyFile(ctx, before)
+		if err := checkContinuationCodeBuddyFile(ctx, before); err != nil {
+			return err
+		}
+		return checkContinuationCodeBuddyAssets(ctx, assets)
 	}
 	if err := verify(); err != nil {
 		return c, err

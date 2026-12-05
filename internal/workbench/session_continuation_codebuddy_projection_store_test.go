@@ -76,7 +76,7 @@ func TestSessionContinuationCodeBuddyProjectionPreservesDamagedEvidence(t *testi
 	for _, mode := range []string{"changed-row", "extra-row", "partial-journal", "missing-blob"} {
 		t.Run(mode, func(t *testing.T) {
 			st, c, run, _ := continuationCodeBuddyProjectionFixture(t, "projection-large")
-			row, _, err := continuationCodeBuddyTerminalProjection(context.Background(), run.binding, c.Handoff, run.stopReason)
+			row, _, _, err := continuationCodeBuddyTerminalProjection(context.Background(), run.binding, c.Handoff, run.stopReason)
 			if err != nil {
 				t.Fatal(err)
 			}

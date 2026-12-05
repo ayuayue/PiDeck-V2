@@ -18,7 +18,7 @@ import (
 // caller has proved sender retirement; the native terminal still needs its
 // complete attribution and a recognized stop reason.
 func continuationCodeBuddyTerminalProjection(ctx context.Context, binding continuationNativeBinding,
-	h continuationHandoff, stop string) (t turn, before continuationNativeFile, err error) {
+	h continuationHandoff, stop string) (t turn, before continuationNativeFile, assets []continuationCodeBuddyImageAsset, err error) {
 	t = turn{ID: h.Request.TurnID, Prompt: h.Request.Text, sourceEntryID: h.NativeTurnID,
 		Images: slices.Clone(h.Request.Images), Status: chat.Completed}
 	for i := range t.Images {
@@ -82,15 +82,16 @@ func continuationCodeBuddyTerminalProjection(ctx context.Context, binding contin
 		if r.ProviderData.SkipRun || continuationCodeBuddyTerminalError(r.ProviderData.Error) != "" {
 			return errors.New("CodeBuddy reply contains unsupported injected or error content")
 		}
-		return appendContinuationCodeBuddyReply(&t, r, calls)
+		return appendContinuationCodeBuddyReply(ctx, binding, &t, r, calls, &assets)
 	})
 	if err == nil && !terminal {
 		err = errors.New("CodeBuddy projection has no verified native terminal fact")
 	}
-	return t, before, err
+	return t, before, assets, err
 }
 
-func appendContinuationCodeBuddyReply(t *turn, r continuationCodeBuddyRecord, calls map[string]*toolRun) error {
+func appendContinuationCodeBuddyReply(ctx context.Context, binding continuationNativeBinding, t *turn, r continuationCodeBuddyRecord,
+	calls map[string]*toolRun, assets *[]continuationCodeBuddyImageAsset) error {
 	// Each native content item keeps its own step identity. Tool results update
 	// only the exact preceding call, never an inferred or synthesized call.
 	step := turnStep{ID: r.ID, Start: time.UnixMilli(r.Timestamp)}
@@ -142,14 +143,14 @@ func appendContinuationCodeBuddyReply(t *turn, r continuationCodeBuddyRecord, ca
 		default:
 			return errors.New("CodeBuddy tool result is not terminal")
 		}
-		output, isError, err := continuationCodeBuddyToolOutput(r)
+		output, images, isError, err := continuationCodeBuddyToolOutput(ctx, binding, r, assets)
 		if err != nil {
 			return err
 		}
 		if isError && status == chat.Completed {
 			status = chat.Failed
 		}
-		call.Output, call.Status, call.IsError = output, status, isError || status != chat.Completed
+		call.Output, call.Images, call.Status, call.IsError = output, images, status, isError || status != chat.Completed
 		call.DurationMs = step.Start.Sub(call.Start).Milliseconds()
 		if call.DurationMs < 0 {
 			return errors.New("CodeBuddy tool result predates its call")

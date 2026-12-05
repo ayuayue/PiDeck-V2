@@ -63,12 +63,13 @@ func TestSessionContinuationCodeBuddyProjectionSupplementDecodesSerializedText(t
 	for _, raw := range []string{`{"content":"[{\"type\":\"text\",\"text\":\"first\\n\"},{\"type\":\"text\",\"text\":\"second\"}]"}`, `{"content":[]}`, `null`, `{}`} {
 		r := continuationCodeBuddyRecord{Output: json.RawMessage(`"original"`)}
 		r.ProviderData.ToolResult = json.RawMessage(raw)
-		text, isError, err := continuationCodeBuddyToolOutput(r)
+		var assets []continuationCodeBuddyImageAsset
+		text, images, isError, err := continuationCodeBuddyToolOutput(context.Background(), continuationNativeBinding{}, r, &assets)
 		want := "original"
 		if raw != `{"content":[]}` && raw != `null` && raw != `{}` {
 			want += "\n\n[CodeBuddy tool result content]\nfirst\nsecond"
 		}
-		if err != nil || isError || text != want {
+		if err != nil || isError || text != want || len(images) != 0 || len(assets) != 0 {
 			t.Fatalf("supplement %s = %q, %v, %v", raw, text, isError, err)
 		}
 	}

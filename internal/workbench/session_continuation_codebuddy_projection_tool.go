@@ -4,25 +4,34 @@ package workbench
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
-	"strings"
+
+	"example.com/pideck/internal/remotewire"
 )
 
 // Supplemental display data is not interchangeable with the model-facing
 // output. Keep both explicitly, and reject fields we cannot faithfully project.
-func continuationCodeBuddyToolOutput(r continuationCodeBuddyRecord) (string, bool, error) {
-	output, err := continuationCodeBuddyText(r.Output, "text")
+func continuationCodeBuddyToolOutput(ctx context.Context, binding continuationNativeBinding, r continuationCodeBuddyRecord,
+	assets *[]continuationCodeBuddyImageAsset) (string, []remotewire.Image, bool, error) {
+	main, err := continuationCodeBuddyText(r.Output, "text")
 	if err != nil {
-		return "", false, err
+		return "", nil, false, err
+	}
+	encoded, _ := json.Marshal(main)
+	var images []remotewire.Image
+	output, err := continuationCodeBuddyToolContent(ctx, binding, encoded, &images, assets)
+	if err != nil {
+		return "", nil, false, err
 	}
 	raw := bytes.TrimSpace(r.ProviderData.ToolResult)
 	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
-		return output, false, nil
+		return output, images, false, nil
 	}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		return "", false, errors.New("CodeBuddy supplemental tool result is not an object")
+		return "", nil, false, errors.New("CodeBuddy supplemental tool result is not an object")
 	}
 	values := map[string]string{}
 	for key, value := range fields {
@@ -30,17 +39,22 @@ func continuationCodeBuddyToolOutput(r continuationCodeBuddyRecord) (string, boo
 		case "title", "error":
 			var text string
 			if bytes.Equal(bytes.TrimSpace(value), []byte("null")) || json.Unmarshal(value, &text) != nil {
-				return "", false, errors.New("CodeBuddy supplemental tool label or error is not text")
+				return "", nil, false, errors.New("CodeBuddy supplemental tool label or error is not text")
 			}
 			values[key] = text
 		case "content":
-			text, err := continuationCodeBuddySupplementText(value)
+			// Native persistence can mirror the same blocks in both fields.
+			// Validate them once and retain one ordered image collection.
+			if continuationCodeBuddySameToolContent(encoded, value) {
+				continue
+			}
+			text, err := continuationCodeBuddyToolContent(ctx, binding, value, &images, assets)
 			if err != nil {
-				return "", false, err
+				return "", nil, false, err
 			}
 			values[key] = text
 		default:
-			return "", false, errors.New("CodeBuddy tool result has an unsupported supplemental field")
+			return "", nil, false, errors.New("CodeBuddy tool result has an unsupported supplemental field")
 		}
 	}
 	original := output
@@ -49,36 +63,24 @@ func continuationCodeBuddyToolOutput(r continuationCodeBuddyRecord) (string, boo
 			output += "\n\n[CodeBuddy tool result " + key + "]\n" + text
 		}
 	}
-	return output, values["error"] != "", nil
+	return output, images, values["error"] != "", nil
 }
 
-func continuationCodeBuddySupplementText(raw json.RawMessage) (string, error) {
-	var text string
-	if json.Unmarshal(raw, &text) == nil && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		// Native image handling may serialize content blocks inside a string.
-		// Never mistake those references for a complete textual projection.
-		encoded := strings.TrimSpace(text)
-		if !strings.HasPrefix(encoded, "[") || !json.Valid([]byte(encoded)) {
-			return text, nil
+func continuationCodeBuddySameToolContent(left, right json.RawMessage) bool {
+	var leftText, rightText string
+	if json.Unmarshal(left, &leftText) != nil {
+		return false
+	}
+	if json.Unmarshal(right, &rightText) == nil && !bytes.Equal(bytes.TrimSpace(right), []byte("null")) {
+		if leftText == rightText {
+			return true
 		}
-		raw = json.RawMessage(encoded)
+		right = []byte(rightText)
 	}
-	type block struct {
-		Type string  `json:"type"`
-		Text *string `json:"text"`
+	left = []byte(leftText)
+	if !bytes.HasPrefix(bytes.TrimSpace(left), []byte("[")) || !bytes.HasPrefix(bytes.TrimSpace(right), []byte("[")) {
+		return false
 	}
-	var blocks []block
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&blocks); err != nil || blocks == nil {
-		return "", errors.New("CodeBuddy supplemental content is not a text block sequence")
-	}
-	var out strings.Builder
-	for _, item := range blocks {
-		if item.Type != "text" || item.Text == nil {
-			return "", errors.New("CodeBuddy supplemental content has an unsupported block")
-		}
-		out.WriteString(*item.Text)
-	}
-	return out.String(), nil
+	var a, b bytes.Buffer
+	return json.Compact(&a, left) == nil && json.Compact(&b, right) == nil && bytes.Equal(a.Bytes(), b.Bytes())
 }
