@@ -1,0 +1,479 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 9d13a28..cbd798d 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -85,0 +86 @@ import { createToolHtmlRenderer } from "./export-html/tool-renderer.ts";
++import { observeExtensionExecWork } from "./extensions/exec-work.ts";
+@@ -508,0 +510 @@ export class AgentSession {
++	private readonly _extensionExecWork: SessionWorkOwner;
+@@ -588,0 +591 @@ export class AgentSession {
++		this._extensionExecWork = this.sessionWork.registerOwner("agent-session-extension-exec", "managed");
+@@ -3984,0 +3988 @@ export class AgentSession {
++		observeExtensionExecWork(extensionsResult.runtime, this._extensionExecWork);
+diff --git a/packages/coding-agent/src/core/extensions/exec-work.ts b/packages/coding-agent/src/core/extensions/exec-work.ts
+new file mode 100644
+index 0000000..0bd3ea2
+--- /dev/null
++++ b/packages/coding-agent/src/core/extensions/exec-work.ts
+@@ -0,0 +1,54 @@
++import type { SessionWorkHandle, SessionWorkOwner } from "../session-work.ts";
++import type { ExtensionRuntime } from "./types.ts";
++
++interface Execution {
++	work?: SessionWorkHandle;
++}
++
++interface RuntimeExecutions {
++	owner?: SessionWorkOwner;
++	active: Set<Execution>;
++}
++
++const executions = new WeakMap<ExtensionRuntime, RuntimeExecutions>();
++
++function getExecutions(runtime: ExtensionRuntime): RuntimeExecutions {
++	let current = executions.get(runtime);
++	if (!current) {
++		current = { active: new Set() };
++		executions.set(runtime, current);
++	}
++	return current;
++}
++
++/** Bind once, adopting exec calls already started by extension factories before the session existed. */
++export function observeExtensionExecWork(runtime: ExtensionRuntime, owner: SessionWorkOwner): void {
++	const current = getExecutions(runtime);
++	if (current.owner === owner) return;
++	if (current.owner) throw new Error("Extension exec work already has an owner");
++
++	const adopted: Array<{ execution: Execution; work: SessionWorkHandle }> = [];
++	try {
++		for (const execution of current.active) {
++			adopted.push({ execution, work: owner.begin("task") });
++		}
++	} catch (error) {
++		for (const { work } of adopted) work.finish();
++		throw error;
++	}
++	for (const { execution, work } of adopted) execution.work = work;
++	current.owner = owner;
++}
++
++/** The returned exec promise settling, not invalidation or cancellation, ends this operation. */
++export async function withExtensionExecWork<T>(runtime: ExtensionRuntime, action: () => Promise<T>): Promise<T> {
++	const current = getExecutions(runtime);
++	const execution: Execution = { work: current.owner?.begin("task") };
++	current.active.add(execution);
++	try {
++		return await action();
++	} finally {
++		current.active.delete(execution);
++		execution.work?.finish();
++	}
++}
+diff --git a/packages/coding-agent/src/core/extensions/loader.ts b/packages/coding-agent/src/core/extensions/loader.ts
+index 5cdf352..22b5bd5 100644
+--- a/packages/coding-agent/src/core/extensions/loader.ts
++++ b/packages/coding-agent/src/core/extensions/loader.ts
+@@ -23,0 +24 @@ import type { ModelRouteRequest, VirtualModelDefinition } from "../virtual-model
++import { withExtensionExecWork } from "./exec-work.ts";
+@@ -434 +435 @@ function createExtensionAPI(
+-			return execCommand(command, args, options?.cwd ?? cwd, options);
++			return withExtensionExecWork(runtime, () => execCommand(command, args, options?.cwd ?? cwd, options));
+diff --git a/packages/coding-agent/test/extension-exec-work.test.ts b/packages/coding-agent/test/extension-exec-work.test.ts
+new file mode 100644
+index 0000000..4be4891
+--- /dev/null
++++ b/packages/coding-agent/test/extension-exec-work.test.ts
+@@ -0,0 +1,392 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import * as exec from "../src/core/exec.ts";
++import { observeExtensionExecWork, withExtensionExecWork } from "../src/core/extensions/exec-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI, ExtensionFactory, LoadExtensionsResult } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SessionWorkCoordinator } from "../src/core/session-work.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++function deferred<T>() {
++	let resolve!: (value: T) => void;
++	let reject!: (error: Error) => void;
++	const promise = new Promise<T>((done, fail) => {
++		resolve = done;
++		reject = fail;
++	});
++	return { promise, resolve, reject };
++}
++
++const success: exec.ExecResult = { stdout: "done", stderr: "", code: 0, killed: false, truncated: false };
++
++function workCoordinator() {
++	const work = new SessionWorkCoordinator(() => ({
++		sessionId: "test",
++		sessionFile: "test.jsonl",
++		generation: "test-generation",
++		foregroundIdle: true,
++	}));
++	return { work, owner: work.registerOwner("exec", "managed") };
++}
++
++describe("extension exec work", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}, initial?: LoadExtensionsResult) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-extension-exec-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const apis: ExtensionAPI[] = [];
++		const capture: ExtensionFactory = async (pi) => {
++			apis.push(pi);
++			await factory(pi);
++		};
++		let extensionsResult = initial ?? (await createTestExtensionsResult([capture], cwd));
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([capture], cwd);
++		};
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, apis, cwd };
++	}
++
++	function expectUnknown(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-extension-exec",
++			coverage: "managed",
++		});
++		expect(() => session.sessionWork.freeze()).toThrow();
++	}
++
++	it("registers before reading command options or entering exec, even while the session is idle", async () => {
++		const pending = deferred<exec.ExecResult>();
++		const { session, apis, cwd } = await createSession();
++		const file = session.sessionFile!;
++		const before = readFileSync(file);
++		const tasks: number[] = [];
++		const called = vi.spyOn(exec, "execCommand").mockImplementation(() => {
++			tasks.push(session.sessionWork.snapshot().task);
++			return pending.promise;
++		});
++		const options = {
++			get cwd() {
++				tasks.push(session.sessionWork.snapshot().task);
++				return cwd;
++			},
++		};
++		const result = apis[0].exec("command", ["argument"], options);
++		expect(session.isIdle).toBe(true);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(tasks).toEqual([1, 1]);
++		expect(called).toHaveBeenCalledWith("command", ["argument"], cwd, options);
++		expect(() => session.sessionWork.freeze()).toThrow("busy");
++		pending.resolve(success);
++		expect(await result).toEqual(success);
++		expect(readFileSync(file)).toEqual(before);
++		expectUnknown(session);
++	});
++
++	it.each(["resolve", "reject"] as const)(
++		"retains an aborted execution until its actual promise can %s",
++		async (end) => {
++			const pending = deferred<exec.ExecResult>();
++			const called = vi.spyOn(exec, "execCommand").mockReturnValue(pending.promise);
++			const { session, apis } = await createSession();
++			const controller = new AbortController();
++			const result = apis[0].exec("command", [], { signal: controller.signal });
++			const observed = result.then(
++				(value) => ({ kind: "value" as const, value }),
++				(error: unknown) => ({ kind: "error" as const, error }),
++			);
++			controller.abort();
++			await session.abort();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(called).toHaveBeenCalledOnce();
++			if (end === "resolve") pending.resolve({ ...success, killed: true, code: 143 });
++			else pending.reject(new Error("exec failed after abort"));
++			const outcome = await observed;
++			if (outcome.kind === "value") expect(outcome.value).toMatchObject({ killed: true, code: 143 });
++			else expect(outcome.error).toEqual(new Error("exec failed after abort"));
++			expectUnknown(session);
++		},
++	);
++
++	it.each(["close", "dispose"] as const)(
++		"does not release accepted exec work when the session requests %s",
++		async (close) => {
++			const pending = deferred<exec.ExecResult>();
++			const called = vi.spyOn(exec, "execCommand").mockReturnValue(pending.promise);
++			const { session, apis } = await createSession();
++			const result = apis[0].exec("command", []);
++			if (close === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(session.sessionWork.snapshot()).toMatchObject({ closed: true, task: 1 });
++			let rejected: unknown;
++			try {
++				await apis[0].exec("late", []);
++			} catch (error) {
++				rejected = error;
++			}
++			expect(rejected).toBeInstanceOf(Error);
++			expect(called).toHaveBeenCalledOnce();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			pending.resolve(success);
++			expect(await result).toEqual(success);
++			expectUnknown(session);
++		},
++	);
++
++	it("adopts every still-active factory exec once, without counting completed loading work", async () => {
++		const first = deferred<exec.ExecResult>();
++		const second = deferred<exec.ExecResult>();
++		vi.spyOn(exec, "execCommand")
++			.mockResolvedValueOnce(success)
++			.mockReturnValueOnce(first.promise)
++			.mockReturnValueOnce(second.promise);
++		const results: Promise<exec.ExecResult>[] = [];
++		const { session } = await createSession(async (pi) => {
++			await pi.exec("finished during load", []);
++			results.push(pi.exec("first", []), pi.exec("second", []));
++		});
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		first.resolve(success);
++		await results[0];
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		second.resolve(success);
++		await results[1];
++		expectUnknown(session);
++	});
++
++	it("retains exec started by a failed factory when its shared runtime is selected by a session", async () => {
++		const pending = deferred<exec.ExecResult>();
++		vi.spyOn(exec, "execCommand").mockReturnValue(pending.promise);
++		const runtime = createExtensionRuntime();
++		let api!: ExtensionAPI;
++		let result!: Promise<exec.ExecResult>;
++		await expect(
++			loadExtensionFromFactory(
++				(pi) => {
++					api = pi;
++					result = pi.exec("accepted before factory failure", []);
++					throw new Error("factory failure");
++				},
++				process.cwd(),
++				createEventBus(),
++				runtime,
++			),
++		).rejects.toThrow("factory failure");
++		const { session } = await createSession(undefined, { extensions: [], errors: [], runtime });
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(() => api.exec("late failed factory", [])).toThrow("failed to load");
++		pending.resolve(success);
++		await result;
++		expectUnknown(session);
++	});
++
++	it("keeps old and replacement runtime executions independent across reload and stale API rejection", async () => {
++		const old = deferred<exec.ExecResult>();
++		const next = deferred<exec.ExecResult>();
++		const called = vi.spyOn(exec, "execCommand").mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
++		const results: Promise<exec.ExecResult>[] = [];
++		let generation = 0;
++		const { session, apis } = await createSession((pi) => {
++			results.push(pi.exec(`factory-${++generation}`, []));
++		});
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await session.reload();
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(() => apis[0].exec("stale", [])).toThrow("stale");
++		expect(called).toHaveBeenCalledTimes(2);
++		old.resolve(success);
++		await results[0];
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		next.resolve(success);
++		await results[1];
++		expectUnknown(session);
++	});
++
++	it("keeps accepted old work when reload fails before a replacement runtime is selected", async () => {
++		const pending = deferred<exec.ExecResult>();
++		const called = vi.spyOn(exec, "execCommand").mockReturnValue(pending.promise);
++		const { session, apis } = await createSession();
++		const result = apis[0].exec("old", []);
++		vi.spyOn(session.settingsManager, "reload").mockRejectedValue(new Error("settings failed"));
++		await expect(session.reload()).rejects.toThrow("settings failed");
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(() => apis[0].exec("stale", [])).toThrow("stale");
++		expect(called).toHaveBeenCalledOnce();
++		pending.resolve(success);
++		await result;
++		expectUnknown(session);
++	});
++
++	it("releases on synchronous option or executor failure without starting an unowned command", async () => {
++		const { session, apis } = await createSession();
++		const called = vi.spyOn(exec, "execCommand").mockImplementation(() => {
++			throw new Error("executor failed");
++		});
++		await expect(
++			apis[0].exec("command", [], {
++				get cwd(): string {
++					throw new Error("cwd failed");
++				},
++			}),
++		).rejects.toThrow("cwd failed");
++		expect(called).not.toHaveBeenCalled();
++		expectUnknown(session);
++		await expect(apis[0].exec("command", [])).rejects.toThrow("executor failed");
++		expectUnknown(session);
++	});
++
++	it("executes a real Node child with preserved cwd, arguments, output and result shape", async () => {
++		const { session, apis, cwd } = await createSession();
++		const result = apis[0].exec(process.execPath, [
++			"-e",
++			"process.stdout.write(process.cwd()); process.stderr.write(process.argv[1]);",
++			"argument",
++		]);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(await result).toEqual({ stdout: cwd, stderr: "argument", code: 0, killed: false, truncated: false });
++		expectUnknown(session);
++	});
++
++	it("preserves real spawn errors and validation rejection while releasing only the completed task", async () => {
++		const { session, apis } = await createSession();
++		expect(await apis[0].exec("pi-missing-extension-work-command", [])).toMatchObject({
++			code: 1,
++			stderr: expect.stringMatching(/ENOENT/),
++		});
++		expectUnknown(session);
++		await expect(apis[0].exec(process.execPath, [], { maxBuffer: -1 })).rejects.toThrow(RangeError);
++		expectUnknown(session);
++	});
++
++	it("keeps standalone pre-session exec available without pretending there is a session owner", async () => {
++		const runtime = createExtensionRuntime();
++		let api!: ExtensionAPI;
++		await loadExtensionFromFactory(
++			(pi) => {
++				api = pi;
++			},
++			process.cwd(),
++			createEventBus(),
++			runtime,
++		);
++		expect(await api.exec(process.execPath, ["-e", ""])).toEqual({ ...success, stdout: "" });
++	});
++
++	it("rolls back partial adoption without consuming or cancelling unbound executions", async () => {
++		const runtime = createExtensionRuntime();
++		const first = deferred<void>();
++		const second = deferred<void>();
++		const firstRun = withExtensionExecWork(runtime, () => first.promise);
++		const secondRun = withExtensionExecWork(runtime, () => second.promise);
++		const { work, owner } = workCoordinator();
++		const begin = owner.begin;
++		const failing = vi
++			.spyOn(owner, "begin")
++			.mockImplementationOnce(begin)
++			.mockImplementationOnce(() => {
++				throw new Error("second admission failed");
++			});
++		expect(() => observeExtensionExecWork(runtime, owner)).toThrow("second admission failed");
++		expect(work.snapshot().task).toBe(0);
++		failing.mockRestore();
++		observeExtensionExecWork(runtime, owner);
++		observeExtensionExecWork(runtime, owner);
++		expect(work.snapshot().task).toBe(2);
++		first.resolve();
++		await firstRun;
++		expect(work.snapshot().task).toBe(1);
++		second.resolve();
++		await secondRun;
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("cannot move a runtime to a second session owner, including after its first gate closes", async () => {
++		const runtime = createExtensionRuntime();
++		const first = workCoordinator();
++		const second = workCoordinator();
++		observeExtensionExecWork(runtime, first.owner);
++		first.work.close();
++		expect(() => observeExtensionExecWork(runtime, second.owner)).toThrow("already has an owner");
++		const action = vi.fn(async () => {});
++		await expect(withExtensionExecWork(runtime, action)).rejects.toThrow("admission is closed");
++		expect(action).not.toHaveBeenCalled();
++		expect(second.work.snapshot().task).toBe(0);
++	});
++
++	it("rejects new exec before any option or executor access while frozen, without releasing the credential", async () => {
++		const runtime = createExtensionRuntime();
++		let api!: ExtensionAPI;
++		await loadExtensionFromFactory(
++			(pi) => {
++				api = pi;
++			},
++			process.cwd(),
++			createEventBus(),
++			runtime,
++		);
++		const { work, owner } = workCoordinator();
++		observeExtensionExecWork(runtime, owner);
++		const credential = work.freeze();
++		const cwd = vi.fn(() => process.cwd());
++		const called = vi.spyOn(exec, "execCommand");
++		await expect(
++			api.exec("late", [], {
++				get cwd() {
++					return cwd();
++				},
++			}),
++		).rejects.toThrow("admission is closed");
++		expect(cwd).not.toHaveBeenCalled();
++		expect(called).not.toHaveBeenCalled();
++		expect(work.snapshot()).toMatchObject({ task: 0, admissionClosed: true });
++		work.validate(credential);
++		work.release(credential);
++	});
++});
