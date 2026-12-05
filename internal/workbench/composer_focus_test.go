@@ -16,7 +16,7 @@ import (
 	"github.com/nsgo-dev/nsgo/ui/chat"
 )
 
-func composerFocusFixture(t *testing.T) (*app, *nsgotest.App, *session) {
+func composerFocusFixture(t *testing.T, options ...nsgotest.Option) (*app, *nsgotest.App, *session) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("PIDECK_V2_HOME", home)
@@ -43,7 +43,7 @@ func composerFocusFixture(t *testing.T) (*app, *nsgotest.App, *session) {
 		a.activeID.Set(s.ID)
 		a.tabs.Set([]string{s.ID})
 		return a.view()
-	}, nsgotest.Size(1000, 720))
+	}, append([]nsgotest.Option{nsgotest.Size(1000, 720)}, options...)...)
 	t.Cleanup(a.closeDiag)
 	screen.WaitFor("id:composer", 5*time.Second)
 	return a, screen, s

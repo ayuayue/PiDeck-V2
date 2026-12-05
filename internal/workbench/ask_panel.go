@@ -422,6 +422,9 @@ func (a *app) submitAskField(s *session, ask *extensionAsk) {
 		ans.WasCustom = true
 	}
 	a.answerBatchQuestion(s, ask, *q, ans)
+	if q.Type == askEditor {
+		a.advanceAsk(s, ask)
+	}
 }
 
 // askAnswered is how many questions are settled, by answer or skip.

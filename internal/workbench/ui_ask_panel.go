@@ -35,7 +35,7 @@ func askFieldStyle(colors ui.Colors) core.Style {
 }
 
 // askPanel draws the request the session is waiting on.
-func (a *app) askPanel(s *session) core.Node {
+func (a *app) askPanel(s *session, maxHeight func() core.Points) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		_ = a.askSeq.Get()
 		_ = a.langRev.Get()
@@ -50,11 +50,16 @@ func (a *app) askPanel(s *session) core.Node {
 		state := s.askUI.Get()
 		batch := ask.Method == remotewire.AskMethodBatch
 		return core.View{TestID: "ask-card", StyleFunc: func() core.Style {
-			return askCardStyle(colors)
+			st := askCardStyle(colors)
+			st.MaxHeight = core.Pt(maxHeight())
+			st.FlexShrink = core.NoShrink
+			return st
 		}, Children: []core.Node{
 			a.askHead(s, ask, state, batch),
 			a.askTabs(s, ask, state, batch),
-			a.askBody(s, ask, state, batch),
+			core.Scroll{TestID: "ask-body-scroll", Style: core.Style{MinHeight: core.Pt(0)}, Children: []core.Node{
+				core.View{Style: core.Style{Padding: core.Edges{Right: scrollbarGutter}}, Children: []core.Node{a.askBody(s, ask, state, batch)}},
+			}},
 			a.askFooter(s, ask, state, batch),
 		}}
 	})
@@ -82,7 +87,7 @@ func (a *app) askHead(s *session, ask *extensionAsk, state askUIState, batch boo
 	head = append(head, core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}})
 	head = append(head, hintOf(func() string { return apptext.T("关闭") }, ui.IconButton{Icon: lucide.X, Label: apptext.T("关闭"), Size: 22,
 		IconSize: 11.5, TestID: "ask-card-close", OnPress: func() { a.closeAsk(s, ask) }}))
-	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)},
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0), FlexShrink: core.NoShrink},
 		Children: head}
 }
 
@@ -135,7 +140,7 @@ func (a *app) askTabs(s *session, ask *extensionAsk, state askUIState, batch boo
 	if ask.Review {
 		tabs = append(tabs, tab(len(ask.Questions), apptext.T("提交审阅")))
 	}
-	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Wrap: core.Wrap, Gap: 2},
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Wrap: core.Wrap, Gap: 2, FlexShrink: core.NoShrink},
 		Children: tabs}
 }
 
@@ -152,7 +157,7 @@ func (a *app) askBody(s *session, ask *extensionAsk, state askUIState, batch boo
 			return nil
 		}
 		return core.View{Style: core.Style{Gap: 7, MinWidth: core.Pt(0)}, Children: []core.Node{
-			core.Text{Content: q.Question, Style: core.Style{FontSize: 13, LineHeight: 19}, StyleFunc: ui.Colored(colors.Text)},
+			a.askQuestionText(q.Question),
 			a.askQuestionBody(s, ask, *q, state),
 		}}
 	}
@@ -161,18 +166,35 @@ func (a *app) askBody(s *session, ask *extensionAsk, state askUIState, batch boo
 		title = apptext.T("扩展请求确认")
 	}
 	var body []core.Node
-	body = append(body, core.Text{Content: title, Style: core.Style{FontSize: 13, LineHeight: 19},
-		StyleFunc: ui.Colored(colors.Text)})
+	body = append(body, a.askQuestionText(title))
 	if msg := strings.TrimSpace(ask.Message); msg != "" && msg != title {
-		body = append(body, core.Scroll{TestID: "ask-message-scroll", Style: core.Style{MaxHeight: core.Pt(160), FlexShrink: core.Shrink(1)}, Children: []core.Node{
-			core.Text{Content: msg, Selectable: core.SelectableOn, EllipsizeMode: core.EllipsizeClip,
-				Style: core.Style{FontSize: 11.5, LineHeight: 17, Padding: core.Edges{Right: viewkit.PanelInset}}, StyleFunc: ui.Colored(colors.Muted)},
+		body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 6}, Children: []core.Node{
+			core.Scroll{TestID: "ask-message-scroll", Style: core.Style{MaxHeight: core.Pt(160), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.Text{Content: msg, Selectable: core.SelectableOn, EllipsizeMode: core.EllipsizeClip,
+					Style: core.Style{FontSize: 11.5, LineHeight: 17, Padding: core.Edges{Right: viewkit.PanelInset}}, StyleFunc: ui.Colored(colors.Muted)},
+			}},
+			a.askCopyButton(msg, "ask-message-copy"),
 		}})
 	}
 	q := askQuestion{ID: ask.ID, Type: ask.Method, Question: title, Options: ask.Choices,
 		AllowOther: ask.AllowOther, Placeholder: ask.Placeholder, Prefill: ask.Default}
 	body = append(body, a.askQuestionBody(s, ask, q, state))
 	return core.View{Style: core.Style{Gap: 7, MinWidth: core.Pt(0)}, Children: body}
+}
+
+// askQuestionText keeps long commands selectable and offers a full-text copy.
+func (a *app) askQuestionText(text string) core.Node {
+	colors := ui.ColorsOf(a.cx)
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 6}, Children: []core.Node{
+		core.Text{Content: text, Selectable: core.SelectableOn,
+			Style: core.Style{FontSize: 13, LineHeight: 19, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+		a.askCopyButton(text, "ask-question-copy"),
+	}}
+}
+
+func (a *app) askCopyButton(text, id string) core.Node {
+	return hintOf(func() string { return apptext.T("复制") }, ui.IconButton{Icon: lucide.Copy,
+		Label: apptext.T("复制"), Size: 24, IconSize: 12, TestID: id, OnPress: func() { a.copyText(text, "") }})
 }
 
 // askQuestionBody is one question's control by its type.
@@ -214,13 +236,16 @@ func (a *app) askSelectBody(s *session, ask *extensionAsk, q askQuestion, state 
 					OnSubmit: func(string) { submit() }, Placeholder: apptext.T("或输入自定义内容…"),
 					Label: apptext.T("自定义回答"), TestID: "ask-custom", Style: askFieldStyle(colors)},
 			}},
-			ui.Button{Text: apptext.T("提交"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "ask-custom-submit",
-				OnPress: submit, Disabled: func() bool { return strings.TrimSpace(askText(s, q.ID)) == "" }},
+			func() core.Node {
+				if ask.Method == remotewire.AskMethodBatch {
+					return nil
+				}
+				return ui.Button{Text: apptext.T("提交"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "ask-custom-submit",
+					OnPress: submit, Disabled: func() bool { return strings.TrimSpace(askText(s, q.ID)) == "" }}
+			}(),
 		}})
 	}
-	return core.View{Style: core.Style{Gap: 7, MinWidth: core.Pt(0)}, Children: []core.Node{
-		core.Scroll{Style: core.Style{MaxHeight: core.Pt(260)}, Children: []core.Node{core.View{Style: core.Style{Gap: 3, Padding: core.Edges{Right: scrollbarGutter}}, Children: body}}},
-	}}
+	return core.View{Style: core.Style{Gap: 7, MinWidth: core.Pt(0)}, Children: body}
 }
 
 // askMultiBody is the multiple choice: toggles, then the way on.
@@ -237,7 +262,7 @@ func (a *app) askMultiBody(s *session, ask *extensionAsk, q askQuestion, state a
 		rows = append(rows, a.askOptionRow(s, ask, func() { a.toggleMultiSelect(s, ask, q, o) }, o, chosen[o.Value], "ask-multi-"+o.Value))
 	}
 	return core.View{Style: core.Style{Gap: 5}, Children: []core.Node{
-		core.Scroll{Style: core.Style{MaxHeight: core.Pt(240)}, Children: []core.Node{core.View{Style: core.Style{Gap: 3, Padding: core.Edges{Right: scrollbarGutter}}, Children: rows}}},
+		core.View{Style: core.Style{Gap: 3}, Children: rows},
 		ui.Text(apptext.T("可多选"), 9.5, ui.Regular, ui.ColorsOf(a.cx).Faint),
 	}}
 }
@@ -246,9 +271,9 @@ func (a *app) askMultiBody(s *session, ask *extensionAsk, q askQuestion, state a
 // description, marked when it is chosen.
 func (a *app) askOptionRow(s *session, ask *extensionAsk, on func(), opt askOption, chosen bool, testID string) core.Node {
 	colors := ui.ColorsOf(a.cx)
-	return core.View{OnPress: func(core.PressEvent) { on() }, Role: core.RoleButton, Label: opt.Label, TestID: testID,
+	row := core.View{OnPress: func(core.PressEvent) { on() }, Role: core.RoleButton, Label: opt.Label, TestID: testID,
 		StyleFunc: func() core.Style {
-			st := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(32),
+			st := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinHeight: core.Pt(32), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 				Padding: core.Symmetric(5, 9), CornerRadius: 7, BorderWidth: 1, BorderColor: colors.Line(),
 				Background: colors.Surface(), Transition: viewkit.PressMotion, Hover: &core.Style{Background: colors.Hover()},
 				Active: &core.Style{Background: colors.Pressed()}}
@@ -265,18 +290,24 @@ func (a *app) askOptionRow(s *session, ask *extensionAsk, on func(), opt askOpti
 				return core.View{Style: core.Style{Width: core.Pt(11), Height: core.Pt(11)}}
 			}(),
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
-				core.Text{Content: opt.Label, MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
+				core.Text{Content: opt.Label, Selectable: core.SelectableOn,
 					Style: core.Style{FontSize: 12.5}, StyleFunc: ui.Colored(colors.Text)},
 				func() core.Node {
 					desc := strings.TrimSpace(opt.Description)
 					if desc == "" {
 						return nil
 					}
-					return core.Text{Content: desc, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
+					return core.Text{Content: opt.Description, Selectable: core.SelectableOn,
 						Style: core.Style{FontSize: 10.5}, StyleFunc: ui.Colored(colors.Muted)}
 				}(),
 			}},
 		}}
+	text := opt.Label
+	if opt.Description != "" {
+		text += "\n" + opt.Description
+	}
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 4},
+		Children: []core.Node{row, a.askCopyButton(text, testID+"-copy")}}
 }
 
 // askTextField is an input or editor answer: the field, then its submit.
@@ -311,8 +342,13 @@ func (a *app) askTextField(s *session, ask *extensionAsk, q askQuestion, state a
 				}
 				return apptext.T("回车提交")
 			}, Style: core.Style{FontSize: 9.5, FlexGrow: 1}, StyleFunc: ui.Colored(colors.Faint)},
-			ui.Button{Text: apptext.T("提交"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "ask-text-submit",
-				OnPress: submit, Disabled: func() bool { return strings.TrimSpace(askText(s, q.ID)) == "" }},
+			func() core.Node {
+				if ask.Method == remotewire.AskMethodBatch {
+					return nil
+				}
+				return ui.Button{Text: apptext.T("提交"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall, TestID: "ask-text-submit",
+					OnPress: submit, Disabled: func() bool { return strings.TrimSpace(askText(s, q.ID)) == "" }}
+			}(),
 		}},
 	}}
 }
@@ -349,8 +385,7 @@ func (a *app) askReview(s *session, ask *extensionAsk, state askUIState) core.No
 					Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(tint)},
 			}})
 	}
-	body := []core.Node{core.Scroll{Style: core.Style{MaxHeight: core.Pt(220)}, Children: []core.Node{
-		core.View{Style: core.Style{Gap: 1, Padding: core.Edges{Right: scrollbarGutter}}, Children: rows}}}}
+	body := []core.Node{core.View{Style: core.Style{Gap: 1}, Children: rows}}
 	if !askSettled(ask, state) {
 		body = append(body, core.Text{Content: apptext.T("还有题目未回答"), Style: core.Style{FontSize: 10.5},
 			StyleFunc: ui.Colored(colors.Warn)})
@@ -379,6 +414,26 @@ func (a *app) askFooter(s *session, ask *extensionAsk, state askUIState, batch b
 	right = append(right, ui.Button{Text: apptext.T("跳过此题"), Variant: ui.ButtonGhost, Size: ui.SizeSmall,
 		TestID: "ask-skip", OnPress: func() { a.skipAsk(s, ask) }})
 	switch {
+	case !review && q != nil && (q.Type == askInput || q.Type == askEditor || q.Type == askSelect && q.AllowOther):
+		id := "ask-text-submit"
+		if q.Type == askSelect {
+			id = "ask-custom-submit"
+		}
+		label := apptext.T("提交")
+		if tab < last {
+			label = apptext.T("下一题")
+		} else if ask.Review {
+			label = apptext.T("提交审阅")
+		}
+		right = append(right, ui.Button{Text: label, Variant: ui.ButtonPrimary, Size: ui.SizeSmall,
+			TestID: id, Disabled: func() bool { return strings.TrimSpace(askText(s, q.ID)) == "" && !settled },
+			OnPress: func() {
+				if strings.TrimSpace(askText(s, q.ID)) != "" {
+					a.submitAskField(s, ask)
+				} else {
+					a.advanceAsk(s, ask)
+				}
+			}})
 	case review:
 		right = append(right, ui.Button{Text: apptext.T("提交"), Variant: ui.ButtonPrimary, Size: ui.SizeSmall,
 			TestID: "ask-submit", Disabled: func() bool { return !askSettled(ask, state) },
@@ -392,7 +447,7 @@ func (a *app) askFooter(s *session, ask *extensionAsk, state askUIState, batch b
 			TestID: "ask-submit", Disabled: func() bool { return !settled },
 			OnPress: func() { a.advanceAsk(s, ask) }})
 	}
-	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
+	return core.View{TestID: "ask-footer", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink, Wrap: core.Wrap,
 		Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: colors.Line()}, Padding: core.Edges{Top: 8}},
 		Children: []core.Node{
 			core.Text{ContentFunc: func() string { return apptext.T("已完成 %d/%d", done, len(ask.Questions)) },

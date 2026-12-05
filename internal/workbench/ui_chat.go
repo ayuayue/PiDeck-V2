@@ -182,8 +182,14 @@ func (a *app) composerStack(cx *core.Scope, s *session, width func() core.Length
 			StyleFunc: func() core.Style { return core.Style{MaxWidth: width()} }, Children: []core.Node{
 				a.trustBar(s), a.goalStrip(s), a.todoBar(s), a.subagentComposerBar(s), a.planStepConfirmation(s),
 				core.Show{When: asking, Then: func(*core.Scope) core.Node {
-					card := a.askPanel(s)
-					if !keepEditor() {
+					limit := func() core.Points {
+						if keepEditor() {
+							return min(360, height()*0.5)
+						}
+						return min(560, height()*0.7)
+					}
+					card := a.askPanel(s, limit)
+					if ask := s.showingAsk(); ask == nil || !ask.PlanNext || !keepEditor() {
 						return card
 					}
 					return core.Scroll{StyleFunc: func() core.Style {
