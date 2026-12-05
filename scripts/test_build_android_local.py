@@ -120,6 +120,7 @@ class LocalAPKTests(unittest.TestCase):
             self.assertEqual(result[:7], values[:7])
             self.assertEqual(values[-len(flags):] if flags else [], flags)
             self.assertEqual(" ".join(result).count("androidLocalRuntime=1"), 1)
+            self.assertEqual(" ".join(result).count("androidTailcat=1"), 1)
             if flags:
                 self.assertIn(flags[-1], " ".join(result))
 

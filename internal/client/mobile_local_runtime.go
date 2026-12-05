@@ -14,8 +14,8 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
-// Set only by the local APK builder, which packages the native service and the
-// verified Linux bundle together. Ordinary remote clients expose no dead entry.
+// Set by the integrated APK builder for the optional, on-demand Linux host.
+// Tailcat forwarding has its own capability flag and needs no Linux install.
 var androidLocalRuntime string
 
 const localRuntimeComponent = "pideck-local-runtime"
@@ -58,12 +58,14 @@ func newMobileLocalRuntime(cx *core.Scope) mobileLocalRuntime {
 
 func localRuntimeEnabled() bool { return runtime.GOOS == "android" && androidLocalRuntime == "1" }
 
+func nativeRuntimeEnabled() bool { return localRuntimeEnabled() || tailcatEnabled() }
+
 func (a *mobileApp) usingLocalHost() bool { return a.local.mode != nil && a.local.mode.GetUntracked() }
 
 // NativeOptions registers the app-owned Android service control view. It does
 // not execute a process or import desktop capabilities into the client.
 func NativeOptions() []nsgo.Option {
-	if !localRuntimeEnabled() {
+	if !nativeRuntimeEnabled() {
 		return nil
 	}
 	return []nsgo.Option{nsgo.Component(localRuntimeComponent, func(*core.NativeContext) core.NativeComponent { return localRuntimeView{} })}
@@ -148,13 +150,17 @@ func (a *mobileApp) chooseLocalHost(local bool) {
 		a.disconnect()
 		a.initProject.Set("")
 		a.local.mode.Set(local)
-		if !local {
+		if local {
+			a.tailcat.saved = ""
+			a.tailcat.selected.Set(false)
+		} else {
 			a.server.Set(a.local.remote.Server)
 			if a.local.remote.Tailcat != "" {
 				a.server.Set("Tailcat")
 			}
 			a.token.Set(a.local.remote.Token)
 			a.tailcat.saved = a.local.remote.Tailcat
+			a.tailcat.selected.Set(a.local.remote.Tailcat != "" || isTailcatInput(a.local.remote.Server))
 			a.initProject.Set(a.local.project)
 		}
 	} else if a.connected.GetUntracked() || a.busy.GetUntracked() {

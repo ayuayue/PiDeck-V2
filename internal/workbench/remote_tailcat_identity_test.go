@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"example.com/pideck/internal/remotewire"
+	"github.com/nsgo-dev/nsgo/core"
 )
 
 const fixtureTailcatKey = `{"Private":"privkey:fixture","Public":{"RegionID":1,"PresharedKey":"fixture"}}`
@@ -165,5 +166,14 @@ func TestTailcatPairingUsesCurrentCredential(t *testing.T) {
 	p, err := remotewire.ParseTailcatLink(screen.Clipboard)
 	if err != nil || p.Address != fixtureTailcatAddress || p.Port != 8787 || p.Token != "fixture!+/=" {
 		t.Fatalf("pairing = %+v, %v", p, err)
+	}
+	screen.Post(func() {
+		a.qrOpen = core.NewSignal(a.cx, false)
+		a.qrLink = core.NewSignal(a.cx, "")
+	})
+	screen.Settle()
+	screen.Press("id:remote-tailcat-qr")
+	if !a.qrOpen.GetUntracked() || a.qrLink.GetUntracked() != screen.Clipboard || len(a.qrPNG) == 0 {
+		t.Fatal("desktop QR did not show the same current-credential pairing link")
 	}
 }

@@ -106,6 +106,7 @@ func (a *mobileApp) reconnectRecent(item mobileRecent) {
 		a.chooseLocalHost(false)
 	}
 	a.disconnect()
+	a.tailcat.selected.Set(true)
 	a.tailcat.saved = item.Tailcat
 	a.server.Set("Tailcat")
 	a.token.Set("")

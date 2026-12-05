@@ -4,7 +4,7 @@
 
 ## 范围
 
-现有 Android Local ARM64 侧载 APK（`scripts/build_android_local.py`）内置官方 Tailcat v0.8.0。转发独立于 Ubuntu / Node / pi，无需安装约 95 MiB 的本机运行环境。普通远程 APK、iOS、Web 和独立 Runtime 伴生 APK不包含这套内置转发入口；仍可使用原有网络方式或自行运行 Tailcat。
+现有 Android ARM64 集成侧载 APK（`scripts/build_android_local.py`）内置官方 Tailcat v0.8.0。转发独立于 Ubuntu / Node / pi，无需安装约 95 MiB 的本机运行环境；首页「通过 Tailcat 连接」会进入独立的电脑配对流程。选择连接该电脑后，仍可使用桌面提供的项目、模型、配置和会话。普通远程 APK、iOS、Web 和独立 Runtime 伴生 APK 不包含内置转发；仍可使用原有网络方式或自行运行 Tailcat。
 
 ## 固定身份与命令变化
 
@@ -31,7 +31,7 @@
 
 ## 配对协议
 
-桌面在隧道就绪时提供「手机扫码连接」「复制配对链接」，同时保留 CLI 命令和浏览器链接。
+桌面在隧道就绪时提供「手机扫码连接」「复制配对链接」，同时保留 CLI 命令和浏览器链接。手机端首页「通过 Tailcat 连接」说明电脑端启动步骤；随后选择扫码、相册识码或粘贴，完成安全存储与连接后进入现有项目、会话、模型选项和消息界面。无 Tailcat 能力的版本会说明支持范围，用户可返回原连接方式。
 
 ```text
 pideck-v2://tailcat?v=1&address=<URL编码的Tailcat地址>&port=<远端端口>&token=<URL编码的PiDeck令牌>
@@ -52,6 +52,8 @@ pideck-v2://tailcat?v=1&address=<URL编码的Tailcat地址>&port=<远端端口>&
 | `RuntimeService` / `TailcatTunnel` | 独立进程和代次管理，私有二进制部署、就绪检测、取消及停止 |
 | `RuntimeProcess` | 自有进程组回收；敏感进程输出在进入诊断缓冲区之前被抑制 |
 | `build_android_local.py` / `android_tailcat.py` | 固定下载源、版本、归档 SHA-256、大小和 ELF 校验、许可证及 APK 内容核查 |
+
+APK 打包时用 `androidTailcat=1` 独立声明已嵌入转发资产；可选 Linux 宿主仍用 `androidLocalRuntime=1` 声明。原生桥在任一能力存在时注册和挂载，Tailcat 不以本机环境已安装、启动或本机模式为前提；标准 ARM64 集成 APK 同时设置两项。
 
 APK 包含 Android ARM64 PIE 二进制和原始二进制校验清单。官方压缩包大小 7,258,802 字节，SHA-256 为 `b89eaad9bf187c1e7b11617c274e7fc7c70050f186ee12f9631e379ceba1bbf1`；不能换成 Linux ARM64 版本。运行时从 APK 解压到应用私有目录并重新校验，随 APK 更新，不增加任意下载/自更新入口，也不写入可替换的 Ubuntu ZIP。
 

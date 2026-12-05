@@ -523,9 +523,12 @@ func newMobileApp(cx *core.Scope) *mobileApp {
 	}
 	a.local.remote = mobileRecent{Server: saved.Server, Token: saved.Token, Tailcat: saved.Tailcat}
 	a.tailcat.saved = saved.Tailcat
+	a.tailcat.selected.Set(saved.Tailcat != "" || isTailcatInput(saved.Server))
 	a.local.project = saved.Project
 	a.local.mode.Set(localRuntimeEnabled() && saved.Local)
 	if a.local.mode.GetUntracked() {
+		a.tailcat.saved = ""
+		a.tailcat.selected.Set(false)
 		a.initProject.Set("")
 		a.local.connectNext = true
 		a.local.startNext = true

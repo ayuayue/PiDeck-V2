@@ -66,10 +66,15 @@ func (a *mobileApp) connectView(cx *core.Scope) core.Node {
 		return core.Style{Gap: 12, Padding: core.All(16), CornerRadius: 14, Background: colors.Surface(),
 			BorderWidth: 1, BorderColor: colors.Border()}
 	}, Children: []core.Node{
-		field(apptext.T("连接地址"), "http://192.168.1.8:8787/?token=…", "mobile-server", a.server, a.onConnectPress,
-			ui.Button{Text: apptext.T("连接"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "mobile-connect-inline",
-				Disabled: func() bool { return a.busy.Get() }, OnPress: a.onConnectPress}),
-		field(apptext.T("访问令牌"), "粘贴电脑端显示的令牌", "mobile-token", a.token, a.onConnectPress, nil),
+		a.tailcatConnectionChoice(cx),
+		core.Show{When: func() bool { return !a.tailcat.selected.Get() }, Then: func(*core.Scope) core.Node {
+			return core.View{Style: core.Style{Gap: 12}, Children: []core.Node{
+				field(apptext.T("连接地址"), "http://192.168.1.8:8787/?token=…", "mobile-server", a.server, a.onConnectPress,
+					ui.Button{Text: apptext.T("连接"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "mobile-connect-inline",
+						Disabled: func() bool { return a.busy.Get() }, OnPress: a.onConnectPress}),
+				field(apptext.T("访问令牌"), "粘贴电脑端显示的令牌", "mobile-token", a.token, a.onConnectPress, nil),
+			}}
+		}},
 		core.Show{When: func() bool { return a.err.Get() != "" }, Then: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Direction: core.Row, Gap: 6, Padding: core.Symmetric(8, 9), CornerRadius: 8,
 				Background: ui.Alpha(colors.Danger(), 0.08)}, Children: []core.Node{
@@ -81,20 +86,28 @@ func (a *mobileApp) connectView(cx *core.Scope) core.Node {
 		// The busy spinner lives inside the button, which keeps its room: a
 		// spinner beside it would push the button right and shrink it while
 		// the phone reconnects to the server it used last time.
-		ui.Button{Text: apptext.T("连接"), Variant: ui.ButtonPrimary, Size: ui.SizeLarge, TestID: "mobile-connect",
-			Busy: func() bool { return a.busy.Get() }, BusyLabel: apptext.T("连接中"),
-			Disabled: func() bool { return a.busy.Get() }, OnPress: a.onConnectPress},
+		core.Show{When: a.connectionCanRetry, Then: func(*core.Scope) core.Node {
+			return ui.Button{Text: apptext.T("连接"), Variant: ui.ButtonPrimary, Size: ui.SizeLarge, TestID: "mobile-connect",
+				Busy: func() bool { return a.busy.Get() }, BusyLabel: apptext.T("连接中"),
+				Disabled: a.connectionInputDisabled, OnPress: a.onConnectPress}
+		}},
 		core.Show{When: func() bool { return a.busy.Get() }, Then: func(cx *core.Scope) core.Node {
-			return core.Text{Content: apptext.T("正在连接，首次可能要多等几秒…"), MaxLines: 2,
-				Style:     core.Style{FontSize: 10.5, LineHeight: 15, TextAlign: core.TextAlignCenter},
-				StyleFunc: ui.Colored(colors.Faint)}
+			return core.View{Style: core.Style{Gap: 6}, Children: []core.Node{
+				core.Text{ContentFunc: func() string {
+					if a.tailcat.selected.Get() {
+						return apptext.T("正在建立 Tailcat 隧道并验证电脑连接…")
+					}
+					return apptext.T("正在连接，首次可能要多等几秒…")
+				}, MaxLines: 3, Style: core.Style{FontSize: 11, LineHeight: 16, TextAlign: core.TextAlignCenter}, StyleFunc: ui.Colored(colors.Muted)},
+				ui.Button{Text: apptext.T("取消"), TestID: "mobile-connect-cancel", Variant: ui.ButtonGhost, OnPress: a.disconnect},
+			}}
 		}},
 		ui.Button{Text: apptext.T("粘贴并连接"), Variant: ui.ButtonSecondary, Size: ui.SizeLarge, TestID: "mobile-paste-connect",
-			OnPress: a.pasteAndConnect},
+			Disabled: a.connectionInputDisabled, OnPress: a.pasteAndConnect},
 		ui.Button{Text: apptext.T("扫码连接"), Variant: ui.ButtonSecondary, Size: ui.SizeLarge, TestID: "mobile-scan",
-			OnPress: a.scanQR},
+			Disabled: a.connectionInputDisabled, OnPress: a.scanQR},
 		ui.Button{Text: apptext.T("从相册选二维码"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "mobile-scan-library",
-			OnPress: a.scanImage},
+			Disabled: a.connectionInputDisabled, OnPress: a.scanImage},
 	}}
 	column := core.View{Style: core.Style{Width: core.Pct(100), MaxWidth: core.Pt(480), Gap: 16}, Children: []core.Node{
 		core.Image{Source: core.ImageSource{Data: assets.LogoPNG}, ResizeMode: core.Contain, Label: "PiDeck",

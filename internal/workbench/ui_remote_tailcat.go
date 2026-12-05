@@ -44,7 +44,7 @@ func (a *app) remoteTailcatSetup(remoteRunning bool) core.Node {
 		case state.phase == tailcatStopping:
 			note = apptext.T("正在停止 Tailcat 隧道…")
 		case state.phase == tailcatListening:
-			note = apptext.T("Android 本地版可扫码直连；其他设备可运行连接命令，再打开浏览器链接。")
+			note = apptext.T("手机首页选择「通过 Tailcat 连接」，扫描下方配对码即可使用这台电脑的项目、模型和配置。无需安装手机本机运行环境。其他设备可使用连接命令。")
 			actions = []core.Node{
 				action(apptext.T("手机扫码连接"), "qr", func() {
 					if link := h.tailcatPairingLink(); link != "" {

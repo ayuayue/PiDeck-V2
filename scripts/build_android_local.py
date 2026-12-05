@@ -207,7 +207,8 @@ def build(arguments, environment=None, source=None):
 
 def local_build_arguments(arguments):
     values = list(arguments)
-    flag = "-X example.com/pideck/internal/client.androidLocalRuntime=1"
+    flag = ("-X example.com/pideck/internal/client.androidLocalRuntime=1 "
+            "-X example.com/pideck/internal/client.androidTailcat=1")
     for index, value in enumerate(values):
         if value == "-ldflags" and index + 1 < len(values):
             values[index + 1] += " " + flag

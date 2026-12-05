@@ -17,6 +17,7 @@ import (
 // Tailcat has its own lifetime: the local host can be stopped or installed
 // independently, and a native status is useful only after our request was acked.
 type mobileTailcat struct {
+	selected     *core.Signal[bool]
 	enabled      bool
 	secrets      core.Secrets
 	lifetime     context.Context
@@ -44,8 +45,16 @@ type tailcatRuntimeStatus struct {
 	Port      int    `json:"port"`
 }
 
+// Set by the APK packager when the verified Android forwarding assets are bundled.
+// This capability does not depend on the optional Linux host.
+var androidTailcat string
+
+func tailcatEnabled() bool {
+	return runtime.GOOS == "android" && runtime.GOARCH == "arm64" && androidTailcat == "1"
+}
+
 func newMobileTailcat(cx *core.Scope) mobileTailcat {
-	return mobileTailcat{enabled: localRuntimeEnabled() && runtime.GOARCH == "arm64", secrets: cx.Secrets(), lifetime: cx.Context()}
+	return mobileTailcat{selected: core.NewSignal(cx, false), enabled: tailcatEnabled(), secrets: cx.Secrets(), lifetime: cx.Context()}
 }
 
 func isTailcatInput(raw string) bool {
@@ -60,7 +69,7 @@ func connectionServerLabel(server string) string {
 }
 
 func tailcatUnavailableText() string {
-	return apptext.T("Tailcat 连接仅支持 Android ARM64 本机版 APK。")
+	return apptext.T("此版本不包含 Tailcat 转发。请使用 Android ARM64 完整版 APK，无需安装本机运行环境。")
 }
 
 func tailcatFailedText() string {
@@ -84,6 +93,7 @@ func (a *mobileApp) connectTailcat(raw string) {
 	if a.connected.GetUntracked() || a.busy.GetUntracked() || a.tailcat.owned {
 		a.disconnect()
 	}
+	a.tailcat.selected.Set(true)
 	a.tailcat.saved = ""
 	a.tailcat.pairing, a.tailcat.source, a.tailcat.owned = pairing, source, true
 	a.tailcat.attempts = 0
@@ -275,5 +285,6 @@ func (a *mobileApp) setConnectionServer(value string) {
 		a.disconnect()
 	}
 	a.tailcat.saved = ""
+	a.tailcat.selected.Set(false)
 	a.server.Set(value)
 }
