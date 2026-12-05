@@ -1,0 +1,476 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index 6d707558a551e6f08e57a5d65e8a1d4829f6bd79..f4f46522cc9deb547daf7221e70969ad6550b4b5 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -16 +16 @@ import { SessionManager } from "./session-manager.ts";
+-import type { SessionWorkCoordinator } from "./session-work.ts";
++import type { SessionWorkCoordinator, SessionWorkHandle, SessionWorkOwner } from "./session-work.ts";
+@@ -80,0 +81,3 @@ export class AgentSessionRuntime {
++	private _lifecycleWork: SessionWorkOwner;
++	private _teardownPromise?: Promise<void>;
++	private _disposePromise?: Promise<void>;
+@@ -99,0 +103 @@ export class AgentSessionRuntime {
++		this._lifecycleWork = this._sessionWork.registerOwner("agent-session-runtime-lifecycle", "managed");
+@@ -194 +198,6 @@ export class AgentSessionRuntime {
+-	private async teardownCurrent(reason: SessionShutdownEvent["reason"], targetSessionFile?: string): Promise<void> {
++	private teardownCurrent(reason: SessionShutdownEvent["reason"], targetSessionFile?: string): Promise<void> {
++		if (this._teardownPromise) return this._teardownPromise;
++		const work = this._lifecycleWork.begin("continuation");
++		const session = this.session;
++		const pending = Promise.withResolvers<void>();
++		this._teardownPromise = pending.promise;
+@@ -195,0 +205,19 @@ export class AgentSessionRuntime {
++		void this.teardownSession(session, work, reason, targetSessionFile).then(
++			() => {
++				work.finish();
++				pending.resolve();
++			},
++			(error: unknown) => {
++				work.finish();
++				pending.reject(error);
++			},
++		);
++		return pending.promise;
++	}
++
++	private async teardownSession(
++		session: AgentSession,
++		work: SessionWorkHandle,
++		reason: SessionShutdownEvent["reason"],
++		targetSessionFile?: string,
++	): Promise<void> {
+@@ -198,6 +226,11 @@ export class AgentSessionRuntime {
+-		await this.session.abort();
+-		await emitSessionShutdownEvent(this.session.extensionRunner, {
+-			type: "session_shutdown",
+-			reason,
+-			targetSessionFile,
+-		});
++		await session.abort();
++		const runner = session.extensionRunner;
++		await emitSessionShutdownEvent(
++			runner,
++			{
++				type: "session_shutdown",
++				reason,
++				targetSessionFile,
++			},
++			runner.getDispatchSource(work),
++		);
+@@ -205 +238 @@ export class AgentSessionRuntime {
+-		this.session.dispose();
++		session.dispose();
+@@ -213,0 +247,3 @@ export class AgentSessionRuntime {
++		this._lifecycleWork = this._sessionWork.registerOwner("agent-session-runtime-lifecycle", "managed");
++		this._teardownPromise = undefined;
++		this._disposePromise = undefined;
+@@ -453,10 +489,32 @@ export class AgentSessionRuntime {
+-	async dispose(): Promise<void> {
+-		this._sessionWork.close();
+-		await this.session.abort();
+-		await emitSessionShutdownEvent(this.session.extensionRunner, {
+-			type: "session_shutdown",
+-			reason: "quit",
+-		});
+-		this.beforeSessionInvalidate?.();
+-		this.session.dispose();
+-		await this.services.modelRuntime.settleCredentialWrites();
++	dispose(): Promise<void> {
++		if (this._disposePromise) return this._disposePromise;
++		const services = this.services;
++		if (this._teardownPromise) {
++			// A failed replacement may already have retired this closed lifetime.
++			this._disposePromise = this._teardownPromise.then(() => services.modelRuntime.settleCredentialWrites());
++			return this._disposePromise;
++		}
++		const pending = Promise.withResolvers<void>();
++		this._disposePromise = pending.promise;
++		try {
++			const work = this._lifecycleWork.begin("continuation");
++			const session = this.session;
++			this._sessionWork.close();
++			void this.disposeSession(session, services, work).then(pending.resolve, pending.reject);
++		} catch (error) {
++			pending.reject(error);
++		}
++		return pending.promise;
++	}
++
++	private async disposeSession(
++		session: AgentSession,
++		services: AgentSessionServices,
++		work: SessionWorkHandle,
++	): Promise<void> {
++		try {
++			await this.teardownSession(session, work, "quit");
++			await services.modelRuntime.settleCredentialWrites();
++		} finally {
++			work.finish();
++		}
+diff --git a/packages/coding-agent/test/agent-session-runtime-work-source.test.ts b/packages/coding-agent/test/agent-session-runtime-work-source.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..98d6df84204c64c837e137ef4706e6050bfe6542
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-runtime-work-source.test.ts
+@@ -0,0 +1,361 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime, type CreateAgentSessionRuntimeFactory } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("AgentSessionRuntime shutdown work source", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createHost(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-runtime-work-source-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const modelRuntime = getModelRuntime(registry);
++		const createRuntime = vi.fn<CreateAgentSessionRuntimeFactory>(async ({ sessionManager, sessionStartEvent }) => {
++			const native = createExtensionRuntime();
++			const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), native);
++			const loader = createTestResourceLoader();
++			const extensionsResult = { extensions: [extension], errors: [], runtime: native };
++			loader.getExtensions = () => extensionsResult;
++			const settings = SettingsManager.inMemory();
++			const session = new AgentSession({
++				agent: new Agent({
++					initialState: { model, systemPrompt: "Test", tools: [] },
++					streamFn: () => {
++						throw new Error("Unexpected foreground request");
++					},
++				}),
++				cwd,
++				sessionManager,
++				sessionStartEvent,
++				settingsManager: settings,
++				modelRuntime,
++				resourceLoader: loader,
++			});
++			cleanups.push(() => session.dispose());
++			const owner = session.sessionWork.registerOwner("test-runtime-dispatch", "managed");
++			observeExtensionDispatchWork(native, owner);
++			observeExtensionHandlerWork(native, owner);
++			if (sessionManager.getEntries().length === 0) {
++				sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++				sessionManager.appendMessage({
++					...fauxAssistantMessage("seed"),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				});
++			}
++			session.refreshContext();
++			return {
++				session,
++				extensionsResult,
++				services: {
++					cwd,
++					agentDir: cwd,
++					modelRuntime,
++					settingsManager: settings,
++					resourceLoader: loader,
++					diagnostics: [],
++				},
++				diagnostics: [],
++			};
++		});
++		const result = await createRuntime({
++			cwd,
++			agentDir: cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++		});
++		const host = new AgentSessionRuntime(result.session, result.services, createRuntime);
++		return { host, createRuntime, cwd, modelRuntime };
++	}
++
++	it("keeps accepted disposal through abort, shutdown, invalidation and credential settlement", async () => {
++		const abort = deferred();
++		const shutdown = deferred();
++		const credentials = deferred();
++		for (const gate of [abort, shutdown, credentials]) cleanups.push(gate.resolve);
++		const phases: string[] = [];
++		const { host, modelRuntime } = await createHost((pi) => {
++			pi.on("session_shutdown", async () => {
++				phases.push("shutdown");
++				await shutdown.promise;
++			});
++		});
++		const outgoing = host.session;
++		const original = readFileSync(outgoing.sessionFile!);
++		vi.spyOn(outgoing, "abort").mockImplementation(async () => {
++			phases.push("abort");
++			await abort.promise;
++		});
++		vi.spyOn(modelRuntime, "settleCredentialWrites").mockImplementation(async () => {
++			phases.push("credentials");
++			await credentials.promise;
++		});
++		const counts: number[] = [];
++		host.setBeforeSessionInvalidate(() => {
++			phases.push("invalidate");
++			counts.push(host.sessionWork.snapshot().continuation);
++		});
++		const closing = host.dispose();
++		expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 1 });
++		expect(phases).toEqual(["abort"]);
++		await expect(outgoing.prompt("late")).rejects.toThrow("admission is closed");
++		abort.resolve();
++		await vi.waitFor(() => expect(phases).toContain("shutdown"));
++		expect(host.sessionWork.snapshot()).toMatchObject({ task: 2, continuation: 1 });
++		shutdown.resolve();
++		await vi.waitFor(() => expect(phases).toContain("credentials"));
++		expect(counts).toEqual([1]);
++		expect(host.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 1 });
++		credentials.resolve();
++		await closing;
++		expect(host.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, backgroundKnown: false });
++		expect(phases).toEqual(["abort", "shutdown", "invalidate", "credentials"]);
++		expect(readFileSync(outgoing.sessionFile!)).toEqual(original);
++	});
++
++	it.each(["new", "resume", "fork", "import"] as const)(
++		"carries the outgoing lifetime through %s replacement",
++		async (operation) => {
++			const entered = deferred();
++			const release = deferred();
++			cleanups.push(release.resolve);
++			const reasons: string[] = [];
++			const { host } = await createHost((pi) => {
++				pi.on("session_shutdown", async (event) => {
++					reasons.push(event.reason);
++					entered.resolve();
++					await release.promise;
++				});
++			});
++			const outgoing = host.session;
++			const work = host.sessionWork;
++			const target = outgoing.sessionFile!;
++			const assistant = outgoing.sessionManager
++				.getEntries()
++				.find((entry) => entry.type === "message" && entry.message.role === "assistant")!;
++			let replacing: Promise<{ cancelled: boolean }>;
++			switch (operation) {
++				case "new":
++					replacing = host.newSession();
++					break;
++				case "resume":
++					replacing = host.switchSession(target);
++					break;
++				case "fork":
++					replacing = host.fork(assistant.id, { position: "at" });
++					break;
++				case "import":
++					replacing = host.importFromJsonl(target);
++					break;
++			}
++			const state = await Promise.race([
++				entered.promise.then(() => "shutdown"),
++				replacing.then(
++					() => "finished",
++					() => "failed",
++				),
++			]);
++			expect(state).toBe("shutdown");
++			expect(work.snapshot()).toMatchObject({ closed: true, task: 2, continuation: 1 });
++			expect(host.session).toBe(outgoing);
++			release.resolve();
++			expect(await replacing).toMatchObject({ cancelled: false });
++			expect(work.snapshot()).toMatchObject({ task: 0, continuation: 0, backgroundKnown: false });
++			expect(host.session).not.toBe(outgoing);
++			expect(host.sessionWork).not.toBe(work);
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: false, task: 0, continuation: 0 });
++			expect(reasons).toEqual([operation === "new" || operation === "fork" ? operation : "resume"]);
++			await host.dispose();
++			expect(reasons.at(-1)).toBe("quit");
++		},
++	);
++
++	it("shares one disposal promise and never replays shutdown after settlement", async () => {
++		const entered = deferred();
++		const release = deferred();
++		cleanups.push(release.resolve);
++		const handler = vi.fn(async () => {
++			entered.resolve();
++			await release.promise;
++		});
++		const { host } = await createHost((pi) => {
++			pi.on("session_shutdown", handler);
++		});
++		const first = host.dispose();
++		const second = host.dispose();
++		expect(second).toBe(first);
++		await entered.promise;
++		expect(handler).toHaveBeenCalledTimes(1);
++		release.resolve();
++		await first;
++		expect(host.dispose()).toBe(first);
++		expect(handler).toHaveBeenCalledTimes(1);
++		expect(host.sessionWork.snapshot().continuation).toBe(0);
++	});
++
++	it("publishes the disposal promise before synchronous abort reentry", async () => {
++		const { host, modelRuntime } = await createHost();
++		const repeated: Promise<void>[] = [];
++		const abort = vi.spyOn(host.session, "abort").mockImplementation(async () => {
++			repeated.push(host.dispose());
++		});
++		const credentials = vi.spyOn(modelRuntime, "settleCredentialWrites");
++		const result = host.dispose();
++		expect(repeated).toEqual([result]);
++		await result;
++		expect(abort).toHaveBeenCalledTimes(1);
++		expect(credentials).toHaveBeenCalledTimes(1);
++		expect(host.sessionWork.snapshot().continuation).toBe(0);
++	});
++
++	it("rejects a finished outgoing source even while unrelated accepted work remains", async () => {
++		const { host } = await createHost((pi) => {
++			pi.on("session_shutdown", () => {});
++		});
++		const other = host.sessionWork.registerOwner("unrelated-notification", "managed").begin("notification");
++		const runner = host.session.extensionRunner;
++		const source = vi.spyOn(runner, "getDispatchSource");
++		await host.dispose();
++		const outgoing = source.mock.results[0];
++		if (outgoing?.type !== "return" || !outgoing.value) throw new Error("Missing outgoing dispatch source");
++		await expect(runner.emit({ type: "session_shutdown", reason: "quit" }, outgoing.value)).rejects.toThrow(
++			"handle is stale",
++		);
++		expect(host.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, notification: 1 });
++		other.finish();
++	});
++
++	it.each(["abort", "invalidate", "credentials"] as const)(
++		"releases only its own work on %s failure",
++		async (stage) => {
++			const failure = new Error(`${stage} failed`);
++			const { host, modelRuntime } = await createHost();
++			const owner = host.sessionWork.registerOwner("other-accepted-task", "managed");
++			const other = owner.begin("notification");
++			if (stage === "abort") vi.spyOn(host.session, "abort").mockRejectedValue(failure);
++			else if (stage === "invalidate")
++				host.setBeforeSessionInvalidate(() => {
++					throw failure;
++				});
++			else vi.spyOn(modelRuntime, "settleCredentialWrites").mockRejectedValue(failure);
++			const result = host.dispose();
++			await expect(result).rejects.toBe(failure);
++			expect(host.dispose()).toBe(result);
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, notification: 1 });
++			other.finish();
++			expect(host.sessionWork.snapshot().notification).toBe(0);
++		},
++	);
++
++	it("keeps the lifecycle admission while reporting a handler failure", async () => {
++		const failure = new Error("shutdown failed");
++		const { host } = await createHost((pi) => {
++			pi.on("session_shutdown", () => {
++				throw failure;
++			});
++		});
++		const observed: Array<{ task: number; continuation: number; error: string }> = [];
++		await host.session.bindExtensions({
++			onError: (error) => {
++				const state = host.sessionWork.snapshot();
++				observed.push({ task: state.task, continuation: state.continuation, error: error.error });
++			},
++		});
++		await host.dispose();
++		expect(observed).toEqual([{ task: 1, continuation: 1, error: failure.message }]);
++		expect(host.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0 });
++	});
++
++	it("leaves cancelled replacement open without acquiring shutdown work", async () => {
++		const shutdown = vi.fn();
++		const { host, createRuntime } = await createHost((pi) => {
++			pi.on("session_before_switch", () => ({ cancel: true }));
++			pi.on("session_shutdown", shutdown);
++		});
++		const work = host.sessionWork;
++		expect(await host.newSession()).toEqual({ cancelled: true });
++		expect(createRuntime).toHaveBeenCalledTimes(1);
++		expect(shutdown).not.toHaveBeenCalled();
++		expect(work.snapshot()).toMatchObject({ closed: false, task: 0, continuation: 0 });
++		await host.dispose();
++	});
++
++	it("cleans up a failed replacement without reopening or replaying the retired lifetime", async () => {
++		const failure = new Error("replacement failed");
++		const shutdown = vi.fn();
++		const { host, createRuntime, modelRuntime } = await createHost((pi) => {
++			pi.on("session_shutdown", shutdown);
++		});
++		const abort = vi.spyOn(host.session, "abort");
++		const credentials = deferred();
++		cleanups.push(credentials.resolve);
++		const settle = vi.spyOn(modelRuntime, "settleCredentialWrites").mockImplementation(() => credentials.promise);
++		vi.mocked(createRuntime).mockRejectedValueOnce(failure);
++		await expect(host.newSession()).rejects.toBe(failure);
++		expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, task: 0 });
++		await expect(host.session.prompt("late")).rejects.toThrow("admission is closed");
++		const closing = host.dispose();
++		expect(host.dispose()).toBe(closing);
++		await vi.waitFor(() => expect(settle).toHaveBeenCalledTimes(1));
++		expect(abort).toHaveBeenCalledTimes(1);
++		expect(shutdown).toHaveBeenCalledTimes(1);
++		expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, backgroundKnown: false });
++		credentials.resolve();
++		await closing;
++		expect(host.dispose()).toBe(closing);
++	});
++
++	it("does not reuse the previous lifetime's disposal promise after replacement", async () => {
++		const entered = deferred();
++		const release = deferred();
++		cleanups.push(release.resolve);
++		let first = true;
++		const { host } = await createHost((pi) => {
++			pi.on("session_shutdown", async () => {
++				if (!first) return;
++				first = false;
++				entered.resolve();
++				await release.promise;
++			});
++		});
++		const replacing = host.newSession();
++		await entered.promise;
++		const outgoing = host.dispose();
++		release.resolve();
++		await replacing;
++		await outgoing;
++		const current = host.dispose();
++		expect(current).not.toBe(outgoing);
++		await current;
++		expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, task: 0 });
++	});
++});
