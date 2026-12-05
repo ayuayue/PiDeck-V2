@@ -1,0 +1,397 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 4a570030577d0ee06533d400172f66e1f2d6773c..69b898e7c8ba41ff470aa37637b000c9c38dd647 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -516,0 +517 @@ export class AgentSession {
++	private readonly _extensionStorageWork: SessionWorkOwner;
+@@ -602,0 +604 @@ export class AgentSession {
++		this._extensionStorageWork = this.sessionWork.registerOwner("agent-session-extension-storage", "managed");
+@@ -3813,4 +3815,9 @@ export class AgentSession {
+-					const entryId = this.sessionManager.appendCustomEntry(customType, data);
+-					const entry = this.sessionManager.getEntry(entryId);
+-					if (entry) {
+-						this._emit({ type: "entry_appended", entry });
++					const work = this._extensionStorageWork.begin("task");
++					try {
++						const entryId = this.sessionManager.appendCustomEntry(customType, data);
++						const entry = this.sessionManager.getEntry(entryId);
++						if (entry) {
++							this._emit({ type: "entry_appended", entry });
++						}
++					} finally {
++						work.finish();
+@@ -3819,3 +3826,9 @@ export class AgentSession {
+-				appendUsage: ({ kind, provider, model, usage, note }) => {
+-					const entry = this.sessionManager.appendUsage(kind, provider, model, usage, note);
+-					this._emit({ type: "entry_appended", entry });
++				appendUsage: (record) => {
++					const work = this._extensionStorageWork.begin("task");
++					try {
++						const { kind, provider, model, usage, note } = record;
++						const entry = this.sessionManager.appendUsage(kind, provider, model, usage, note);
++						this._emit({ type: "entry_appended", entry });
++					} finally {
++						work.finish();
++					}
+@@ -3830 +3843,6 @@ export class AgentSession {
+-					this.sessionManager.appendLabelChange(entryId, label);
++					const work = this._extensionStorageWork.begin("task");
++					try {
++						this.sessionManager.appendLabelChange(entryId, label);
++					} finally {
++						work.finish();
++					}
+diff --git a/packages/coding-agent/test/agent-session-storage-work.test.ts b/packages/coding-agent/test/agent-session-storage-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b13738c343832fe59911cefbda3bdb8e76ee75a5
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-storage-work.test.ts
+@@ -0,0 +1,348 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI, ExtensionFactory, UsageRecord } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++type Operation = "custom" | "usage" | "label";
++const operations: Operation[] = ["custom", "usage", "label"];
++const usageRecord: UsageRecord = {
++	kind: "subagent",
++	provider: "test-provider",
++	model: "test-model",
++	usage: {
++		input: 10,
++		output: 20,
++		cacheRead: 30,
++		cacheWrite: 40,
++		totalTokens: 100,
++		cost: { input: 0.1, output: 0.2, cacheRead: 0.3, cacheWrite: 0.4, total: 1 },
++	},
++	note: "external work",
++};
++
++function perform(api: ExtensionAPI, operation: Operation, entryId: string): unknown {
++	switch (operation) {
++		case "custom":
++			return api.appendEntry("storage-test", { value: 7 });
++		case "usage":
++			return api.appendUsage(usageRecord);
++		case "label":
++			return api.setLabel(entryId, "bookmark");
++	}
++}
++
++function observeWrites(session: AgentSession, before: (operation: Operation) => void) {
++	const manager = session.sessionManager;
++	const custom = manager.appendCustomEntry.bind(manager);
++	const usage = manager.appendUsage.bind(manager);
++	const label = manager.appendLabelChange.bind(manager);
++	vi.spyOn(manager, "appendCustomEntry").mockImplementation((...args) => {
++		before("custom");
++		return custom(...args);
++	});
++	vi.spyOn(manager, "appendUsage").mockImplementation((...args) => {
++		before("usage");
++		return usage(...args);
++	});
++	vi.spyOn(manager, "appendLabelChange").mockImplementation((...args) => {
++		before("label");
++		return label(...args);
++	});
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++describe("AgentSession extension storage work", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-storage-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const apis: ExtensionAPI[] = [];
++		const load = async () => {
++			const runtime = createExtensionRuntime();
++			const extension = await loadExtensionFromFactory(
++				async (pi) => {
++					apis.push(pi);
++					await factory(pi);
++				},
++				cwd,
++				createEventBus(),
++				runtime,
++			);
++			return { extensions: [extension], errors: [], runtime };
++		};
++		let result = await load();
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => result;
++		loader.reload = async () => {
++			result = await load();
++		};
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, apis, loader, entryId: session.sessionManager.getLeafId()! };
++	}
++
++	function expectUnknown(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-extension-storage",
++			coverage: "managed",
++		});
++		expect(() => session.sessionWork.freeze()).toThrow("unverified coverage");
++	}
++
++	it("owns all three native writes and synchronous events, preserving void, usage and labels", async () => {
++		const { session, apis, entryId } = await createSession();
++		const seen: Array<{ phase: string; task: number }> = [];
++		observeWrites(session, (operation) => seen.push({ phase: operation, task: session.sessionWork.snapshot().task }));
++		session.subscribe((event) => {
++			if (event.type === "entry_appended")
++				seen.push({ phase: event.entry.type, task: session.sessionWork.snapshot().task });
++		});
++		const before = session.sessionManager.getEntries().length;
++		for (const operation of operations) {
++			expect(perform(apis[0], operation, entryId)).toBeUndefined();
++			expect(session.isIdle).toBe(true);
++			expectUnknown(session);
++		}
++		expect(seen).toEqual(["custom", "custom", "usage", "usage", "label"].map((phase) => ({ phase, task: 1 })));
++		expect(session.sessionManager.getEntries().slice(before)).toMatchObject([
++			{ type: "custom", customType: "storage-test", data: { value: 7 } },
++			{ type: "usage", ...usageRecord },
++			{ type: "label", targetId: entryId, label: "bookmark" },
++		]);
++		expect(session.sessionManager.getLabel(entryId)).toBe("bookmark");
++		expect(session.getSessionStats().tokens.input).toBe(usageRecord.usage.input);
++		expect(readFileSync(session.sessionFile!, "utf8")).toContain('"customType":"storage-test"');
++		apis[0].setLabel(entryId, undefined);
++		expect(session.sessionManager.getLabel(entryId)).toBeUndefined();
++		expectUnknown(session);
++	});
++
++	it.each(operations)("rejects new %s writes before native access after close or dispose", async (operation) => {
++		for (const close of ["close", "dispose"] as const) {
++			const { session, apis, entryId } = await createSession();
++			const original = readFileSync(session.sessionFile!);
++			const count = session.sessionManager.getEntries().length;
++			const writes = vi.fn();
++			observeWrites(session, writes);
++			const events = vi.fn();
++			session.subscribe(events);
++			if (close === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(() => perform(apis[0], operation, entryId)).toThrow();
++			expect(writes).not.toHaveBeenCalled();
++			expect(events).not.toHaveBeenCalled();
++			expect(session.sessionManager.getEntries()).toHaveLength(count);
++			expect(readFileSync(session.sessionFile!)).toEqual(original);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, closed: true });
++		}
++	});
++
++	it("admits usage before reading its fields and releases a failing getter", async () => {
++		const { session, apis } = await createSession();
++		const counts: number[] = [];
++		const record = {
++			...usageRecord,
++			get kind(): string {
++				counts.push(session.sessionWork.snapshot().task);
++				throw new Error("usage getter failure");
++			},
++		};
++		const original = readFileSync(session.sessionFile!);
++		expect(() => apis[0].appendUsage(record)).toThrow("usage getter failure");
++		expect(counts).toEqual([1]);
++		expect(readFileSync(session.sessionFile!)).toEqual(original);
++		expectUnknown(session);
++		session.sessionWork.close();
++		expect(() => apis[0].appendUsage(record)).toThrow("admission is closed");
++		expect(counts).toEqual([1]);
++	});
++
++	it.each(operations)("releases %s native failure without dispatching or changing the file", async (operation) => {
++		const { session, apis, entryId } = await createSession();
++		const original = readFileSync(session.sessionFile!);
++		const counts: number[] = [];
++		observeWrites(session, () => {
++			counts.push(session.sessionWork.snapshot().task);
++			throw new Error("native append failure");
++		});
++		const events = vi.fn();
++		session.subscribe(events);
++		expect(() => perform(apis[0], operation, entryId)).toThrow("native append failure");
++		expect(counts).toEqual([1]);
++		expect(events).not.toHaveBeenCalled();
++		expect(readFileSync(session.sessionFile!)).toEqual(original);
++		expectUnknown(session);
++	});
++
++	it.each(["custom", "usage"] as const)(
++		"preserves an appended %s record if the public listener throws",
++		async (operation) => {
++			const { session, apis, entryId } = await createSession();
++			const before = session.sessionManager.getEntries().length;
++			const counts: number[] = [];
++			session.subscribe((event) => {
++				if (event.type === "entry_appended") {
++					counts.push(session.sessionWork.snapshot().task);
++					throw new Error("public listener failure");
++				}
++			});
++			expect(() => perform(apis[0], operation, entryId)).toThrow("public listener failure");
++			expect(counts).toEqual([1]);
++			expect(session.sessionManager.getEntries()).toHaveLength(before + 1);
++			expect(session.sessionManager.getLeafEntry()?.type).toBe(operation);
++			expectUnknown(session);
++		},
++	);
++
++	it("releases entry lookup failure while preserving the original partial append", async () => {
++		const { session, apis } = await createSession();
++		const before = session.sessionManager.getEntries().length;
++		vi.spyOn(session.sessionManager, "getEntry").mockImplementationOnce(() => {
++			throw new Error("entry lookup failure");
++		});
++		expect(() => apis[0].appendEntry("persisted", {})).toThrow("entry lookup failure");
++		expect(session.sessionManager.getEntries()).toHaveLength(before + 1);
++		expect(readFileSync(session.sessionFile!, "utf8")).toContain('"customType":"persisted"');
++		expectUnknown(session);
++	});
++
++	it.each(operations)(
++		"retains an accepted %s write through a lifecycle close inside the native call",
++		async (operation) => {
++			for (const close of ["close", "dispose"] as const) {
++				const { session, apis, entryId } = await createSession();
++				const before = session.sessionManager.getEntries().length;
++				const counts: number[] = [];
++				observeWrites(session, () => {
++					if (close === "close") session.sessionWork.close();
++					else session.dispose();
++					counts.push(session.sessionWork.snapshot().task);
++				});
++				expect(() => perform(apis[0], operation, entryId)).not.toThrow();
++				expect(counts).toEqual([1]);
++				expect(session.sessionManager.getEntries()).toHaveLength(before + 1);
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, closed: true });
++			}
++		},
++	);
++
++	it("keeps reentrant custom, usage and label writes independently owned", async () => {
++		const { session, apis, entryId } = await createSession();
++		const seen: Array<{ operation: Operation; task: number }> = [];
++		observeWrites(session, (operation) => {
++			seen.push({ operation, task: session.sessionWork.snapshot().task });
++			if (operation === "label") expect(() => session.sessionWork.freeze()).toThrow();
++		});
++		session.subscribe((event) => {
++			if (event.type !== "entry_appended") return;
++			if (event.entry.type === "custom") apis[0].appendUsage(usageRecord);
++			else if (event.entry.type === "usage") apis[0].setLabel(entryId, "nested");
++		});
++		apis[0].appendEntry("outer", {});
++		expect(seen).toEqual([
++			{ operation: "custom", task: 1 },
++			{ operation: "usage", task: 2 },
++			{ operation: "label", task: 3 },
++		]);
++		expect(session.sessionManager.getLabel(entryId)).toBe("nested");
++		expectUnknown(session);
++	});
++
++	it("does not release an accepted async event when its synchronous storage child finishes", async () => {
++		let release!: () => void;
++		const blocked = new Promise<void>((done) => {
++			release = done;
++		});
++		const counts: number[] = [];
++		const { session } = await createSession((pi) => {
++			pi.on("session_info_changed", async () => {
++				await blocked;
++				pi.appendEntry("event-storage", {});
++				counts.push(session.sessionWork.snapshot().task);
++			});
++		});
++		observeWrites(session, () => counts.push(session.sessionWork.snapshot().task));
++		session.setSessionName("parent event");
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release();
++		await flushEvents();
++		expect(counts).toEqual([2, 1]);
++		expectUnknown(session);
++	});
++
++	it("binds replacement runtimes to the same owner and rejects stale storage APIs", async () => {
++		const { session, apis, entryId } = await createSession();
++		await session.bindExtensions({});
++		await session.reload();
++		const counts: number[] = [];
++		observeWrites(session, () => counts.push(session.sessionWork.snapshot().task));
++		for (const operation of operations) {
++			expect(() => perform(apis[0], operation, entryId)).toThrow("ctx is stale");
++			expect(perform(apis[1], operation, entryId)).toBeUndefined();
++		}
++		expect(counts).toEqual([1, 1, 1]);
++		expect(
++			session.sessionWork.snapshot().owners.filter((owner) => owner.id === "agent-session-extension-storage"),
++		).toHaveLength(1);
++		expectUnknown(session);
++	});
++
++	it("releases invalid label targets without changing native entries", async () => {
++		const { session, apis } = await createSession();
++		const original = readFileSync(session.sessionFile!);
++		expect(() => apis[0].setLabel("missing-entry", "bookmark")).toThrow("not found");
++		expect(readFileSync(session.sessionFile!)).toEqual(original);
++		expectUnknown(session);
++	});
++});
