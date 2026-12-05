@@ -1,0 +1,1048 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 82b369f470a6aae9c430cfdd833ad0bc3afee159..e426cb1ac6638cd06f19a58b556d33d284070086 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -90 +90 @@ import { observeExtensionCommandWork } from "./extensions/command-work.ts";
+-import type { ExtensionDispatchSource } from "./extensions/dispatch-work.ts";
++import { type ExtensionDispatchSource, observeExtensionDispatchWork } from "./extensions/dispatch-work.ts";
+@@ -92,0 +93 @@ import { observeExtensionExecWork } from "./extensions/exec-work.ts";
++import { observeExtensionHandlerWork } from "./extensions/handler-work.ts";
+@@ -546,0 +548 @@ export class AgentSession {
++	private readonly _extensionDispatchWork: SessionWorkOwner;
+@@ -639,0 +642 @@ export class AgentSession {
++		this._extensionDispatchWork = this.sessionWork.registerOwner("agent-session-extension-dispatch", "managed");
+@@ -4315,0 +4319,2 @@ export class AgentSession {
++		observeExtensionDispatchWork(extensionsResult.runtime, this._extensionDispatchWork);
++		observeExtensionHandlerWork(extensionsResult.runtime, this._extensionDispatchWork);
+diff --git a/packages/coding-agent/test/agent-session-bug-report-work.test.ts b/packages/coding-agent/test/agent-session-bug-report-work.test.ts
+index 793af3dffe5dd1bb67eec771d6f29ecdabae477a..afa6ade1a2720bc0550881161c66519da0b40235 100644
+--- a/packages/coding-agent/test/agent-session-bug-report-work.test.ts
++++ b/packages/coding-agent/test/agent-session-bug-report-work.test.ts
+@@ -16,2 +15,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -44 +41,0 @@ describe("bug report summary work admission", () => {
+-		bind = true,
+@@ -114,5 +110,0 @@ describe("bug report summary work admission", () => {
+-		if (bind) {
+-			const owner = session.sessionWork.registerOwner("test-bug-summary-dispatch", "managed");
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		}
+@@ -404 +396 @@ describe("bug report summary work admission", () => {
+-	it("registers the root without automatically binding unverified extension dispatch coverage", async () => {
++	it("tracks production summary dispatch while keeping overall coverage unknown", async () => {
+@@ -406,9 +398,5 @@ describe("bug report summary work admission", () => {
+-		const { session } = await createSession(
+-			(pi) => {
+-				pi.on("before_provider_headers", () => {
+-					counts.push(session.sessionWork.snapshot().task);
+-				});
+-			},
+-			undefined,
+-			false,
+-		);
++		const { session } = await createSession((pi) => {
++			pi.on("before_provider_headers", () => {
++				counts.push(session.sessionWork.snapshot().task);
++			});
++		}, undefined);
+@@ -416 +404 @@ describe("bug report summary work admission", () => {
+-		expect(counts).toEqual([1]);
++		expect(counts).toEqual([3]);
+diff --git a/packages/coding-agent/test/agent-session-compaction-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-compaction-dispatch-work.test.ts
+index 0ce0219518abfa98fbd77d14e049b0aa483f9ef8..0596313336ac881590b53633b0bdcf08657f489c 100644
+--- a/packages/coding-agent/test/agent-session-compaction-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-compaction-dispatch-work.test.ts
+@@ -16,2 +15,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -118,3 +116 @@ describe("AgentSession compaction dispatch admission inheritance", () => {
+-		const owner = session.sessionWork.registerOwner("test-compaction-dispatch", "managed");
+-		observeExtensionDispatchWork(runtime, owner);
+-		observeExtensionHandlerWork(runtime, owner);
++		const owner = session.sessionWork.registerOwner("test-unrelated-compaction-source", "managed");
+diff --git a/packages/coding-agent/test/agent-session-context-work.test.ts b/packages/coding-agent/test/agent-session-context-work.test.ts
+index c83a723ec15b3ce095da87a67ea80f17157cde61..d587e380de909dc78e9f0877d431b1cf912d3c1b 100644
+--- a/packages/coding-agent/test/agent-session-context-work.test.ts
++++ b/packages/coding-agent/test/agent-session-context-work.test.ts
+@@ -191 +191 @@ describe("AgentSession manual compaction and tree-navigation work", () => {
+-			expect(session.sessionWork.snapshot()).toMatchObject({ closed: true, task: 1 });
++			expect(session.sessionWork.snapshot()).toMatchObject({ closed: true, task: 3 });
+@@ -198 +198 @@ describe("AgentSession manual compaction and tree-navigation work", () => {
+-				expect(session.sessionWork.snapshot().task).toBe(1);
++				expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -243 +243 @@ describe("AgentSession manual compaction and tree-navigation work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -289 +289 @@ describe("AgentSession manual compaction and tree-navigation work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -293 +293 @@ describe("AgentSession manual compaction and tree-navigation work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -346 +346 @@ describe("AgentSession manual compaction and tree-navigation work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.sessionWork.snapshot().task).toBe(5);
+@@ -348 +348 @@ describe("AgentSession manual compaction and tree-navigation work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -372 +372 @@ describe("AgentSession manual compaction and tree-navigation work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/agent-session-extension-lifecycle-work.test.ts b/packages/coding-agent/test/agent-session-extension-lifecycle-work.test.ts
+index caacda5c35f51cef16f12e186aa846b3a33e3eaa..3c2a3281ef72e6a19b4998df1af5ba89f4a87972 100644
+--- a/packages/coding-agent/test/agent-session-extension-lifecycle-work.test.ts
++++ b/packages/coding-agent/test/agent-session-extension-lifecycle-work.test.ts
+@@ -117 +117 @@ describe("AgentSession extension lifecycle work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -123 +123 @@ describe("AgentSession extension lifecycle work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -128 +128 @@ describe("AgentSession extension lifecycle work", () => {
+-		expect(phases).toEqual([1, 1, 1, 1]);
++		expect(phases).toEqual([3, 3, 1, 1]);
+@@ -177 +177 @@ describe("AgentSession extension lifecycle work", () => {
+-			expect(coordinator.snapshot().task).toBe(1);
++			expect(coordinator.snapshot().task).toBe(3);
+@@ -181 +181 @@ describe("AgentSession extension lifecycle work", () => {
+-			expect(coordinator.snapshot().task).toBe(1);
++			expect(coordinator.snapshot().task).toBe(["shutdown", "start", "discover"].includes(heldPhase) ? 3 : 1);
+@@ -186 +186 @@ describe("AgentSession extension lifecycle work", () => {
+-			expect(tasks).toEqual([1, 1, 1, 1, 1, 1]);
++			expect(tasks).toEqual([3, 1, 1, 1, 3, 3]);
+@@ -250 +250 @@ describe("AgentSession extension lifecycle work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -254 +254 @@ describe("AgentSession extension lifecycle work", () => {
+-			expect(errorTasks).toEqual([1]);
++			expect(errorTasks).toEqual([2]);
+@@ -307,2 +307,2 @@ describe("AgentSession extension lifecycle work", () => {
+-		expect(taskCounts).toEqual([2]);
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(taskCounts).toEqual([6]);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/agent-session-info-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-info-dispatch-work.test.ts
+index 118eb8ab05d38341f4370e267fae7f8bdb4b789e..2104fde5720818644d156bd522fce994bb6c2f5d 100644
+--- a/packages/coding-agent/test/agent-session-info-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-info-dispatch-work.test.ts
+@@ -11,2 +11 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { type ExtensionDispatchSource, observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import type { ExtensionDispatchSource } from "../src/core/extensions/dispatch-work.ts";
+@@ -77,8 +76 @@ describe("AgentSession session info dispatch inheritance", () => {
+-		let generation = 0;
+-		const bind = () => {
+-			const owner = session.sessionWork.registerOwner(`test-info-dispatch-${generation++}`, "managed");
+-			observeExtensionDispatchWork(result.runtime, owner);
+-			observeExtensionHandlerWork(result.runtime, owner);
+-			return owner;
+-		};
+-		return { session, bind };
++		return { session };
+@@ -97,2 +89,2 @@ describe("AgentSession session info dispatch inheritance", () => {
+-		const { session, bind } = await createSession();
+-		const owner = bind();
++		const { session } = await createSession();
++		const owner = session.sessionWork.registerOwner("test-unrelated-notification", "managed");
+@@ -108 +100 @@ describe("AgentSession session info dispatch inheritance", () => {
+-		expect(source?.owner).toBe(owner);
++		expect(source?.owner).not.toBe(owner);
+@@ -126 +118 @@ describe("AgentSession session info dispatch inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -136 +127,0 @@ describe("AgentSession session info dispatch inheritance", () => {
+-			bind();
+@@ -173 +164 @@ describe("AgentSession session info dispatch inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -184 +174,0 @@ describe("AgentSession session info dispatch inheritance", () => {
+-			bind();
+@@ -205 +195 @@ describe("AgentSession session info dispatch inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -210 +199,0 @@ describe("AgentSession session info dispatch inheritance", () => {
+-		bind();
+@@ -229 +218 @@ describe("AgentSession session info dispatch inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -236 +224,0 @@ describe("AgentSession session info dispatch inheritance", () => {
+-		bind();
+@@ -239 +226,0 @@ describe("AgentSession session info dispatch inheritance", () => {
+-		bind();
+diff --git a/packages/coding-agent/test/agent-session-info-work.test.ts b/packages/coding-agent/test/agent-session-info-work.test.ts
+index 9ed8e587d801a1a2f13611b6798f43a39cdc844d..4d64a81c6e8db4e27b6beb5e0ce50f25711afe06 100644
+--- a/packages/coding-agent/test/agent-session-info-work.test.ts
++++ b/packages/coding-agent/test/agent-session-info-work.test.ts
+@@ -127 +127 @@ describe("AgentSession session info work", () => {
+-			{ phase: "extension", task: 1, name: "hello world again" },
++			{ phase: "extension", task: 3, name: "hello world again" },
+@@ -132 +132 @@ describe("AgentSession session info work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -182 +182 @@ describe("AgentSession session info work", () => {
+-			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, closed: true });
+@@ -209 +209 @@ describe("AgentSession session info work", () => {
+-			expect(counts).toEqual([1]);
++			expect(counts).toEqual([3]);
+@@ -211 +211 @@ describe("AgentSession session info work", () => {
+-			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, closed: true });
+@@ -240 +240 @@ describe("AgentSession session info work", () => {
+-			if (failure === "asynchronous") expect(session.sessionWork.snapshot().task).toBe(1);
++			if (failure === "asynchronous") expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -243 +243 @@ describe("AgentSession session info work", () => {
+-			expect(reports).toEqual([{ event: "session_info_changed", error: "handler failure", task: 1 }]);
++			expect(reports).toEqual([{ event: "session_info_changed", error: "handler failure", task: 2 }]);
+@@ -297 +297 @@ describe("AgentSession session info work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.sessionWork.snapshot().task).toBe(6);
+@@ -300 +300 @@ describe("AgentSession session info work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -328,2 +328,2 @@ describe("AgentSession session info work", () => {
+-							{ name: "inner", task: 2 },
+-							{ name: "outer", task: 2 },
++							{ name: "inner", task: 4 },
++							{ name: "outer", task: 6 },
+@@ -332,2 +332,2 @@ describe("AgentSession session info work", () => {
+-							{ name: "outer", task: 1 },
+-							{ name: "inner", task: 2 },
++							{ name: "outer", task: 3 },
++							{ name: "inner", task: 6 },
+@@ -336 +336 @@ describe("AgentSession session info work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(2);
++			expect(session.sessionWork.snapshot().task).toBe(6);
+@@ -340 +340 @@ describe("AgentSession session info work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -359 +359 @@ describe("AgentSession session info work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -362 +362 @@ describe("AgentSession session info work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.sessionWork.snapshot().task).toBe(6);
+@@ -365 +365 @@ describe("AgentSession session info work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -381 +381 @@ describe("AgentSession session info work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/agent-session-input-run-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-input-run-dispatch-work.test.ts
+index 637b5e1f80fb8ecba5635bf6381122e7d47bb442..d863d1ccef3deafacc9279f6d6118a17ff0678ed 100644
+--- a/packages/coding-agent/test/agent-session-input-run-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-input-run-dispatch-work.test.ts
+@@ -11,2 +10,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -81,6 +79 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-		const bind = () => {
+-			const owner = session.sessionWork.registerOwner("test-input-run-dispatch", "managed");
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		};
+-		return { session, bind };
++		return { session };
+@@ -112 +105 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -124 +116,0 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			bind();
+@@ -154 +146 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-	it("adopts an input already awaiting its first handler and finishes the next handler after close", async () => {
++	it("tracks input from its first awaited handler and finishes the next handler after close", async () => {
+@@ -158 +150 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -170,2 +161,0 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
+-		bind();
+@@ -184 +174 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -190 +179,0 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			bind();
+@@ -215 +204 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -243 +231,0 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			bind();
+@@ -273 +261 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -287 +274,0 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			bind();
+@@ -309 +296 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -335 +321,0 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-			bind();
+@@ -348 +334 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -358 +343,0 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-		bind();
+@@ -369 +354 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-	it("preserves unbound dispatch counts and keeps production coverage unknown", async () => {
++	it("tracks production dispatch and keeps overall coverage unknown", async () => {
+@@ -378 +363 @@ describe("AgentSession input and run dispatch admission inheritance", () => {
+-		expect(counts).toEqual([1]);
++		expect(counts).toEqual([3]);
+diff --git a/packages/coding-agent/test/agent-session-lifecycle-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-lifecycle-dispatch-work.test.ts
+index 037d4f6d5ee6cade86898dc94f1ed6e4aa7677ce..155083cf5bb7f67cb4b2da8864fc9d777a7ca99b 100644
+--- a/packages/coding-agent/test/agent-session-lifecycle-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-lifecycle-dispatch-work.test.ts
+@@ -11,2 +10,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -16 +13,0 @@ import { SessionManager } from "../src/core/session-manager.ts";
+-import type { SessionWorkOwner } from "../src/core/session-work.ts";
+@@ -47 +43,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		let bindReloads = false;
+@@ -50 +45,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-			if (bindReloads) bind();
+@@ -78,6 +72,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		let owner: SessionWorkOwner | undefined;
+-		const bind = () => {
+-			owner ??= session.sessionWork.registerOwner("test-lifecycle-dispatch", "managed");
+-			observeExtensionDispatchWork(result.runtime, owner);
+-			observeExtensionHandlerWork(result.runtime, owner);
+-		};
+@@ -87,4 +75,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-			bind,
+-			bindFuture: () => {
+-				bindReloads = true;
+-			},
+@@ -114 +99 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-			const { session, loader, bind } = await createSession((pi) => {
++			const { session, loader } = await createSession((pi) => {
+@@ -131 +115,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-			bind();
+@@ -180 +164 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-			const { session, loader, bind, bindFuture } = await createSession((pi) => {
++			const { session, loader } = await createSession((pi) => {
+@@ -199,2 +182,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-			bind();
+-			bindFuture();
+@@ -236 +218 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		const { session, bind, bindFuture } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -254,2 +235,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		bind();
+-		bindFuture();
+@@ -276 +256 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		const { session, bind, bindFuture } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -293,2 +272,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		bind();
+-		bindFuture();
+@@ -307 +285 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		const { session, loader, bind } = await createSession((pi) => {
++		const { session, loader } = await createSession((pi) => {
+@@ -313 +290,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		bind();
+@@ -323 +300 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-	it("adopts an active binding dispatch before close and forwards its root to discovery", async () => {
++	it("tracks an active binding dispatch from creation before close and forwards its root to discovery", async () => {
+@@ -327 +304 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -341,2 +318 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
+-		bind();
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -353 +329 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -365 +340,0 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		bind();
+@@ -373 +348 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-	it("preserves unbound callback counts without claiming complete coverage", async () => {
++	it("tracks production callbacks without claiming complete coverage", async () => {
+@@ -385 +360 @@ describe("AgentSession lifecycle dispatch admission inheritance", () => {
+-		expect(counts).toEqual([1, 1]);
++		expect(counts).toEqual([3, 3]);
+diff --git a/packages/coding-agent/test/agent-session-mcp-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-mcp-dispatch-work.test.ts
+index 930740a407976df19550aa63c1a807716cf2cbd4..d4362d40ee6542f1d42d14d7d6cf0987ca8ae5d2 100644
+--- a/packages/coding-agent/test/agent-session-mcp-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-mcp-dispatch-work.test.ts
+@@ -11,2 +10,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -41 +39 @@ describe("AgentSession MCP dispatch source", () => {
+-	async function createSession(factory: ExtensionFactory, bound = true) {
++	async function createSession(factory: ExtensionFactory) {
+@@ -81,6 +79 @@ describe("AgentSession MCP dispatch source", () => {
+-		const owner = session.sessionWork.registerOwner("test-mcp-dispatch", "managed");
+-		if (bound) {
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		}
+-		return { session, runtime, api, owner };
++		return { session, runtime, api };
+@@ -119 +112 @@ describe("AgentSession MCP dispatch source", () => {
+-	it.each(["register", "replace", "unregister", "unbound"] as const)(
++	it.each(["register", "replace", "unregister"] as const)(
+@@ -126 +118,0 @@ describe("AgentSession MCP dispatch source", () => {
+-			const bound = operation !== "unbound";
+@@ -134 +126 @@ describe("AgentSession MCP dispatch source", () => {
+-			}, bound);
++			});
+@@ -145 +137 @@ describe("AgentSession MCP dispatch source", () => {
+-			expect(counts).toEqual([bound ? 4 : 2]);
++			expect(counts).toEqual([4]);
+@@ -148 +140 @@ describe("AgentSession MCP dispatch source", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(bound ? 3 : 1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/agent-session-model-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-model-dispatch-work.test.ts
+index 1953047e72fcd29fd84bd1c1add93b76f3e1618a..8c9f5673e0eeb03369db93b9ba32d18a2bf94d80 100644
+--- a/packages/coding-agent/test/agent-session-model-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-model-dispatch-work.test.ts
+@@ -11,2 +10,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -83,8 +81 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		let generation = 0;
+-		const bind = () => {
+-			const owner = session.sessionWork.registerOwner(`test-model-dispatch-${generation++}`, "managed");
+-			observeExtensionDispatchWork(result.runtime, owner);
+-			observeExtensionHandlerWork(result.runtime, owner);
+-			return owner;
+-		};
+-		return { session, model, next, runtime, bind };
++		return { session, model, next, runtime };
+@@ -108 +99 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-			const { session, model, next, bind } = await createSession((pi) => {
++			const { session, model, next } = await createSession((pi) => {
+@@ -120 +110,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-			bind();
+@@ -140 +130 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		const { session, next, runtime, bind } = await createSession((pi) => {
++		const { session, next, runtime } = await createSession((pi) => {
+@@ -145 +134,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		bind();
+@@ -172 +161 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -182 +170,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-			bind();
+@@ -198 +186 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		const { session, next, bind } = await createSession((pi) => {
++		const { session, next } = await createSession((pi) => {
+@@ -208 +195,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		bind();
+@@ -221 +208 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		const { session, next, bind } = await createSession((pi) => {
++		const { session, next } = await createSession((pi) => {
+@@ -234 +220,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		bind();
+@@ -247 +233 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		const { session, model, next, runtime, bind } = await createSession((pi) => {
++		const { session, model, next, runtime } = await createSession((pi) => {
+@@ -252 +237,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		bind();
+@@ -273 +258 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-	it.each(["auth", "callback"] as const)("uses runtime ownership bound during %s", async (phase) => {
++	it.each(["auth", "callback"] as const)("holds production runtime ownership throughout %s", async (phase) => {
+@@ -278 +263 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		const { session, next, runtime, bind } = await createSession((pi) => {
++		const { session, next, runtime } = await createSession((pi) => {
+@@ -294 +279 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		if (phase === "auth") bind();
++		if (phase === "auth") session.sessionWork.close();
+@@ -297,2 +282 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		if (phase === "callback") bind();
+-		session.sessionWork.close();
++		if (phase === "callback") session.sessionWork.close();
+@@ -302 +286 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		expect(counts).toEqual([phase === "auth" ? 3 : 1, 3]);
++		expect(counts).toEqual([3, 3]);
+@@ -311 +295 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		const { session, next, runtime, bind } = await createSession((pi) => {
++		const { session, next, runtime } = await createSession((pi) => {
+@@ -318 +301,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		bind();
+@@ -327 +309,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		bind();
+@@ -338 +320 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession();
++		const { session } = await createSession();
+@@ -340 +322 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		expect(session.extensionRunner.getDispatchSource(root)).toBeUndefined();
++		expect(session.extensionRunner.getDispatchSource(root)?.work).toBe(root);
+@@ -342,2 +323,0 @@ describe("AgentSession model dispatch admission inheritance", () => {
+-		const owner = bind();
+-		expect(session.extensionRunner.getDispatchSource(root)).toEqual({ owner, work: root });
+diff --git a/packages/coding-agent/test/agent-session-model-work.test.ts b/packages/coding-agent/test/agent-session-model-work.test.ts
+index a2b7598e8880eb54fee358ba9832ff0db4b28bee..bbd655a7f826b6dff44a354e995148105656ea6f 100644
+--- a/packages/coding-agent/test/agent-session-model-work.test.ts
++++ b/packages/coding-agent/test/agent-session-model-work.test.ts
+@@ -133 +133 @@ describe("AgentSession model selection work", () => {
+-		expect(counts).toEqual([2]);
++		expect(counts).toEqual([4]);
+@@ -135 +135 @@ describe("AgentSession model selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -161 +161 @@ describe("AgentSession model selection work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -186,2 +186,2 @@ describe("AgentSession model selection work", () => {
+-		expect(counts).toEqual([1]);
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(counts).toEqual([3]);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -189 +189 @@ describe("AgentSession model selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -206 +206 @@ describe("AgentSession model selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -237 +237 @@ describe("AgentSession model selection work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -320 +320 @@ describe("AgentSession model selection work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -324 +324 @@ describe("AgentSession model selection work", () => {
+-			expect(counts).toEqual([1]);
++			expect(counts).toEqual([2]);
+@@ -359 +359 @@ describe("AgentSession model selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -379 +379 @@ describe("AgentSession model selection work", () => {
+-		expect(counts).toEqual([1]);
++		expect(counts).toEqual([2]);
+@@ -398,2 +398,2 @@ describe("AgentSession model selection work", () => {
+-		expect(counts).toEqual([1, 2]);
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(counts).toEqual([3, 6]);
++		expect(session.sessionWork.snapshot().task).toBe(6);
+@@ -402 +402 @@ describe("AgentSession model selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -420 +420 @@ describe("AgentSession model selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -422 +422 @@ describe("AgentSession model selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.sessionWork.snapshot().task).toBe(6);
+@@ -425 +425 @@ describe("AgentSession model selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/agent-session-nested-tool-work.test.ts b/packages/coding-agent/test/agent-session-nested-tool-work.test.ts
+index 69c6924ea76428bad58eb5c2beb3c7c7c6d9c452..030c39069417ada885d9a5717a1d12a6e2c2e685 100644
+--- a/packages/coding-agent/test/agent-session-nested-tool-work.test.ts
++++ b/packages/coding-agent/test/agent-session-nested-tool-work.test.ts
+@@ -12,2 +11,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -99,6 +97 @@ describe("AgentSession nested tool work inheritance", () => {
+-		const bind = () => {
+-			const owner = session.sessionWork.registerOwner("test-nested-dispatch", "managed");
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		};
+-		return { session, bind };
++		return { session };
+@@ -126 +119 @@ describe("AgentSession nested tool work inheritance", () => {
+-		const { session, bind } = await createSession(
++		const { session } = await createSession(
+@@ -142 +134,0 @@ describe("AgentSession nested tool work inheritance", () => {
+-		bind();
+@@ -160 +152 @@ describe("AgentSession nested tool work inheritance", () => {
+-		const { session, bind } = await createSession(
++		const { session } = await createSession(
+@@ -190 +181,0 @@ describe("AgentSession nested tool work inheritance", () => {
+-		bind();
+@@ -206 +197 @@ describe("AgentSession nested tool work inheritance", () => {
+-		const { session, bind } = await createSession(
++		const { session } = await createSession(
+@@ -228 +218,0 @@ describe("AgentSession nested tool work inheritance", () => {
+-		bind();
+@@ -248 +238 @@ describe("AgentSession nested tool work inheritance", () => {
+-		const { session, bind } = await createSession(
++		const { session } = await createSession(
+@@ -265 +254,0 @@ describe("AgentSession nested tool work inheritance", () => {
+-		bind();
+@@ -283,2 +272 @@ describe("AgentSession nested tool work inheritance", () => {
+-			const { session, bind } = await createSession(async () => result());
+-			bind();
++			const { session } = await createSession(async () => result());
+@@ -305 +293 @@ describe("AgentSession nested tool work inheritance", () => {
+-		const { session, bind } = await createSession(async (ctx) => {
++		const { session } = await createSession(async (ctx) => {
+@@ -314 +301,0 @@ describe("AgentSession nested tool work inheritance", () => {
+-		bind();
+@@ -332,2 +319 @@ describe("AgentSession nested tool work inheritance", () => {
+-		const { session, bind } = await createSession(async () => result());
+-		bind();
++		const { session } = await createSession(async () => result());
+@@ -352 +338 @@ describe("AgentSession nested tool work inheritance", () => {
+-			const { session, bind } = await createSession(
++			const { session } = await createSession(
+@@ -385 +370,0 @@ describe("AgentSession nested tool work inheritance", () => {
+-			bind();
+@@ -395 +380 @@ describe("AgentSession nested tool work inheritance", () => {
+-	it("keeps coverage unknown and the nested owner active when ordinary dispatch is not bound", async () => {
++	it("tracks nested tools and production dispatch while overall coverage remains unknown", async () => {
+@@ -406 +391 @@ describe("AgentSession nested tool work inheritance", () => {
+-		expect(counts).toEqual([2]);
++		expect(counts).toEqual([4]);
+diff --git a/packages/coding-agent/test/agent-session-run-source.test.ts b/packages/coding-agent/test/agent-session-run-source.test.ts
+index 978d688d6a3c4ed331ccf05828c3a291add881a0..a78d55c23cf8d9a521d295ae816c56195136309b 100644
+--- a/packages/coding-agent/test/agent-session-run-source.test.ts
++++ b/packages/coding-agent/test/agent-session-run-source.test.ts
+@@ -11,2 +10,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -80,3 +77,0 @@ describe("AgentSession inheritance into actual native runs", () => {
+-		const owner = session.sessionWork.registerOwner("test-run-source-dispatch", "managed");
+-		observeExtensionDispatchWork(runtime, owner);
+-		observeExtensionHandlerWork(runtime, owner);
+diff --git a/packages/coding-agent/test/agent-session-run-work.test.ts b/packages/coding-agent/test/agent-session-run-work.test.ts
+index df29296bd00f47f8d6fffa75402ee9421265ee40..f0c645cf2b826d1aae3a2477d3d212964a02f5dd 100644
+--- a/packages/coding-agent/test/agent-session-run-work.test.ts
++++ b/packages/coding-agent/test/agent-session-run-work.test.ts
+@@ -95 +95 @@ describe("AgentSession ownership of direct native Agent runs", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(2);
+diff --git a/packages/coding-agent/test/agent-session-runtime-work-source.test.ts b/packages/coding-agent/test/agent-session-runtime-work-source.test.ts
+index 98d6df84204c64c837e137ef4706e6050bfe6542..4f90f24fc19935d82e0ce0aba6dfa535ea0f8ced 100644
+--- a/packages/coding-agent/test/agent-session-runtime-work-source.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-work-source.test.ts
+@@ -12,2 +11,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -64,3 +61,0 @@ describe("AgentSessionRuntime shutdown work source", () => {
+-			const owner = session.sessionWork.registerOwner("test-runtime-dispatch", "managed");
+-			observeExtensionDispatchWork(native, owner);
+-			observeExtensionHandlerWork(native, owner);
+diff --git a/packages/coding-agent/test/agent-session-settings-work.test.ts b/packages/coding-agent/test/agent-session-settings-work.test.ts
+index 282f08afcdac6e6b83e9b6b5143b3e4b3bf0855f..9c2e50583e1427f972c11c7884603bb5ca898907 100644
+--- a/packages/coding-agent/test/agent-session-settings-work.test.ts
++++ b/packages/coding-agent/test/agent-session-settings-work.test.ts
+@@ -330,2 +330,2 @@ describe("AgentSession synchronous settings work", () => {
+-		expect(counts).toEqual([1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 5, 6]);
+-		expect(children).toEqual([2, 3, 4, 5, 6]);
++		expect(counts).toEqual([3, 4, 4, 4, 4, 5, 5, 6, 6, 7, 7, 8]);
++		expect(children).toEqual([4, 5, 6, 7, 8]);
+@@ -333 +333 @@ describe("AgentSession synchronous settings work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/agent-session-settled-work-source.test.ts b/packages/coding-agent/test/agent-session-settled-work-source.test.ts
+index 10c2dd39ee31060ec7767bf52fdc81ec32f2e4e1..3f789c1fd6a8a1507e21897e24030dd9361c6e3d 100644
+--- a/packages/coding-agent/test/agent-session-settled-work-source.test.ts
++++ b/packages/coding-agent/test/agent-session-settled-work-source.test.ts
+@@ -11,2 +10,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -76,3 +73,0 @@ describe("AgentSession settled actions retain their accepted input source", () =
+-		const owner = session.sessionWork.registerOwner("test-settled-dispatch", "managed");
+-		observeExtensionDispatchWork(runtime, owner);
+-		observeExtensionHandlerWork(runtime, owner);
+diff --git a/packages/coding-agent/test/agent-session-storage-work.test.ts b/packages/coding-agent/test/agent-session-storage-work.test.ts
+index b13738c343832fe59911cefbda3bdb8e76ee75a5..389bd1a437cc5194f0b001498a8a543b0827a2fe 100644
+--- a/packages/coding-agent/test/agent-session-storage-work.test.ts
++++ b/packages/coding-agent/test/agent-session-storage-work.test.ts
+@@ -315 +315 @@ describe("AgentSession extension storage work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -317 +317 @@ describe("AgentSession extension storage work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -320 +320 @@ describe("AgentSession extension storage work", () => {
+-		expect(counts).toEqual([2, 1]);
++		expect(counts).toEqual([4, 3]);
+diff --git a/packages/coding-agent/test/agent-session-stream-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-stream-dispatch-work.test.ts
+index 0ca276817d87e9d35d634f1a5556cd6c9d629cb6..e61729b3bb9c601dc4bfa8c2c24e61e3ab726298 100644
+--- a/packages/coding-agent/test/agent-session-stream-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-stream-dispatch-work.test.ts
+@@ -11,2 +10,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -82,6 +80 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		const bind = () => {
+-			const owner = session.sessionWork.registerOwner("test-stream-dispatch", "managed");
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		};
+-		return { session, bind };
++		return { session };
+@@ -119 +112 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -144 +136,0 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		bind();
+@@ -162 +154 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -184 +175,0 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-			bind();
+@@ -216 +207 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -224 +214,0 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		bind();
+@@ -235 +225 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -244 +233,0 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		bind();
+@@ -255 +244 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-	it("uses the still-active Agent root when the runtime is adopted during a callback", async () => {
++	it("keeps the Agent root and production dispatch active during a callback", async () => {
+@@ -259 +248 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -272,2 +260,0 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
+-		bind();
+@@ -284 +271 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -297 +283,0 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		bind();
+@@ -314 +300 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-			const { session, bind } = await createSession((pi) => {
++			const { session } = await createSession((pi) => {
+@@ -322 +307,0 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-			bind();
+@@ -339 +324 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -347 +331,0 @@ describe("AgentSession stream and turn dispatch admission inheritance", () => {
+-		bind();
+diff --git a/packages/coding-agent/test/agent-session-tool-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-tool-dispatch-work.test.ts
+index 8ee3898334d32b447ed2723e75364ad458b7395e..6ea627c1a63321b62d8d2fbbbdc54351ddab33c9 100644
+--- a/packages/coding-agent/test/agent-session-tool-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-tool-dispatch-work.test.ts
+@@ -12,2 +11,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -90,6 +88 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		const bind = () => {
+-			const owner = session.sessionWork.registerOwner("test-tool-dispatch", "managed");
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		};
+-		return { session, bind, execute };
++		return { session, execute };
+@@ -138 +131 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-			const { session, bind, execute } = await createSession((pi) => {
++			const { session, execute } = await createSession((pi) => {
+@@ -142 +134,0 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-			bind();
+@@ -165 +157 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		const { session, bind, execute } = await createSession((pi) => {
++		const { session, execute } = await createSession((pi) => {
+@@ -185 +176,0 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		bind();
+@@ -206 +197 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		const { session, bind, execute } = await createSession((pi) => {
++		const { session, execute } = await createSession((pi) => {
+@@ -214 +204,0 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		bind();
+@@ -226 +216 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-			const { session, bind, execute } = await createSession((pi) => {
++			const { session, execute } = await createSession((pi) => {
+@@ -232 +221,0 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-			bind();
+@@ -253 +242 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -263 +251,0 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		bind();
+@@ -282 +270 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		const { session, bind, execute } = await createSession((pi) => {
++		const { session, execute } = await createSession((pi) => {
+@@ -286 +273,0 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		bind();
+@@ -298 +285 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-	it("adopts an in-flight tool callback and continues with the same original run after close", async () => {
++	it("tracks an in-flight tool callback from creation and continues its original run after close", async () => {
+@@ -302 +289 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession((pi) => {
++		const { session } = await createSession((pi) => {
+@@ -313,2 +299,0 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
+-		bind();
+@@ -329 +314 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-			const { session, bind, execute } = await createSession((pi) => {
++			const { session, execute } = await createSession((pi) => {
+@@ -338 +322,0 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-			bind();
+@@ -360 +344 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-	it("does not bind production extension coverage just by running a tool", async () => {
++	it("tracks production tool dispatch while keeping overall coverage unknown", async () => {
+@@ -371 +355 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		expect(counts).toEqual([1, 1]);
++		expect(counts).toEqual([3, 3]);
+@@ -376,2 +360 @@ describe("AgentSession ordinary tool dispatch admission inheritance", () => {
+-		const { session, bind } = await createSession();
+-		bind();
++		const { session } = await createSession();
+diff --git a/packages/coding-agent/test/agent-session-tool-selection-work.test.ts b/packages/coding-agent/test/agent-session-tool-selection-work.test.ts
+index ac2d11b7c8bca2080354dc06a8f7a6506b785690..ea8eaa9f0ba316fe2afc5139d804a8fb64452e89 100644
+--- a/packages/coding-agent/test/agent-session-tool-selection-work.test.ts
++++ b/packages/coding-agent/test/agent-session-tool-selection-work.test.ts
+@@ -310,2 +310,2 @@ describe("AgentSession tool selection work", () => {
+-		expect(counts).toEqual([1, 2, 1]);
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(counts).toEqual([3, 4, 3]);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -313 +313 @@ describe("AgentSession tool selection work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/agent-session-tree-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-tree-dispatch-work.test.ts
+index 9d90677337c929d381218e3c4156b2de50d64b68..67d7e4fad3916867e5e522deb9b3349757bf3721 100644
+--- a/packages/coding-agent/test/agent-session-tree-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-tree-dispatch-work.test.ts
+@@ -15,2 +14,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -98,3 +95,0 @@ describe("AgentSession tree-navigation dispatch admission inheritance", () => {
+-		const owner = session.sessionWork.registerOwner("test-tree-dispatch", "managed");
+-		observeExtensionDispatchWork(runtime, owner);
+-		observeExtensionHandlerWork(runtime, owner);
+diff --git a/packages/coding-agent/test/agent-session-ui-prompt-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-ui-prompt-dispatch-work.test.ts
+index f7a3569d0ed0dccd666745a4985a1b19883895bc..73e194c2043cbd0e0d6c51dbf3b9842dbb1e3e82 100644
+--- a/packages/coding-agent/test/agent-session-ui-prompt-dispatch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-ui-prompt-dispatch-work.test.ts
+@@ -11,2 +10,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -85,3 +83 @@ describe("AgentSession UI prompt dispatch source", () => {
+-		const owner = session.sessionWork.registerOwner("test-ui-dispatch", "managed");
+-		observeExtensionDispatchWork(runtime, owner);
+-		observeExtensionHandlerWork(runtime, owner);
++		const owner = session.sessionWork.registerOwner("test-ui-unrelated", "managed");
+@@ -109 +105 @@ describe("AgentSession UI prompt dispatch source", () => {
+-		expect(start.owner).toBe(owner);
++		expect(start.owner).not.toBe(owner);
+diff --git a/packages/coding-agent/test/agent-session-ui-prompt-work.test.ts b/packages/coding-agent/test/agent-session-ui-prompt-work.test.ts
+index 9eaf5f81e4e089ecd06b1b2b343c5da544ccdb50..7bbcc72a70fd11770019a3f82bfd4daf82d48b3c 100644
+--- a/packages/coding-agent/test/agent-session-ui-prompt-work.test.ts
++++ b/packages/coding-agent/test/agent-session-ui-prompt-work.test.ts
+@@ -171 +171 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -183 +183 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(counts).toEqual([1, 1]);
++		expect(counts).toEqual([3, 5]);
+@@ -186 +186 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -219 +219 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(failure === "throw" ? 1 : 5);
+@@ -246 +246 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -249 +249 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(reports).toEqual([{ event: `ui_prompt_${phase}`, error: "Hook failed", count: 1 }]);
++		expect(reports).toEqual([{ event: `ui_prompt_${phase}`, error: "Hook failed", count: 2 }]);
+@@ -334 +334 @@ describe("AgentSession extension UI prompt work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(5);
+@@ -337 +337 @@ describe("AgentSession extension UI prompt work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -364 +364 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(counts).toEqual([2]);
++		expect(counts).toEqual([4]);
+@@ -367 +367 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.sessionWork.snapshot().task).toBe(4);
+@@ -387 +387 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -391 +391 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.sessionWork.snapshot().task).toBe(6);
+@@ -394 +394 @@ describe("AgentSession extension UI prompt work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/agent-session-work.test.ts b/packages/coding-agent/test/agent-session-work.test.ts
+index eda44e82937b6196d5373c89f0f773725820194f..0b00dc56668de5045eceb2261e710e9a5690521d 100644
+--- a/packages/coding-agent/test/agent-session-work.test.ts
++++ b/packages/coding-agent/test/agent-session-work.test.ts
+@@ -88 +88 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -91 +91 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, backgroundKnown: false });
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, backgroundKnown: false });
+@@ -138 +138 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-		expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, continuation: 1 });
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, continuation: 1 });
+@@ -142 +142 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-		expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, continuation: 1 });
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, continuation: 1 });
+@@ -178 +178 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, continuation: 2 });
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, continuation: 2 });
+@@ -267 +267 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-		expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, continuation: 1 });
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, continuation: 1 });
+@@ -338 +338 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-		expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, closed: true });
+@@ -534 +534 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-	it("keeps overall coverage unverified while extension work remains unregistered", async () => {
++	it("keeps overall coverage unverified while other background paths remain unaudited", async () => {
+diff --git a/packages/coding-agent/test/extension-mcp-work.test.ts b/packages/coding-agent/test/extension-mcp-work.test.ts
+index fa3e85ac00f86e89da71446911f070708c25248d..1e49bbfc17231a2118afac250f64fd2ac15ad0cf 100644
+--- a/packages/coding-agent/test/extension-mcp-work.test.ts
++++ b/packages/coding-agent/test/extension-mcp-work.test.ts
+@@ -132 +132 @@ describe("extension MCP change work", () => {
+-		expect(counts).toEqual([2]);
++		expect(counts).toEqual([4]);
+@@ -135 +135 @@ describe("extension MCP change work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -137 +137 @@ describe("extension MCP change work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -238 +238 @@ describe("extension MCP change work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -241 +241 @@ describe("extension MCP change work", () => {
+-			expect(counts).toEqual([1]);
++			expect(counts).toEqual([2]);
+@@ -263 +263 @@ describe("extension MCP change work", () => {
+-		expect(counts).toEqual([1]);
++		expect(counts).toEqual([2]);
+@@ -280 +280 @@ describe("extension MCP change work", () => {
+-			expect(session.sessionWork.snapshot().task).toBe(1);
++			expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -302 +302 @@ describe("extension MCP change work", () => {
+-		expect(counts).toEqual([2, 4]);
++		expect(counts).toEqual([4, 8]);
+@@ -304 +304 @@ describe("extension MCP change work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.sessionWork.snapshot().task).toBe(6);
+@@ -319 +319 @@ describe("extension MCP change work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -321 +321 @@ describe("extension MCP change work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(2);
++		expect(session.sessionWork.snapshot().task).toBe(6);
+@@ -326 +326 @@ describe("extension MCP change work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -343 +343 @@ describe("extension MCP change work", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+diff --git a/packages/coding-agent/test/sdk-cache-dispatch-work.test.ts b/packages/coding-agent/test/sdk-cache-dispatch-work.test.ts
+index 45cc779f86ccc545cf485f4eeb2b9aca513c532f..1531fab57e48a5521c63d00b9107c2f3ac752637 100644
+--- a/packages/coding-agent/test/sdk-cache-dispatch-work.test.ts
++++ b/packages/coding-agent/test/sdk-cache-dispatch-work.test.ts
+@@ -10,2 +10 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { type ExtensionDispatchSource, observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import type { ExtensionDispatchSource } from "../src/core/extensions/dispatch-work.ts";
+@@ -47 +46 @@ describe("SDK cache decision dispatch inheritance", () => {
+-	async function createSession(factory: ExtensionFactory, bind = true) {
++	async function createSession(factory: ExtensionFactory) {
+@@ -102,6 +100,0 @@ describe("SDK cache decision dispatch inheritance", () => {
+-		const owner = session.sessionWork.registerOwner("test-sdk-cache-dispatch", "managed");
+-		const bindWork = () => {
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		};
+-		if (bind) bindWork();
+@@ -121 +114 @@ describe("SDK cache decision dispatch inheritance", () => {
+-		return { session, sources, emit, bindWork, providerCounts, usageCounts };
++		return { session, sources, emit, providerCounts, usageCounts };
+@@ -311 +304 @@ describe("SDK cache decision dispatch inheritance", () => {
+-	it("adopts a decision already in progress before binding without lending it an unrelated run", async () => {
++	it("tracks a decision from creation without lending it an unrelated run", async () => {
+@@ -324 +317 @@ describe("SDK cache decision dispatch inheritance", () => {
+-		}, false);
++		});
+@@ -329,3 +322 @@ describe("SDK cache decision dispatch inheritance", () => {
+-		expect(f.sources[0]).toBeUndefined();
+-		expectWork(f.session, 1);
+-		f.bindWork();
++		expect(f.sources[0]).toBeDefined();
+@@ -360 +351 @@ describe("SDK cache decision dispatch inheritance", () => {
+-	it("preserves unbound SDK decisions while keeping extension coverage unknown", async () => {
++	it("tracks production SDK decisions while keeping overall coverage unknown", async () => {
+@@ -367 +358 @@ describe("SDK cache decision dispatch inheritance", () => {
+-		}, false);
++		});
+@@ -371,2 +362,2 @@ describe("SDK cache decision dispatch inheritance", () => {
+-		expect(counts).toEqual([1]);
+-		expect(f.sources[0]).toBeUndefined();
++		expect(counts).toEqual([3]);
++		expect(f.sources[0]).toBeDefined();
+diff --git a/packages/coding-agent/test/sdk-request-dispatch-work.test.ts b/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
+index ca8f43d558631a33ee52eb6da9ab2fcacc6b4e05..d5ea9a5b022bc7d6c440eca52009297ae0117ed7 100644
+--- a/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
++++ b/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
+@@ -17,2 +16,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -44 +41,0 @@ describe("SDK request dispatch admission inheritance", () => {
+-		bind = true,
+@@ -115,5 +111,0 @@ describe("SDK request dispatch admission inheritance", () => {
+-		if (bind) {
+-			const owner = session.sessionWork.registerOwner("test-sdk-request-dispatch", "managed");
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		}
+@@ -357,7 +349,3 @@ describe("SDK request dispatch admission inheritance", () => {
+-		const { session, providerCalls } = await createSession(
+-			(pi) => {
+-				pi.on("agent_start", () => session.sessionWork.close());
+-			},
+-			true,
+-			"idle",
+-		);
++		const { session, providerCalls } = await createSession((pi) => {
++			pi.on("agent_start", () => session.sessionWork.close());
++		}, "idle");
+@@ -391 +379 @@ describe("SDK request dispatch admission inheritance", () => {
+-		}, false);
++		});
+@@ -410 +398 @@ describe("SDK request dispatch admission inheritance", () => {
+-		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(3);
+@@ -455 +442,0 @@ describe("SDK request dispatch admission inheritance", () => {
+-				true,
+@@ -518 +504,0 @@ describe("SDK request dispatch admission inheritance", () => {
+-			true,
+@@ -554 +540 @@ describe("SDK request dispatch admission inheritance", () => {
+-		const { session, model } = await createSession(undefined, true, "off", async (_model, options) => {
++		const { session, model } = await createSession(undefined, "off", async (_model, options) => {
+@@ -583 +569 @@ describe("SDK request dispatch admission inheritance", () => {
+-		}, false);
++		});
+diff --git a/packages/coding-agent/test/sdk-summary-dispatch-work.test.ts b/packages/coding-agent/test/sdk-summary-dispatch-work.test.ts
+index c3f5c3530bb44cc0c28dd115105303c0c717e8d2..55c342df75de0ca0d7f9727fa31815dba40d6621 100644
+--- a/packages/coding-agent/test/sdk-summary-dispatch-work.test.ts
++++ b/packages/coding-agent/test/sdk-summary-dispatch-work.test.ts
+@@ -16,2 +15,0 @@ import { createEventBus } from "../src/core/event-bus.ts";
+-import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
+-import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
+@@ -44 +41,0 @@ describe("SDK summary request admission inheritance", () => {
+-		bind = true,
+@@ -127,5 +123,0 @@ describe("SDK summary request admission inheritance", () => {
+-		if (bind) {
+-			const owner = session.sessionWork.registerOwner("test-summary-dispatch", "managed");
+-			observeExtensionDispatchWork(runtime, owner);
+-			observeExtensionHandlerWork(runtime, owner);
+-		}
+@@ -338 +329,0 @@ describe("SDK summary request admission inheritance", () => {
+-			true,
+@@ -372 +363 @@ describe("SDK summary request admission inheritance", () => {
+-	it("preserves unbound SDK summaries without claiming complete background coverage", async () => {
++	it("tracks production SDK summaries without claiming complete background coverage", async () => {
+@@ -378 +369 @@ describe("SDK summary request admission inheritance", () => {
+-		}, false);
++		});
+@@ -380 +371 @@ describe("SDK summary request admission inheritance", () => {
+-		expect(seen).toEqual([1]);
++		expect(seen).toEqual([3]);
