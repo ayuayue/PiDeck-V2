@@ -1,0 +1,406 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index eb51da2..9d13a28 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -507,0 +508 @@ export class AgentSession {
++	private readonly _extensionLifecycleWork: SessionWorkOwner;
+@@ -586,0 +588 @@ export class AgentSession {
++		this._extensionLifecycleWork = this.sessionWork.registerOwner("agent-session-extension-lifecycle", "managed");
+@@ -3601,0 +3604,4 @@ export class AgentSession {
++		return await this._withSessionWork("task", () => this._bindExtensions(bindings), this._extensionLifecycleWork);
++	}
++
++	private async _bindExtensions(bindings: ExtensionBindings): Promise<void> {
+@@ -4008,0 +4015,4 @@ export class AgentSession {
++		return await this._withSessionWork("task", () => this._reload(options), this._extensionLifecycleWork);
++	}
++
++	private async _reload(options?: { beforeSessionStart?: () => void | Promise<void> }): Promise<void> {
+diff --git a/packages/coding-agent/test/agent-session-extension-lifecycle-work.test.ts b/packages/coding-agent/test/agent-session-extension-lifecycle-work.test.ts
+new file mode 100644
+index 0000000..caacda5
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-extension-lifecycle-work.test.ts
+@@ -0,0 +1,382 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory } from "../src/core/extensions/index.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("AgentSession extension lifecycle work", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(extension: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-extension-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		let extensionsResult = await createTestExtensionsResult([extension], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([extension], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function native(session: AgentSession) {
++		if (!session.sessionFile) throw new Error("Expected native session file");
++		return SessionManager.open(session.sessionFile);
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: 0,
++			backgroundKnown: false,
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-extension-lifecycle",
++			coverage: "managed",
++		});
++		expect(() => session.sessionWork.freeze()).toThrow();
++	}
++
++	it("owns binding before session_start, through resource discovery, native writes and prompt rebuild", async () => {
++		const start = barrier();
++		const allowStart = barrier();
++		const discover = barrier();
++		const allowDiscover = barrier();
++		const phases: number[] = [];
++		const { session, loader } = await createSession((pi) => {
++			pi.on("session_start", async () => {
++				phases.push(session.sessionWork.snapshot().task);
++				start.resolve();
++				await allowStart.promise;
++				pi.appendEntry("lifecycle-binding", { phase: "started" });
++			});
++			pi.on("resources_discover", async () => {
++				phases.push(session.sessionWork.snapshot().task);
++				discover.resolve();
++				await allowDiscover.promise;
++				return { promptPaths: ["prompt.md"] };
++			});
++		});
++		const extend = vi.spyOn(loader, "extendResources").mockImplementation(() => {
++			phases.push(session.sessionWork.snapshot().task);
++		});
++		vi.spyOn(loader, "getSystemPrompt").mockImplementation(() => {
++			phases.push(session.sessionWork.snapshot().task);
++			return undefined;
++		});
++		const errors: string[] = [];
++		const pending = session.bindExtensions({ mode: "rpc", onError: (error) => errors.push(error.error) });
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await start.promise;
++		expect(session.isIdle).toBe(true);
++		expect(() => session.sessionWork.freeze()).toThrow("busy");
++		allowStart.resolve();
++		await discover.promise;
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		allowDiscover.resolve();
++		await pending;
++		expect(errors).toEqual([]);
++		expect(extend).toHaveBeenCalledOnce();
++		expect(phases).toEqual([1, 1, 1, 1]);
++		expect(native(session).getEntries()).toContainEqual(
++			expect.objectContaining({ type: "custom", customType: "lifecycle-binding", data: { phase: "started" } }),
++		);
++		expectFinished(session);
++	});
++
++	it.each(["shutdown", "settings", "resources", "before", "start", "discover"] as const)(
++		"retains reload ownership while idle at %s, until the new runner and resources finish",
++		async (heldPhase) => {
++			const entered = barrier();
++			const release = barrier();
++			const order: string[] = [];
++			const tasks: number[] = [];
++			let armed = false;
++			async function phase(name: string) {
++				if (!armed) return;
++				order.push(name);
++				tasks.push(session.sessionWork.snapshot().task);
++				if (name === heldPhase) {
++					entered.resolve();
++					await release.promise;
++				}
++			}
++			const { session, loader } = await createSession((pi) => {
++				pi.on("session_shutdown", async () => phase("shutdown"));
++				pi.on("session_start", async () => phase("start"));
++				pi.on("resources_discover", async () => {
++					await phase("discover");
++					return { skillPaths: ["skills"] };
++				});
++			});
++			await session.bindExtensions({});
++			const oldRunner = session.extensionRunner;
++			const coordinator = session.sessionWork;
++			const revision = coordinator.snapshot().coverageRevision;
++			const settingsReload = session.settingsManager.reload.bind(session.settingsManager);
++			vi.spyOn(session.settingsManager, "reload").mockImplementation(async () => {
++				await phase("settings");
++				await settingsReload();
++			});
++			const resourcesReload = loader.reload.bind(loader);
++			vi.spyOn(loader, "reload").mockImplementation(async () => {
++				await phase("resources");
++				await resourcesReload();
++			});
++			const extend = vi.spyOn(loader, "extendResources");
++			armed = true;
++			const pending = session.reload({ beforeSessionStart: () => phase("before") });
++			expect(coordinator.snapshot().task).toBe(1);
++			await entered.promise;
++			expect(session.isIdle).toBe(true);
++			await session.abort();
++			expect(coordinator.snapshot().task).toBe(1);
++			expect(() => coordinator.freeze()).toThrow("busy");
++			release.resolve();
++			await pending;
++			expect(order).toEqual(["shutdown", "settings", "resources", "before", "start", "discover"]);
++			expect(tasks).toEqual([1, 1, 1, 1, 1, 1]);
++			expect(extend).toHaveBeenCalledOnce();
++			expect(session.extensionRunner).not.toBe(oldRunner);
++			expect(() => oldRunner.getActiveTools()).toThrow("stale");
++			expect(session.sessionWork).toBe(coordinator);
++			expect(coordinator.snapshot().coverageRevision).toBe(revision);
++			expectFinished(session);
++		},
++	);
++
++	it.each(["settings", "resources", "before", "extend"] as const)(
++		"finishes failed reload work at %s without claiming rollback",
++		async (failure) => {
++			const { session, loader } = await createSession((pi) => {
++				pi.on("resources_discover", () => ({ themePaths: ["theme.json"] }));
++			});
++			await session.bindExtensions({});
++			const runner = session.extensionRunner;
++			const file = session.sessionFile!;
++			const before = readFileSync(file);
++			const fail = () => {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				throw new Error("lifecycle failed");
++			};
++			if (failure === "settings") vi.spyOn(session.settingsManager, "reload").mockImplementation(fail);
++			if (failure === "resources") vi.spyOn(loader, "reload").mockImplementation(fail);
++			if (failure === "extend") vi.spyOn(loader, "extendResources").mockImplementation(fail);
++			await expect(session.reload({ beforeSessionStart: failure === "before" ? fail : undefined })).rejects.toThrow(
++				"lifecycle failed",
++			);
++			expect(() => runner.getActiveTools()).toThrow("stale");
++			expect(readFileSync(file)).toEqual(before);
++			expectFinished(session);
++		},
++	);
++
++	it.each(["bind", "reload"] as const)(
++		"owns asynchronous %s handler errors through the existing error callback",
++		async (operation) => {
++			const entered = barrier();
++			const release = barrier();
++			let armed = operation === "bind";
++			const errorTasks: number[] = [];
++			const errors: string[] = [];
++			const { session } = await createSession((pi) => {
++				pi.on("session_start", async () => {
++					if (!armed) return;
++					entered.resolve();
++					await release.promise;
++					throw new Error("extension callback failed");
++				});
++			});
++			const bindings = {
++				onError: (error: { error: string }) => {
++					errors.push(error.error);
++					errorTasks.push(session.sessionWork.snapshot().task);
++				},
++			};
++			if (operation === "reload") {
++				await session.bindExtensions(bindings);
++				armed = true;
++			}
++			const pending = operation === "bind" ? session.bindExtensions(bindings) : session.reload();
++			await entered.promise;
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await pending;
++			expect(errors).toEqual(["extension callback failed"]);
++			expect(errorTasks).toEqual([1]);
++			expectFinished(session);
++		},
++	);
++
++	it.each(["close", "dispose"] as const)(
++		"does not release an accepted reload when %s is requested during resource loading",
++		async (close) => {
++			const { session, loader } = await createSession();
++			await session.bindExtensions({});
++			const entered = barrier();
++			const release = barrier();
++			const reload = loader.reload.bind(loader);
++			const loads = vi.spyOn(loader, "reload").mockImplementation(async () => {
++				entered.resolve();
++				await release.promise;
++				await reload();
++			});
++			const pending = session.reload();
++			await entered.promise;
++			if (close === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(session.sessionWork.snapshot()).toMatchObject({ closed: true, task: 1 });
++			await expect(session.reload()).rejects.toThrow("admission is closed");
++			await expect(session.bindExtensions({})).rejects.toThrow("admission is closed");
++			expect(loads).toHaveBeenCalledOnce();
++			release.resolve();
++			await pending;
++			expect(session.sessionWork.snapshot()).toMatchObject({ closed: true, task: 0 });
++			await expect(session.prompt("late prompt")).rejects.toThrow("admission is closed");
++		},
++	);
++
++	it("counts reentrant binding separately even after the outer binding returns", async () => {
++		const entered = barrier();
++		const release = barrier();
++		let first = true;
++		let child: Promise<void> | undefined;
++		const taskCounts: number[] = [];
++		const { session } = await createSession((pi) => {
++			pi.on("session_start", async () => {
++				if (first) {
++					first = false;
++					child = session.bindExtensions({});
++				} else {
++					taskCounts.push(session.sessionWork.snapshot().task);
++					entered.resolve();
++					await release.promise;
++				}
++			});
++		});
++		await session.bindExtensions({});
++		await entered.promise;
++		expect(taskCounts).toEqual([2]);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await child;
++		expectFinished(session);
++	});
++
++	it("does not discard queued native messages when lifecycle work finishes", async () => {
++		const { session } = await createSession((pi) => {
++			pi.on("session_start", async () => {
++				await session.sendCustomMessage(
++					{ customType: "later", content: "retain next turn", display: false },
++					{ deliverAs: "nextTurn" },
++				);
++			});
++		});
++		await session.bindExtensions({});
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		session.clearQueue();
++		expect(session.sessionWork.snapshot().notification).toBe(1);
++		expect(
++			native(session)
++				.getEntries()
++				.filter((entry) => entry.type === "custom_message"),
++		).toHaveLength(0);
++	});
++
++	it("keeps an unbound reload unbound without starting extension callbacks", async () => {
++		const start = vi.fn();
++		const discover = vi.fn();
++		const { session } = await createSession((pi) => {
++			pi.on("session_start", start);
++			pi.on("resources_discover", discover);
++		});
++		const beforeSessionStart = vi.fn();
++		await session.reload({ beforeSessionStart });
++		expect(start).not.toHaveBeenCalled();
++		expect(discover).not.toHaveBeenCalled();
++		expect(beforeSessionStart).not.toHaveBeenCalled();
++		expectFinished(session);
++	});
++
++	it.each(["close", "dispose"] as const)(
++		"rejects new lifecycle operations after %s before changing bindings or resources",
++		async (close) => {
++			const start = vi.fn();
++			const shutdown = vi.fn();
++			const { session, loader } = await createSession((pi) => {
++				pi.on("session_start", start);
++				pi.on("session_shutdown", shutdown);
++			});
++			await session.bindExtensions({});
++			start.mockClear();
++			const runner = session.extensionRunner;
++			const binding = vi.spyOn(runner, "setUIContext");
++			const settings = vi.spyOn(session.settingsManager, "reload");
++			const resources = vi.spyOn(loader, "reload");
++			const beforeSessionStart = vi.fn();
++			const file = session.sessionFile!;
++			const before = readFileSync(file);
++			if (close === "close") session.sessionWork.close();
++			else session.dispose();
++			await expect(session.bindExtensions({ mode: "rpc" })).rejects.toThrow("admission is closed");
++			await expect(session.reload({ beforeSessionStart })).rejects.toThrow("admission is closed");
++			expect(binding).not.toHaveBeenCalled();
++			expect(settings).not.toHaveBeenCalled();
++			expect(resources).not.toHaveBeenCalled();
++			expect(beforeSessionStart).not.toHaveBeenCalled();
++			expect(start).not.toHaveBeenCalled();
++			expect(shutdown).not.toHaveBeenCalled();
++			expect(session.extensionRunner).toBe(runner);
++			expect(readFileSync(file)).toEqual(before);
++			expectFinished(session);
++		},
++	);
++});
