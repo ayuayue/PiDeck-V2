@@ -16,12 +16,22 @@ import (
 // finished disk history alone does not prove there are no native background jobs.
 func (st *store) adoptContinuationPi(ctx context.Context, sessionID, segmentID string,
 	binding continuationNativeBinding, lease *continuationWriterLease) (m sessionContinuation, source continuationSourceFiles, err error) {
-	if !validContinuationID(sessionID) || !validContinuationID(segmentID) || lease == nil {
+	return st.adoptContinuationPiWithCheck(ctx, sessionID, segmentID, binding, lease, ctx.Err)
+}
+
+// check runs with the writer and, at publication, metadata locks held. It must
+// not reenter either; a lost reservation must not publish the staged catalog.
+func (st *store) adoptContinuationPiWithCheck(ctx context.Context, sessionID, segmentID string,
+	binding continuationNativeBinding, lease *continuationWriterLease, check func() error) (m sessionContinuation, source continuationSourceFiles, err error) {
+	if !validContinuationID(sessionID) || !validContinuationID(segmentID) || lease == nil || check == nil {
 		return m, source, errors.New("pi conversion requires valid logical identities and a writer lease")
 	}
 	lease.mu.Lock()
 	defer lease.mu.Unlock()
 	if err := lease.validateBindings(st, sessionID, []continuationNativeBinding{binding}); err != nil {
+		return m, source, err
+	}
+	if err := check(); err != nil {
 		return m, source, err
 	}
 	turns, native, err := readContinuationPiHistory(ctx, binding)
@@ -115,6 +125,12 @@ func (st *store) adoptContinuationPi(ctx context.Context, sessionID, segmentID s
 		return m, source, err
 	}
 	if err := stage.Close(); err != nil {
+		return m, source, err
+	}
+	if err := check(); err != nil {
+		return m, source, err
+	}
+	if err := source.check(ctx, m); err != nil {
 		return m, source, err
 	}
 	if err := data.Rename(filepath.Join(stageName, sessionID), destination); err != nil {

@@ -30,6 +30,12 @@ type continuationPiPrepareFixture struct {
 func newContinuationPiPrepareFixture(t *testing.T, native func(map[string]any)) *continuationPiPrepareFixture {
 	t.Helper()
 	st, m, binding, lease := continuationPiSyncFixture(t)
+	return continuationPiPrepareWireFixture(t, st, m, binding, lease, native)
+}
+
+func continuationPiPrepareWireFixture(t *testing.T, st *store, m sessionContinuation, binding continuationNativeBinding,
+	lease *continuationWriterLease, native func(map[string]any)) *continuationPiPrepareFixture {
+	t.Helper()
 	w := newContinuationPiWire(t)
 	input, err := w.client.reserveContinuationPi(7, binding.NativeSessionID, binding.NativePath)
 	if err != nil {

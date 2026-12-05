@@ -14,7 +14,8 @@ import (
 // the writer until native retirement, including on failure. inspect must supply
 // complete live graph/background/notification evidence, not an idle snapshot;
 // get_state alone is deliberately insufficient. It may run under lease and
-// metadata locks and must not reenter either. First adoption remains explicit.
+// metadata locks and must not reenter either. First adoption uses the explicit
+// prepareInitialContinuationPiSwitch entry point.
 func (st *store) prepareContinuationPiSwitch(ctx context.Context, revision uint64, draft continuationHandoff,
 	input *continuationPiSource, lease *continuationWriterLease, budget continuationContextBudget,
 	inspect func(context.Context) (continuationSourceState, error)) (c continuationSwitch, source continuationSourceFiles, err error) {
@@ -51,18 +52,7 @@ func (st *store) prepareContinuationPiSwitch(ctx context.Context, revision uint6
 		if err := lease.validateBindings(st, draft.SessionID, []continuationNativeBinding{binding}); err != nil {
 			return err
 		}
-		state, err := inspect(ctx)
-		if err != nil {
-			return err
-		}
-		if err := state.check(draft.Generation); err != nil {
-			return err
-		}
-		native, err := input.inspect(ctx)
-		if err != nil {
-			return err
-		}
-		return native.checkGraph(draft.Generation)
+		return input.checkPreparation(ctx, draft.Generation, inspect)
 	}
 	lease.mu.Lock()
 	err = check()
@@ -92,9 +82,30 @@ func (st *store) prepareContinuationPiSwitch(ctx context.Context, revision uint6
 		}
 		return observed.check(ctx, m)
 	}
-	c, err = st.prepareContinuationSwitchWithCheck(ctx, m.Revision, h, verify)
-	if err != nil {
-		return c, source, err
+	next, err := st.prepareContinuationSwitchWithCheck(ctx, m.Revision, h, verify)
+	if next.Manifest.SessionID == "" {
+		next.Manifest = m
 	}
-	return c, observed, nil
+	if err != nil {
+		return next, source, err
+	}
+	return next, observed, nil
+}
+
+// The writer is held by each caller. Recheck the input owner independently of
+// the full graph/background adapter; neither check substitutes for the other.
+func (input *continuationPiSource) checkPreparation(ctx context.Context, generation uint64,
+	inspect func(context.Context) (continuationSourceState, error)) error {
+	state, err := inspect(ctx)
+	if err != nil {
+		return err
+	}
+	if err := state.check(generation); err != nil {
+		return err
+	}
+	native, err := input.inspect(ctx)
+	if err != nil {
+		return err
+	}
+	return native.checkGraph(generation)
 }
