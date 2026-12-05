@@ -1,0 +1,356 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 3e2760b89d8ddbaf752c9257f66a08647d07e7cc..7e7e8f5080b687af10a73f956079cb3ace284301 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -4150,0 +4151 @@ export class AgentSession {
++						let work: SessionWorkHandle | undefined;
+@@ -4152,2 +4153,3 @@ export class AgentSession {
+-							const result = await this.compact(options?.customInstructions);
+-							options?.onComplete?.(result);
++							work = this._contextWork.begin("task");
++							const result = await this._compactManual(options?.customInstructions, work);
++							await options?.onComplete?.(result);
+@@ -4156 +4158,3 @@ export class AgentSession {
+-							options?.onError?.(err);
++							await options?.onError?.(err);
++						} finally {
++							work?.finish();
+diff --git a/packages/coding-agent/test/agent-session-compaction-callback-work.test.ts b/packages/coding-agent/test/agent-session-compaction-callback-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3eee704a96107ece6162271e68c6efdda458e45
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-compaction-callback-work.test.ts
+@@ -0,0 +1,333 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import {
++	createAssistantMessageEventStream,
++	fauxAssistantMessage,
++	fauxProvider,
++	InMemoryModelsStore,
++} from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("extension compaction callback work", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-compact-callback-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: (currentModel) => {
++					const stream = createAssistantMessageEventStream();
++					const message = {
++						...fauxAssistantMessage("callback summary"),
++						api: currentModel.api,
++						provider: currentModel.provider,
++						model: currentModel.id,
++					};
++					queueMicrotask(() => stream.push({ type: "done", reason: "stop", message }));
++					return stream;
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: createTestResourceLoader({
++				extensionsResult: { extensions: [extension], errors: [], runtime },
++			}),
++		});
++		cleanups.push(() => session.dispose());
++		session.settingsManager.applyOverrides({ compaction: { keepRecentTokens: 1, reserveTokens: 100 } });
++		for (let i = 0; i < 2; i++) {
++			session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: i + 1 });
++			session.sessionManager.appendMessage({
++				...fauxAssistantMessage("seed response"),
++				api: model.api,
++				provider: model.provider,
++				model: model.id,
++			});
++		}
++		session.refreshContext();
++		return { session, context: session.extensionRunner.createContext() };
++	}
++
++	function saved(session: AgentSession) {
++		if (!session.sessionFile) throw new Error("Expected native session file");
++		return SessionManager.open(session.sessionFile)
++			.getEntries()
++			.filter((entry) => entry.type === "compaction");
++	}
++
++	async function expectFinished(session: AgentSession) {
++		await vi.waitFor(() =>
++			expect(session.sessionWork.snapshot()).toMatchObject({
++				task: 0,
++				continuation: 0,
++				notification: 0,
++				backgroundKnown: false,
++			}),
++		);
++	}
++
++	it.each(["extension", "default"] as const)(
++		"holds the original task through the %s completion callback",
++		async (source) => {
++			const entered = barrier();
++			const release = barrier();
++			cleanups.push(release.resolve);
++			const { session, context } = await createSession((pi) => {
++				if (source === "extension")
++					pi.on("session_before_compact", (event) => ({
++						compaction: {
++							summary: "custom summary",
++							firstKeptEntryId: event.preparation.firstKeptEntryId,
++							tokensBefore: event.preparation.tokensBefore,
++						},
++					}));
++			});
++			const counts: number[] = [];
++			session.subscribe((event) => {
++				if (event.type === "compaction_start") session.sessionWork.close();
++				if (event.type === "compaction_end") counts.push(session.sessionWork.snapshot().task);
++			});
++			const errors: Error[] = [];
++			expect(
++				context.compact({
++					customInstructions: "keep evidence",
++					onComplete: async (result) => {
++						counts.push(session.sessionWork.snapshot().task);
++						expect(result.summary).toContain(source === "extension" ? "custom summary" : "callback summary");
++						entered.resolve();
++						await release.promise;
++						counts.push(session.sessionWork.snapshot().task);
++					},
++					onError: (error) => {
++						errors.push(error);
++						entered.resolve();
++					},
++				}),
++			).toBeUndefined();
++			await entered.promise;
++			expect(errors).toEqual([]);
++			expect(counts).toEqual([1, 1]);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++			await expect(session.compact()).rejects.toThrow("admission is closed");
++			expect(saved(session)).toHaveLength(1);
++			const nativeBefore = readFileSync(session.sessionFile!, "utf8");
++			session.abortCompaction();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await expectFinished(session);
++			expect(counts).toEqual([1, 1, 1]);
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(nativeBefore);
++		},
++	);
++
++	it("holds the accepted task while the original append error callback is pending", async () => {
++		const entered = barrier();
++		const release = barrier();
++		cleanups.push(release.resolve);
++		const { session, context } = await createSession();
++		const failure = new Error("native append failed");
++		vi.spyOn(session.sessionManager, "appendCompaction").mockImplementation(() => {
++			throw failure;
++		});
++		session.subscribe((event) => {
++			if (event.type === "compaction_start") session.sessionWork.close();
++		});
++		let seen: Error | undefined;
++		const counts: number[] = [];
++		context.compact({
++			onError: async (error) => {
++				seen = error;
++				counts.push(session.sessionWork.snapshot().task);
++				entered.resolve();
++				await release.promise;
++				counts.push(session.sessionWork.snapshot().task);
++			},
++		});
++		await entered.promise;
++		expect(seen).toBe(failure);
++		expect(counts).toEqual([1]);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(saved(session)).toHaveLength(0);
++		release.resolve();
++		await expectFinished(session);
++		expect(counts).toEqual([1, 1]);
++	});
++
++	it.each(["sync", "async"] as const)(
++		"delivers a %s completion failure to the error callback without releasing its task",
++		async (mode) => {
++			const entered = barrier();
++			const release = barrier();
++			cleanups.push(release.resolve);
++			const { session, context } = await createSession();
++			const failure = new Error("completion failed");
++			let seen: Error | undefined;
++			const counts: number[] = [];
++			const fail = () => {
++				counts.push(session.sessionWork.snapshot().task);
++				throw failure;
++			};
++			context.compact({
++				onComplete:
++					mode === "sync"
++						? fail
++						: async () => {
++								await Promise.resolve();
++								fail();
++							},
++				onError: async (error) => {
++					seen = error;
++					counts.push(session.sessionWork.snapshot().task);
++					session.sessionWork.close();
++					entered.resolve();
++					await release.promise;
++				},
++			});
++			await entered.promise;
++			expect(seen).toBe(failure);
++			expect(counts).toEqual([1, 1]);
++			expect(saved(session)).toHaveLength(1);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await expectFinished(session);
++		},
++	);
++
++	it("keeps an aborted compaction and its error callback accounted until both exit", async () => {
++		const preparing = barrier();
++		const prepareRelease = barrier();
++		const failed = barrier();
++		const errorRelease = barrier();
++		cleanups.push(prepareRelease.resolve, errorRelease.resolve);
++		const { session, context } = await createSession((pi) => {
++			pi.on("session_before_compact", async () => {
++				preparing.resolve();
++				await prepareRelease.promise;
++			});
++		});
++		let seen: Error | undefined;
++		context.compact({
++			onError: async (error) => {
++				seen = error;
++				failed.resolve();
++				await errorRelease.promise;
++			},
++		});
++		await preparing.promise;
++		expect(session.sessionWork.snapshot().task).toBe(3);
++		session.sessionWork.close();
++		session.abortCompaction();
++		prepareRelease.resolve();
++		await failed.promise;
++		expect(seen?.message).toBe("This operation was aborted");
++		expect(seen?.name).toBe("AbortError");
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(saved(session)).toHaveLength(0);
++		errorRelease.resolve();
++		await expectFinished(session);
++	});
++
++	it("notifies admission failure without borrowing an unrelated active task", async () => {
++		const { session, context } = await createSession();
++		const other = session.sessionWork.registerOwner("test-unrelated", "managed").begin("notification");
++		session.sessionWork.close();
++		let seen: Error | undefined;
++		const completed = vi.fn();
++		context.compact({
++			onComplete: completed,
++			onError: (error) => {
++				seen = error;
++			},
++		});
++		expect(seen?.message).toBe("Session work admission is closed");
++		expect(completed).not.toHaveBeenCalled();
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		expect(saved(session)).toHaveLength(0);
++		other.finish();
++		await expectFinished(session);
++	});
++
++	it("releases only each operation's task when callbacks overlap", async () => {
++		const first = barrier();
++		const firstRelease = barrier();
++		const second = barrier();
++		const secondRelease = barrier();
++		cleanups.push(firstRelease.resolve, secondRelease.resolve);
++		const { session, context } = await createSession();
++		context.compact({
++			onComplete: async () => {
++				first.resolve();
++				await firstRelease.promise;
++			},
++		});
++		await first.promise;
++		context.compact({
++			onError: async (error) => {
++				expect(error.message).toBe("Already compacted");
++				second.resolve();
++				await secondRelease.promise;
++			},
++		});
++		await second.promise;
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		session.sessionWork.close();
++		firstRelease.resolve();
++		await vi.waitFor(() => expect(session.sessionWork.snapshot().task).toBe(1));
++		secondRelease.resolve();
++		await expectFinished(session);
++		expect(saved(session)).toHaveLength(1);
++	});
++
++	it("preserves the void API and releases a compaction with no callbacks", async () => {
++		const ended = barrier();
++		const { session, context } = await createSession();
++		session.subscribe((event) => {
++			if (event.type === "compaction_end") ended.resolve();
++		});
++		expect(context.compact()).toBeUndefined();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await ended.promise;
++		await expectFinished(session);
++		expect(saved(session)).toHaveLength(1);
++	});
++});
