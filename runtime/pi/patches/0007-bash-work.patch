@@ -1,0 +1,468 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 224a866..35bb35f 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -489,0 +490 @@ export class AgentSession {
++	private readonly _bashMessageWork = new WeakMap<BashExecutionMessage, SessionWorkHandle>();
+@@ -504,0 +506 @@ export class AgentSession {
++	private readonly _bashWork: SessionWorkOwner;
+@@ -581,0 +584 @@ export class AgentSession {
++		this._bashWork = this.sessionWork.registerOwner("agent-session-bash", "managed");
+@@ -4183,0 +4187 @@ export class AgentSession {
++		const work = this._bashWork.begin("task");
+@@ -4186,5 +4190 @@ export class AgentSession {
+-
+-		// Apply command prefix if configured (e.g., "shopt -s expand_aliases" for alias support)
+-		const prefix = this.settingsManager.getShellCommandPrefix();
+-		const shellPath = this.settingsManager.getShellPath();
+-		const resolvedCommand = prefix ? `${prefix}\n${command}` : command;
++		let recording = false;
+@@ -4192,0 +4193,4 @@ export class AgentSession {
++			// Apply command prefix if configured (e.g., "shopt -s expand_aliases" for alias support)
++			const prefix = this.settingsManager.getShellCommandPrefix();
++			const shellPath = this.settingsManager.getShellPath();
++			const resolvedCommand = prefix ? `${prefix}\n${command}` : command;
+@@ -4206 +4210,4 @@ export class AgentSession {
+-			this.recordBashResult(command, result, options);
++			recording = true;
++			// Closed lifetimes retain accepted work in its last phase until append finishes.
++			if (!this.sessionWork.snapshot().closed) work.transition("notification");
++			this._recordBashResult(command, result, options, work);
+@@ -4209,0 +4217 @@ export class AgentSession {
++			if (!recording) work.finish();
+@@ -4217,0 +4226,9 @@ export class AgentSession {
++		this._recordBashResult(command, result, options, this._bashWork.begin("notification"));
++	}
++
++	private _recordBashResult(
++		command: string,
++		result: BashResult,
++		options: { excludeFromContext?: boolean } | undefined,
++		work: SessionWorkHandle,
++	): void {
+@@ -4229,0 +4247 @@ export class AgentSession {
++		this._bashMessageWork.set(bashMessage, work);
+@@ -4236 +4254 @@ export class AgentSession {
+-			this.sessionManager.appendMessage(bashMessage);
++			this._appendBashMessage(bashMessage);
+@@ -4240,0 +4259,8 @@ export class AgentSession {
++	private _appendBashMessage(message: BashExecutionMessage): void {
++		const entryId = this.sessionManager.appendMessage(message);
++		if (entryId) {
++			this._bashMessageWork.get(message)?.finish();
++			this._bashMessageWork.delete(message);
++		}
++	}
++
+@@ -4268 +4294 @@ export class AgentSession {
+-			this.sessionManager.appendMessage(bashMessage);
++			this._appendBashMessage(bashMessage);
+diff --git a/packages/coding-agent/test/agent-session-bash-work.test.ts b/packages/coding-agent/test/agent-session-bash-work.test.ts
+new file mode 100644
+index 0000000..ee634ea
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-bash-work.test.ts
+@@ -0,0 +1,403 @@
++import { Buffer } from "node:buffer";
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { BashResult } from "../src/core/bash-executor.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import type { BashOperations } from "../src/core/tools/bash.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++const result: BashResult = { output: "output", exitCode: 0, cancelled: false, truncated: false };
++
++describe("AgentSession Bash execution and persistence ownership", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession() {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-bash-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const agent = new Agent({
++			initialState: { model, systemPrompt: "Test", tools: [] },
++			streamFn: (currentModel) => {
++				const stream = createAssistantMessageEventStream();
++				queueMicrotask(() =>
++					stream.push({
++						type: "done",
++						reason: "stop",
++						message: {
++							...fauxAssistantMessage("done"),
++							api: currentModel.api,
++							provider: currentModel.provider,
++							model: currentModel.id,
++						},
++					}),
++				);
++				return stream;
++			},
++		});
++		const session = new AgentSession({
++			agent,
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: createTestResourceLoader(),
++		});
++		cleanups.push(() => session.dispose());
++		// Native sessions buffer initial entries until the first assistant response.
++		await agent.prompt("seed native history");
++		return session;
++	}
++
++	function nativeBash(session: AgentSession) {
++		const file = session.sessionFile;
++		if (!file) throw new Error("Expected native session file");
++		return SessionManager.open(file)
++			.getBranch()
++			.flatMap((entry) =>
++				entry.type === "message" && entry.message.role === "bashExecution" ? [entry.message] : [],
++			);
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	async function holdModel(session: AgentSession) {
++		const entered = barrier();
++		const release = barrier();
++		const unsubscribe = session.agent.subscribe(async (event) => {
++			if (event.type !== "agent_start") return;
++			entered.resolve();
++			await release.promise;
++		});
++		cleanups.push(unsubscribe);
++		const run = session.prompt("hold foreground model");
++		await entered.promise;
++		return { run, release: release.resolve };
++	}
++
++	it("admits before shell configuration, operations, streaming callbacks and native append", async () => {
++		const session = await createSession();
++		vi.spyOn(session.settingsManager, "getShellCommandPrefix").mockImplementation(() => {
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			return "prefix";
++		});
++		const entered = barrier();
++		const release = barrier();
++		const operations: BashOperations = {
++			exec: async (command, cwd, options) => {
++				expect(command).toBe("prefix\ncommand");
++				expect(cwd).toBe(session.sessionManager.getCwd());
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				options.onData(Buffer.from("output"));
++				entered.resolve();
++				await release.promise;
++				return { exitCode: 0 };
++			},
++		};
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			if (message.role === "bashExecution")
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++			return append(message);
++		});
++		const chunk = vi.fn(() => expect(session.sessionWork.snapshot().task).toBe(1));
++		const run = session.executeBash("command", chunk, { operations, id: "bash-owned" });
++		await entered.promise;
++		expect(session.isIdle).toBe(true);
++		expect(session.isBashRunning).toBe(true);
++		expect(session.sessionWork.snapshot().owners).toContainEqual({ id: "agent-session-bash", coverage: "managed" });
++		release.resolve();
++		await expect(run).resolves.toMatchObject(result);
++		expect(chunk).toHaveBeenCalledWith("output");
++		expect(nativeBash(session)).toHaveLength(1);
++		expectFinished(session);
++	});
++
++	it("does not release an aborted command until its operations actually settle", async () => {
++		const session = await createSession();
++		const release = barrier();
++		let signal: AbortSignal | undefined;
++		const operations: BashOperations = {
++			exec: async (_command, _cwd, options) => {
++				signal = options.signal;
++				options.onData(Buffer.from("partial"));
++				await release.promise;
++				return { exitCode: 0 };
++			},
++		};
++		const run = session.executeBash("cancel", undefined, { operations });
++		session.abortBash();
++		expect(signal?.aborted).toBe(true);
++		expect(session.isBashRunning).toBe(true);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await expect(run).resolves.toMatchObject({ cancelled: true, exitCode: undefined, output: "partial" });
++		expect(nativeBash(session)[0]).toMatchObject({ cancelled: true, output: "partial" });
++		expectFinished(session);
++	});
++
++	it("keeps concurrent commands separate when the older one settles and the newer is aborted", async () => {
++		const session = await createSession();
++		const first = barrier();
++		const second = barrier();
++		const signals: Array<AbortSignal | undefined> = [];
++		const operations: BashOperations = {
++			exec: async (command, _cwd, options) => {
++				signals.push(options.signal);
++				await (command === "first" ? first.promise : second.promise);
++				return { exitCode: 0 };
++			},
++		};
++		const one = session.executeBash("first", undefined, { operations });
++		const two = session.executeBash("second", undefined, { operations });
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		first.resolve();
++		await one;
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		session.abortBash();
++		expect(signals.map((signal) => signal?.aborted)).toEqual([false, true]);
++		second.resolve();
++		await two;
++		expectFinished(session);
++	});
++
++	it.each(["close", "dispose"] as const)(
++		"retains accepted execution through %s and records its result",
++		async (method) => {
++			const session = await createSession();
++			const release = barrier();
++			const operations: BashOperations = {
++				exec: async () => {
++					await release.promise;
++					return { exitCode: 0 };
++				},
++			};
++			const run = session.executeBash("accepted", undefined, { operations });
++			if (method === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 1, closed: true });
++			await expect(session.executeBash("late", undefined, { operations })).rejects.toThrow("admission is closed");
++			release.resolve();
++			await run;
++			expect(nativeBash(session)[0]?.command).toBe("accepted");
++			expectFinished(session);
++		},
++	);
++
++	it.each(["configuration", "operations"] as const)(
++		"releases execution after %s failure without recording a result",
++		async (stage) => {
++			const session = await createSession();
++			if (stage === "configuration")
++				vi.spyOn(session.settingsManager, "getShellPath").mockImplementation(() => {
++					throw new Error("setup failed");
++				});
++			const exec = vi.fn(async () => {
++				throw new Error("operations failed");
++			});
++			await expect(session.executeBash("failure", undefined, { operations: { exec } })).rejects.toThrow("failed");
++			if (stage === "configuration") expect(exec).not.toHaveBeenCalled();
++			expect(session.isBashRunning).toBe(false);
++			expect(nativeBash(session)).toHaveLength(0);
++			expectFinished(session);
++		},
++	);
++
++	it("owns directly recorded extension results before append and preserves all native fields", async () => {
++		const session = await createSession();
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			expect(session.sessionWork.snapshot().notification).toBe(1);
++			return append(message);
++		});
++		session.recordBashResult(
++			"external",
++			{
++				...result,
++				cancelled: true,
++				truncated: true,
++				fullOutputPath: "existing-output.log",
++				fullOutputError: "diagnostic",
++			},
++			{ excludeFromContext: true },
++		);
++		expect(nativeBash(session)[0]).toMatchObject({
++			command: "external",
++			output: "output",
++			cancelled: true,
++			truncated: true,
++			fullOutputPath: "existing-output.log",
++			fullOutputError: "diagnostic",
++			excludeFromContext: true,
++		});
++		expectFinished(session);
++	});
++
++	it("keeps identical reentrant results independently owned until each append succeeds", async () => {
++		const session = await createSession();
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		let calls = 0;
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			calls++;
++			expect(session.sessionWork.snapshot().notification).toBe(calls);
++			if (calls === 1) {
++				session.recordBashResult("same", result);
++				expect(session.sessionWork.snapshot().notification).toBe(1);
++			}
++			return append(message);
++		});
++		session.recordBashResult("same", result);
++		expect(nativeBash(session)).toHaveLength(2);
++		expectFinished(session);
++	});
++
++	it.each(["record", "execute"] as const)(
++		"retains %s results after native append failure even when no queue remains",
++		async (method) => {
++			const session = await createSession();
++			vi.spyOn(session.sessionManager, "appendMessage").mockImplementation(() => {
++				throw new Error("Bash append failed");
++			});
++			if (method === "record")
++				expect(() => session.recordBashResult("failure", result)).toThrow("Bash append failed");
++			else
++				await expect(
++					session.executeBash("failure", undefined, { operations: { exec: async () => ({ exitCode: 0 }) } }),
++				).rejects.toThrow("Bash append failed");
++			expect(session.isBashRunning).toBe(false);
++			expect(session.hasPendingBashMessages).toBe(false);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++			session.clearQueue();
++			session.abortBash();
++			session.dispose();
++			expect(session.sessionWork.snapshot()).toMatchObject({ notification: 1, closed: true });
++			expect(nativeBash(session)).toHaveLength(0);
++		},
++	);
++
++	it.each(["open", "close"] as const)(
++		"keeps completed execution and direct result notifications through a %s foreground flush",
++		async (gate) => {
++			const session = await createSession();
++			const foreground = await holdModel(session);
++			session.recordBashResult("direct", result);
++			await session.executeBash("executed", undefined, { operations: { exec: async () => ({ exitCode: 0 }) } });
++			expect(session.isBashRunning).toBe(false);
++			expect(session.hasPendingBashMessages).toBe(true);
++			expect(session.sessionWork.snapshot().notification).toBe(2);
++			const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++			let appends = 0;
++			vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++				if (message.role === "bashExecution") {
++					expect(session.sessionWork.snapshot().notification).toBe(2 - appends++);
++				}
++				return append(message);
++			});
++			session.clearQueue();
++			if (gate === "close") session.sessionWork.close();
++			expect(session.sessionWork.snapshot().notification).toBe(2);
++			foreground.release();
++			await foreground.run;
++			expect(appends).toBe(2);
++			expect(nativeBash(session).map((message) => message.command)).toEqual(["direct", "executed"]);
++			expectFinished(session);
++		},
++	);
++
++	it.each([1, 2])("releases only the successful Bash prefix when deferred append %s fails", async (failAt) => {
++		const session = await createSession();
++		const foreground = await holdModel(session);
++		for (let i = 0; i < 3; i++) session.recordBashResult(`pending-${i}`, result);
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		let appends = 0;
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			if (message.role === "bashExecution" && ++appends === failAt) throw new Error("Bash append failed");
++			return append(message);
++		});
++		foreground.release();
++		await expect(foreground.run).rejects.toThrow("Bash append failed");
++		expect(nativeBash(session)).toHaveLength(failAt - 1);
++		expect(session.sessionWork.snapshot().notification).toBe(4 - failAt);
++		session.clearQueue();
++		session.abortBash();
++		session.dispose();
++		expect(session.sessionWork.snapshot().notification).toBe(4 - failAt);
++	});
++
++	it("carries an execution accepted before close into deferred persistence without new admission", async () => {
++		const session = await createSession();
++		const foreground = await holdModel(session);
++		const release = barrier();
++		const run = session.executeBash("accepted then queued", undefined, {
++			operations: {
++				exec: async () => {
++					await release.promise;
++					return { exitCode: 0 };
++				},
++			},
++		});
++		session.sessionWork.close();
++		release.resolve();
++		await run;
++		expect(session.isBashRunning).toBe(false);
++		expect(session.hasPendingBashMessages).toBe(true);
++		// Closing forbids phase changes but does not drop the already accepted handle.
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 3, notification: 0, closed: true });
++		foreground.release();
++		await foreground.run;
++		expect(nativeBash(session)[0]?.command).toBe("accepted then queued");
++		expectFinished(session);
++	});
++
++	it.each(["execute", "record"] as const)(
++		"rejects late %s before operations, callbacks, queues or native writes",
++		async (method) => {
++			const session = await createSession();
++			const original = session.sessionManager.getBranch();
++			const exec = vi.fn(async () => ({ exitCode: 0 }));
++			const chunk = vi.fn();
++			session.sessionWork.close();
++			if (method === "execute")
++				await expect(session.executeBash("late", chunk, { operations: { exec } })).rejects.toThrow(
++					"admission is closed",
++				);
++			else expect(() => session.recordBashResult("late", result)).toThrow("admission is closed");
++			expect(exec).not.toHaveBeenCalled();
++			expect(chunk).not.toHaveBeenCalled();
++			expect(session.sessionManager.getBranch()).toEqual(original);
++			expect(session.isBashRunning).toBe(false);
++			expect(session.hasPendingBashMessages).toBe(false);
++			expectFinished(session);
++		},
++	);
++});
