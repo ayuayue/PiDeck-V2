@@ -1,0 +1,376 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 69b898e7c8ba41ff470aa37637b000c9c38dd647..b4ffb086c931a3715a23127b417d9089fa99606f 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -515,0 +516 @@ export class AgentSession {
++	private readonly _toolSelectionWork: SessionWorkOwner;
+@@ -602,0 +604 @@ export class AgentSession {
++		this._toolSelectionWork = this.sessionWork.registerOwner("agent-session-tool-selection", "managed");
+@@ -1718,9 +1720,14 @@ export class AgentSession {
+-		const previous = this.getActiveToolNames();
+-		this._setActiveTools(toolNames);
+-		// A loadout that deactivates a tool of the restored one replaces it, and its pending tools are
+-		// dropped. One that only adds tools, like activating tool_search, keeps them, and so does one
+-		// that only deactivates tools outside the restored loadout, such as an extension's own tool that
+-		// the restore or reload activated as newly registered.
+-		const active = new Set(this.getActiveToolNames());
+-		if (previous.some((name) => !active.has(name) && this._restoredToolNames.has(name))) {
+-			this._pendingToolNames.clear();
++		const work = this._toolSelectionWork.begin("task");
++		try {
++			const previous = this.getActiveToolNames();
++			this._setActiveTools(toolNames);
++			// A loadout that deactivates a tool of the restored one replaces it, and its pending tools are
++			// dropped. One that only adds tools, like activating tool_search, keeps them, and so does one
++			// that only deactivates tools outside the restored loadout, such as an extension's own tool that
++			// the restore or reload activated as newly registered.
++			const active = new Set(this.getActiveToolNames());
++			if (previous.some((name) => !active.has(name) && this._restoredToolNames.has(name))) {
++				this._pendingToolNames.clear();
++			}
++		} finally {
++			work.finish();
+diff --git a/packages/coding-agent/test/agent-session-tool-selection-work.test.ts b/packages/coding-agent/test/agent-session-tool-selection-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac2d11b7c8bca2080354dc06a8f7a6506b785690
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-tool-selection-work.test.ts
+@@ -0,0 +1,338 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { Type } from "typebox";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI, ExtensionFactory, ToolLoadout, ToolLoadoutChanges } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++describe("AgentSession tool selection work", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-tool-selection-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const apis: ExtensionAPI[] = [];
++		const hooks: { prepare: (loadout: ToolLoadout) => ToolLoadoutChanges | undefined } = {
++			prepare: () => undefined,
++		};
++		const load = async () => {
++			const runtime = createExtensionRuntime();
++			const extension = await loadExtensionFromFactory(
++				async (pi) => {
++					apis.push(pi);
++					for (const name of ["first", "second", "planner"]) {
++						pi.registerTool({
++							name,
++							label: name,
++							description: `${name} description`,
++							parameters: Type.Object({}),
++							...(name === "planner"
++								? { prepareLoadout: (loadout: ToolLoadout) => hooks.prepare(loadout) }
++								: {}),
++							execute: async () => ({ content: [{ type: "text", text: name }], details: {} }),
++						});
++					}
++					await factory(pi);
++				},
++				cwd,
++				createEventBus(),
++				runtime,
++			);
++			return { extensions: [extension], errors: [], runtime };
++		};
++		let result = await load();
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => result;
++		loader.reload = async () => {
++			result = await load();
++		};
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++			initialActiveToolNames: ["first"],
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		session.setActiveToolsByName(["first"]);
++		return { session, apis, loader, hooks };
++	}
++
++	function expectUnknown(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-tool-selection",
++			coverage: "managed",
++		});
++	}
++
++	it("owns lookup, loadout hooks and prompt rebuilding until the synchronous return", async () => {
++		const { session, apis, loader, hooks } = await createSession();
++		const before = readFileSync(session.sessionFile!, "utf8");
++		const seen: Array<{ phase: string; task: number }> = [];
++		const originalNames = session.getActiveToolNames.bind(session);
++		vi.spyOn(session, "getActiveToolNames").mockImplementation(() => {
++			seen.push({ phase: "names", task: session.sessionWork.snapshot().task });
++			return originalNames();
++		});
++		hooks.prepare = (loadout) => {
++			seen.push({ phase: "prepare", task: session.sessionWork.snapshot().task });
++			return {
++				descriptions: { planner: loadout.declared.map((tool) => tool.name).join(",") },
++				hiddenDeclarations: ["first"],
++			};
++		};
++		const originalPrompt = loader.getSystemPrompt;
++		vi.spyOn(loader, "getSystemPrompt").mockImplementation(() => {
++			seen.push({ phase: "prompt", task: session.sessionWork.snapshot().task });
++			return originalPrompt();
++		});
++		expect(apis[0].setActiveTools(["first", "planner"])).toBeUndefined();
++		expect(seen.map((entry) => entry.phase)).toContain("prepare");
++		expect(seen.map((entry) => entry.phase)).toContain("prompt");
++		expect(seen.every((entry) => entry.task === 1)).toBe(true);
++		expect(originalNames()).toEqual(["first", "planner"]);
++		expect(session.agent.state.tools.find((tool) => tool.name === "planner")?.description).toBe("first,planner");
++		expect(readFileSync(session.sessionFile!, "utf8")).toBe(before);
++		expectUnknown(session);
++	});
++
++	it.each(["direct", "extension"] as const)(
++		"rejects closed %s selection before lookup, iteration, hooks or resource reads",
++		async (route) => {
++			const { session, apis, loader, hooks } = await createSession();
++			const before = readFileSync(session.sessionFile!, "utf8");
++			const names = vi.spyOn(session, "getActiveToolNames");
++			const prompt = vi.spyOn(loader, "getSystemPrompt");
++			const prepare = vi.fn(() => undefined);
++			hooks.prepare = prepare;
++			const iterate = vi.fn(function* () {
++				yield "planner";
++			});
++			const requested = ["planner"];
++			Object.defineProperty(requested, Symbol.iterator, { value: iterate });
++			session.sessionWork.close();
++			expect(() =>
++				route === "direct" ? session.setActiveToolsByName(requested) : apis[0].setActiveTools(requested),
++			).toThrow("admission is closed");
++			expect(names).not.toHaveBeenCalled();
++			expect(iterate).not.toHaveBeenCalled();
++			expect(prepare).not.toHaveBeenCalled();
++			expect(prompt).not.toHaveBeenCalled();
++			expect(session.agent.state.tools.map((tool) => tool.name)).toEqual(["first"]);
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(before);
++			expectUnknown(session);
++		},
++	);
++
++	it("rejects direct selection after disposal without invoking resources", async () => {
++		const { session, loader } = await createSession();
++		session.dispose();
++		const prompt = vi.spyOn(loader, "getSystemPrompt");
++		expect(() => session.setActiveToolsByName(["planner"])).toThrow("admission is closed");
++		expect(prompt).not.toHaveBeenCalled();
++		expectUnknown(session);
++	});
++
++	it("owns input iteration and releases after an iterator throws", async () => {
++		const { session } = await createSession();
++		let task = 0;
++		const requested: string[] = [];
++		Object.defineProperty(requested, Symbol.iterator, {
++			value: () => {
++				task = session.sessionWork.snapshot().task;
++				throw new Error("iterator failed");
++			},
++		});
++		expect(() => session.setActiveToolsByName(requested)).toThrow("iterator failed");
++		expect(task).toBe(1);
++		expect(session.getActiveToolNames()).toEqual(["first"]);
++		expectUnknown(session);
++	});
++
++	it("retains ownership through the original loadout error reporter and continues its existing behavior", async () => {
++		const { session, apis, hooks } = await createSession();
++		const seen: Array<{ event: string; task: number }> = [];
++		await session.bindExtensions({
++			onError: (error) => seen.push({ event: error.event, task: session.sessionWork.snapshot().task }),
++		});
++		hooks.prepare = () => {
++			throw new Error("loadout failed");
++		};
++		expect(apis[0].setActiveTools(["planner"])).toBeUndefined();
++		expect(seen).toEqual([{ event: "prepare_loadout", task: 1 }]);
++		expect(session.getActiveToolNames()).toEqual(["planner"]);
++		expectUnknown(session);
++	});
++
++	it("releases if the original error reporter throws before the tool assignment", async () => {
++		const { session, hooks } = await createSession();
++		let task = 0;
++		await session.bindExtensions({
++			onError: () => {
++				task = session.sessionWork.snapshot().task;
++				throw new Error("reporter failed");
++			},
++		});
++		hooks.prepare = () => {
++			throw new Error("loadout failed");
++		};
++		expect(() => session.setActiveToolsByName(["planner"])).toThrow("reporter failed");
++		expect(task).toBe(1);
++		expect(session.getActiveToolNames()).toEqual(["first"]);
++		expectUnknown(session);
++	});
++
++	it.each(["getSystemPrompt", "getSkills"] as const)(
++		"releases after %s throws while preserving the original partial change",
++		async (method) => {
++			const { session, loader } = await createSession();
++			const before = readFileSync(session.sessionFile!, "utf8");
++			let task = 0;
++			vi.spyOn(loader, method).mockImplementation(() => {
++				task = session.sessionWork.snapshot().task;
++				throw new Error("resource failed");
++			});
++			expect(() => session.setActiveToolsByName(["second"])).toThrow("resource failed");
++			expect(task).toBe(1);
++			expect(session.getActiveToolNames()).toEqual(["second"]);
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(before);
++			expectUnknown(session);
++		},
++	);
++
++	it("gives reentrant selection its own work without releasing the outer operation", async () => {
++		const { session, apis, loader, hooks } = await createSession();
++		const counts: number[] = [];
++		const prompt = loader.getSystemPrompt;
++		vi.spyOn(loader, "getSystemPrompt").mockImplementation(() => {
++			counts.push(session.sessionWork.snapshot().task);
++			return prompt();
++		});
++		hooks.prepare = () => {
++			counts.push(session.sessionWork.snapshot().task);
++			apis[0].setActiveTools(["second"]);
++			counts.push(session.sessionWork.snapshot().task);
++			return undefined;
++		};
++		session.setActiveToolsByName(["planner"]);
++		expect(counts).toEqual([1, 2, 1, 1]);
++		expect(session.getActiveToolNames()).toEqual(["planner"]);
++		expectUnknown(session);
++	});
++
++	it.each(["close", "dispose"] as const)(
++		"keeps an accepted hook owned through prompt rebuilding after %s",
++		async (stop) => {
++			const { session, hooks, loader } = await createSession();
++			const counts: number[] = [];
++			hooks.prepare = () => {
++				if (stop === "close") session.sessionWork.close();
++				else session.dispose();
++				counts.push(session.sessionWork.snapshot().task);
++				return { descriptions: { planner: "accepted" } };
++			};
++			const prompt = loader.getSystemPrompt;
++			vi.spyOn(loader, "getSystemPrompt").mockImplementation(() => {
++				counts.push(session.sessionWork.snapshot().task);
++				return prompt();
++			});
++			expect(session.setActiveToolsByName(["planner"])).toBeUndefined();
++			expect(counts).toEqual([1, 1]);
++			expect(session.agent.state.tools[0]?.description).toBe("accepted");
++			expect(() => session.setActiveToolsByName([])).toThrow("admission is closed");
++			expectUnknown(session);
++		},
++	);
++
++	it("keeps an outer asynchronous event owned after its synchronous selection finishes", async () => {
++		let complete!: () => void;
++		const pending = new Promise<void>((resolve) => {
++			complete = resolve;
++		});
++		let session!: AgentSession;
++		const counts: number[] = [];
++		const created = await createSession((pi) => {
++			pi.on("session_info_changed", async () => {
++				counts.push(session.sessionWork.snapshot().task);
++				pi.setActiveTools(["planner"]);
++				counts.push(session.sessionWork.snapshot().task);
++				await pending;
++			});
++		});
++		session = created.session;
++		created.hooks.prepare = () => {
++			counts.push(session.sessionWork.snapshot().task);
++			return undefined;
++		};
++		session.setSessionName("outer");
++		expect(counts).toEqual([1, 2, 1]);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		complete();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("keeps restored ordering, duplicate, unknown and empty selection semantics", async () => {
++		const { session, apis } = await createSession();
++		session.setActiveToolsByName(["first", "second"]);
++		apis[0].setActiveTools(["second", "first", "second", "missing"]);
++		expect(session.getActiveToolNames()).toEqual(["first", "second"]);
++		apis[0].setActiveTools([]);
++		expect(session.getActiveToolNames()).toEqual([]);
++		expectUnknown(session);
++	});
++
++	it("binds a new extension API on reload and rejects the stale API without taking work", async () => {
++		const { session, apis } = await createSession();
++		await session.reload();
++		apis[1].setActiveTools(["second"]);
++		expect(session.getActiveToolNames()).toEqual(["second"]);
++		expect(() => apis[0].setActiveTools(["first"])).toThrow("ctx is stale");
++		expect(session.getActiveToolNames()).toEqual(["second"]);
++		expectUnknown(session);
++	});
++});
