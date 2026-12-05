@@ -5,6 +5,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -17,6 +18,11 @@ type continuationCodexRuntime struct {
 	binding continuationNativeBinding
 	source  continuationSourceFiles
 	plan    *continuationCodexPlan
+
+	activityMu sync.Mutex
+	active     int
+	retiring   bool
+	drained    chan struct{}
 }
 
 func (st *store) startContinuationCodex(ctx context.Context, token continuationSwitchToken, lease *continuationWriterLease,
@@ -123,10 +129,18 @@ func validateContinuationCodexStart(ctx context.Context, st *store, lease *conti
 
 func (run *continuationCodexRuntime) send(ctx context.Context, token continuationSwitchToken,
 	inspect func(context.Context) (continuationSourceState, error)) (continuationSwitch, codexPromptResult, error) {
-	if inspect == nil {
-		return continuationSwitch{}, codexPromptResult{}, errors.New("missing source runtime reservation")
+	if run == nil || run.store == nil || run.client == nil || run.lease == nil || run.plan == nil || inspect == nil {
+		return continuationSwitch{}, codexPromptResult{}, errors.New("missing Codex runtime or source reservation")
 	}
+	end, err := run.beginActivity()
+	if err != nil {
+		return continuationSwitch{}, codexPromptResult{}, err
+	}
+	defer end()
 	check := func(ctx context.Context) (continuationSourceState, error) {
+		if err := run.checkNotRetiring(); err != nil {
+			return continuationSourceState{}, err
+		}
 		if err := run.plan.checkScope(); err != nil {
 			return continuationSourceState{}, err
 		}
@@ -143,19 +157,16 @@ func (run *continuationCodexRuntime) send(ctx context.Context, token continuatio
 		if err != nil {
 			return state, err
 		}
+		if err := run.checkNotRetiring(); err != nil {
+			return state, err
+		}
 		return state, run.source.check(ctx, m)
 	}
 	return run.store.sendContinuationCodex(ctx, token, run.lease, run.client, run.binding, check)
 }
 
-// A connection closing is not proof of process exit. Keep the caller's writer
-// ownership on any timeout; stopping this target never closes the source lease.
+// Keep the existing stop entry point subject to the same admission and drainage
+// rules, including failed startup and the read-only recovery process.
 func (run *continuationCodexRuntime) stop(ctx context.Context) error {
-	run.client.stop()
-	select {
-	case <-run.client.exited:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	return run.retire(ctx)
 }

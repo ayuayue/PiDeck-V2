@@ -17,6 +17,9 @@ func (c *acpClient) writeContext(ctx context.Context, v any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if c.continuationCodexRetired.Load() {
+		return errContinuationSourceBusy
+	}
 	c.mu.Lock()
 	reserved := c.continuationInput != nil
 	c.mu.Unlock()
@@ -45,7 +48,7 @@ func (c *acpClient) writeContext(ctx context.Context, v any) error {
 	c.mu.Lock()
 	closed, reserved := c.closed, c.continuationInput != nil
 	c.mu.Unlock()
-	if reserved {
+	if reserved || c.continuationCodexRetired.Load() {
 		return errContinuationSourceBusy
 	}
 	if closed {

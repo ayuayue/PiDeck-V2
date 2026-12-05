@@ -110,6 +110,9 @@ type acpClient struct {
 	done               chan struct{}
 	exited             chan struct{}
 
+	// Private Codex runtimes revoke all native writes before closing stdin.
+	continuationCodexRetired atomic.Bool
+
 	// hooks are the app's callbacks. They are stored atomically because a
 	// prewarmed process starts with none and is handed to a session later.
 	hooks atomic.Value // acpHooks

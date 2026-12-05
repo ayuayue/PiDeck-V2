@@ -69,12 +69,12 @@ func TestSessionContinuationCodexRecoveryProtocolFixture(t *testing.T) {
 			continue
 		case "thread/read":
 			threadReads++
-			if msg.Params.ThreadID != "recover-thread" || msg.Params.IncludeTurns {
+			if msg.Params.ThreadID != packet.Thread["id"] || msg.Params.IncludeTurns {
 				t.Fatal("invalid read request")
 			}
 			result = map[string]any{"thread": packet.Thread}
 		case "thread/turns/list":
-			if msg.Params.ThreadID != "recover-thread" || msg.Params.ItemsView != "full" || msg.Params.SortDirection != "asc" {
+			if msg.Params.ThreadID != packet.Thread["id"] || msg.Params.ItemsView != "full" || msg.Params.SortDirection != "asc" {
 				t.Fatal("invalid history request")
 			}
 			i := 0
