@@ -1,0 +1,600 @@
+diff --git a/packages/agent/src/agent.ts b/packages/agent/src/agent.ts
+index c0a482d..ec61187 100644
+--- a/packages/agent/src/agent.ts
++++ b/packages/agent/src/agent.ts
+@@ -148,0 +149,10 @@ export interface AgentOptions {
++/** Per-enqueue ownership callbacks; dequeue transfers ownership, it does not finish delivery. */
++export interface AgentQueuedMessageWork {
++	/** Called after removal for delivery; must not throw or reenter the queues. */
++	dequeue(): void;
++	/** Called only when this still-queued occurrence is explicitly cleared; must not throw or reenter. */
++	discard(): void;
++}
++
++type QueuedMessageEntry = { message: AgentMessage; work?: AgentQueuedMessageWork };
++
+@@ -150 +160 @@ class PendingMessageQueue {
+-	private messages: AgentMessage[] = [];
++	entries: QueuedMessageEntry[] = [];
+@@ -151,0 +162 @@ class PendingMessageQueue {
++	private readonly beginWork: (message: AgentMessage) => AgentQueuedMessageWork | undefined;
+@@ -153 +164 @@ class PendingMessageQueue {
+-	constructor(mode: QueueMode) {
++	constructor(mode: QueueMode, beginWork: (message: AgentMessage) => AgentQueuedMessageWork | undefined) {
+@@ -154,0 +166 @@ class PendingMessageQueue {
++		this.beginWork = beginWork;
+@@ -158 +170,2 @@ class PendingMessageQueue {
+-		this.messages.push(message);
++		const work = this.beginWork(message);
++		this.entries.push({ message, work });
+@@ -162 +175 @@ class PendingMessageQueue {
+-		return this.messages.length > 0;
++		return this.entries.length > 0;
+@@ -166,3 +179,2 @@ class PendingMessageQueue {
+-		if (this.mode === "all") return this.messages.slice();
+-		const first = this.messages[0];
+-		return first ? [first] : [];
++		const selected = this.mode === "all" ? this.entries : this.entries.slice(0, 1);
++		return selected.map((entry) => entry.message);
+@@ -172,3 +184,4 @@ class PendingMessageQueue {
+-		const drained = this.peek();
+-		this.messages = this.messages.slice(drained.length);
+-		return drained;
++		const count = this.mode === "all" ? this.entries.length : Math.min(1, this.entries.length);
++		const drained = this.entries.splice(0, count);
++		for (const entry of drained) entry.work?.dequeue();
++		return drained.map((entry) => entry.message);
+@@ -178 +191,3 @@ class PendingMessageQueue {
+-		this.messages = [];
++		const discarded = this.entries;
++		this.entries = [];
++		for (const entry of discarded) entry.work?.discard();
+@@ -198,0 +214 @@ export class Agent {
++	private queuedMessageObserver?: (message: AgentMessage) => AgentQueuedMessageWork;
+@@ -255,2 +271,6 @@ export class Agent {
+-		this.steeringQueue = new PendingMessageQueue(runtimeOptions.steeringMode ?? "one-at-a-time");
+-		this.followUpQueue = new PendingMessageQueue(runtimeOptions.followUpMode ?? "one-at-a-time");
++		this.steeringQueue = new PendingMessageQueue(runtimeOptions.steeringMode ?? "one-at-a-time", (message) =>
++			this.queuedMessageObserver?.(message),
++		);
++		this.followUpQueue = new PendingMessageQueue(runtimeOptions.followUpMode ?? "one-at-a-time", (message) =>
++			this.queuedMessageObserver?.(message),
++		);
+@@ -306,0 +327,22 @@ export class Agent {
++	/**
++	 * Bind one queue owner for this Agent lifetime while no run is active.
++	 * Existing queued occurrences are adopted atomically; observer rejection prevents new enqueue.
++	 * The observer must not reenter the queues. Ownership cannot be replaced during teardown.
++	 */
++	observeQueuedMessages(observer: (message: AgentMessage) => AgentQueuedMessageWork): void {
++		if (this.activeRun || this.queuedMessageObserver) {
++			throw new Error("Agent queue ownership is already bound or a run is active");
++		}
++		const attached: Array<{ entry: QueuedMessageEntry; work: AgentQueuedMessageWork }> = [];
++		try {
++			for (const entry of [...this.steeringQueue.entries, ...this.followUpQueue.entries]) {
++				attached.push({ entry, work: observer(entry.message) });
++			}
++		} catch (error) {
++			for (const item of attached) item.work.discard();
++			throw error;
++		}
++		for (const item of attached) item.entry.work = item.work;
++		this.queuedMessageObserver = observer;
++	}
++
+diff --git a/packages/agent/test/agent-queue-work.test.ts b/packages/agent/test/agent-queue-work.test.ts
+new file mode 100644
+index 0000000..49abba8
+--- /dev/null
++++ b/packages/agent/test/agent-queue-work.test.ts
+@@ -0,0 +1,168 @@
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { describe, expect, it } from "vitest";
++import { Agent, type AgentMessage, type AgentQueuedMessageWork } from "../src/index.ts";
++
++function createAgent() {
++	const model = getModel("anthropic", "claude-sonnet-4-6")!;
++	return new Agent({
++		initialState: { model },
++		streamFn: () => {
++			const stream = createAssistantMessageEventStream();
++			queueMicrotask(() => stream.push({ type: "done", reason: "stop", message: fauxAssistantMessage("done") }));
++			return stream;
++		},
++	});
++}
++
++function user(text = "same object"): AgentMessage {
++	return { role: "user", content: text, timestamp: 1 };
++}
++
++function tracking() {
++	const entries: Array<{ message: AgentMessage; dequeued: boolean; discarded: boolean }> = [];
++	return {
++		entries,
++		observe: (message: AgentMessage): AgentQueuedMessageWork => {
++			const entry = { message, dequeued: false, discarded: false };
++			entries.push(entry);
++			return {
++				dequeue: () => {
++					expect(entry.discarded || entry.dequeued).toBe(false);
++					entry.dequeued = true;
++				},
++				discard: () => {
++					expect(entry.discarded || entry.dequeued).toBe(false);
++					entry.discarded = true;
++				},
++			};
++		},
++	};
++}
++
++describe("Agent per-enqueue ownership", () => {
++	it("adopts every preexisting occurrence without consuming the next preview batch", () => {
++		const agent = createAgent();
++		const message = user();
++		agent.steer(message);
++		agent.steer(message);
++		agent.followUp(message);
++		const work = tracking();
++		agent.observeQueuedMessages(work.observe);
++		expect(work.entries).toHaveLength(3);
++		expect(agent.peekQueuedMessages()).toEqual([message]);
++		expect(work.entries.every((entry) => !entry.dequeued && !entry.discarded)).toBe(true);
++		agent.clearSteeringQueue();
++		expect(work.entries.map((entry) => entry.discarded)).toEqual([true, true, false]);
++		agent.clearAllQueues();
++		agent.clearAllQueues();
++		expect(work.entries.every((entry) => entry.discarded)).toBe(true);
++	});
++
++	it.each(["steer", "followUp"] as const)("rejects %s before a queue mutation if admission fails", (method) => {
++		const agent = createAgent();
++		agent.observeQueuedMessages(() => {
++			throw new Error("admission closed");
++		});
++		expect(() => agent[method](user())).toThrow("admission closed");
++		expect(agent.hasQueuedMessages()).toBe(false);
++	});
++
++	it.each(["steer", "followUp"] as const)(
++		"separates drained %s work from still-queued work on clear",
++		async (method) => {
++			const agent = createAgent();
++			agent.state.messages = [fauxAssistantMessage("previous")];
++			const work = tracking();
++			agent.observeQueuedMessages(work.observe);
++			const message = user();
++			agent[method](message);
++			agent[method](message);
++			let delivered = 0;
++			agent.subscribe((event) => {
++				if (event.type !== "message_start" || event.message.role !== "user") return;
++				delivered++;
++				expect(work.entries[0].dequeued).toBe(true);
++				agent.clearAllQueues();
++				expect(work.entries[0].discarded).toBe(false);
++				expect(work.entries[1].discarded).toBe(true);
++			});
++			await agent.continue();
++			expect(delivered).toBe(1);
++			expect(work.entries.map((entry) => entry.dequeued)).toEqual([true, false]);
++		},
++	);
++
++	it.each(["steer", "followUp"] as const)(
++		"keeps an entire drained %s batch distinct from later clear",
++		async (method) => {
++			const agent = createAgent();
++			agent.steeringMode = "all";
++			agent.followUpMode = "all";
++			agent.state.messages = [fauxAssistantMessage("previous")];
++			const work = tracking();
++			agent.observeQueuedMessages(work.observe);
++			const message = user();
++			agent[method](message);
++			agent[method](message);
++			let delivered = 0;
++			agent.subscribe((event) => {
++				if (event.type !== "message_start" || event.message.role !== "user") return;
++				delivered++;
++				agent.clearAllQueues();
++				expect(work.entries.every((entry) => entry.dequeued && !entry.discarded)).toBe(true);
++			});
++			await agent.continue();
++			expect(delivered).toBe(2);
++		},
++	);
++
++	it("rolls back a rejected adoption across both queues without consuming or claiming them", () => {
++		const agent = createAgent();
++		agent.steer(user("first"));
++		agent.steer(user("second"));
++		agent.followUp(user("third"));
++		const failed = tracking();
++		expect(() =>
++			agent.observeQueuedMessages((message) => {
++				if (failed.entries.length === 2) throw new Error("cannot adopt third");
++				return failed.observe(message);
++			}),
++		).toThrow("cannot adopt third");
++		expect(failed.entries).toHaveLength(2);
++		expect(failed.entries.every((entry) => entry.discarded)).toBe(true);
++		const actual = tracking();
++		agent.observeQueuedMessages(actual.observe);
++		expect(
++			actual.entries.map((entry) => (entry.message.role === "user" ? entry.message.content : undefined)),
++		).toEqual(["first", "second", "third"]);
++		agent.clearAllQueues();
++		expect(actual.entries.every((entry) => entry.discarded)).toBe(true);
++	});
++
++	it("does not replace a lifetime owner", () => {
++		const agent = createAgent();
++		const work = tracking();
++		agent.observeQueuedMessages(work.observe);
++		expect(() => agent.observeQueuedMessages(tracking().observe)).toThrow("already bound");
++		agent.steer(user());
++		expect(work.entries).toHaveLength(1);
++		agent.reset();
++		expect(work.entries[0].discarded).toBe(true);
++	});
++
++	it("refuses to attach an owner after a run has begun draining", async () => {
++		const agent = createAgent();
++		let release!: () => void;
++		const held = new Promise<void>((resolve) => {
++			release = resolve;
++		});
++		agent.subscribe(async (event) => {
++			if (event.type === "agent_start") await held;
++		});
++		const run = agent.prompt("first");
++		expect(() => agent.observeQueuedMessages(tracking().observe)).toThrow("run is active");
++		release();
++		await run;
++	});
++});
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 8615f3a..e60050e 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -465,0 +466,2 @@ export class AgentSession {
++	/** Drained Agent queue occurrences remain owned until their native append succeeds. */
++	private readonly _deliveringQueuedMessageWork = new WeakMap<AgentMessage, SessionWorkHandle[]>();
+@@ -578,0 +581,12 @@ export class AgentSession {
++		const queueWork = this.sessionWork.registerOwner("agent-session-agent-queues", "managed");
++		this.agent.observeQueuedMessages((message) => {
++			const work = queueWork.begin("notification");
++			return {
++				dequeue: () => {
++					const delivering = this._deliveringQueuedMessageWork.get(message) ?? [];
++					delivering.push(work);
++					this._deliveringQueuedMessageWork.set(message, delivering);
++				},
++				discard: () => work.finish(),
++			};
++		});
+@@ -1290 +1304,6 @@ export class AgentSession {
+-			if (entryId) this._entryIdsByMessage.set(event.message, entryId);
++			if (entryId) {
++				this._entryIdsByMessage.set(event.message, entryId);
++				const delivering = this._deliveringQueuedMessageWork.get(event.message);
++				delivering?.shift()?.finish();
++				if (delivering?.length === 0) this._deliveringQueuedMessageWork.delete(event.message);
++			}
+diff --git a/packages/coding-agent/test/agent-session-queue-work.test.ts b/packages/coding-agent/test/agent-session-queue-work.test.ts
+new file mode 100644
+index 0000000..3d5c21a
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-queue-work.test.ts
+@@ -0,0 +1,300 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent, type AgentMessage } from "@earendil-works/pi-agent-core";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory } from "../src/core/extensions/index.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++function user(text = "queued occurrence"): AgentMessage {
++	return { role: "user", content: [{ type: "text", text }], timestamp: 1 };
++}
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("AgentSession ownership of native Agent queues", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(
++		options: { extension?: ExtensionFactory; beforeSession?: (agent: Agent) => void } = {},
++	) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-session-queue-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const agent = new Agent({
++			initialState: { model, systemPrompt: "Test", tools: [] },
++			streamFn: (currentModel) => {
++				const stream = createAssistantMessageEventStream();
++				queueMicrotask(() =>
++					stream.push({
++						type: "done",
++						reason: "stop",
++						message: {
++							...fauxAssistantMessage("done"),
++							api: currentModel.api,
++							provider: currentModel.provider,
++							model: currentModel.id,
++						},
++					}),
++				);
++				return stream;
++			},
++		});
++		options.beforeSession?.(agent);
++		const extensionsResult = await createTestExtensionsResult(options.extension ? [options.extension] : [], cwd);
++		const session = new AgentSession({
++			agent,
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: createTestResourceLoader({ extensionsResult }),
++		});
++		cleanups.push(() => session.dispose());
++		return session;
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it("adopts all preexisting queue occurrences and persists the one remaining after a selective clear", async () => {
++		const message = user();
++		const session = await createSession({
++			beforeSession: (agent) => {
++				agent.steer(message);
++				agent.steer(message);
++				agent.followUp(message);
++			},
++		});
++		expect(session.sessionWork.snapshot().notification).toBe(3);
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-agent-queues",
++			coverage: "managed",
++		});
++		session.agent.clearSteeringQueue();
++		expect(session.sessionWork.snapshot().notification).toBe(1);
++		await session.prompt("deliver remaining");
++		expectFinished(session);
++		const file = session.sessionFile;
++		if (!file) throw new Error("Expected native session file");
++		const queued = SessionManager.open(file)
++			.getBranch()
++			.filter((entry) => entry.type === "message" && entry.message.role === "user" && entry.message.timestamp === 1);
++		expect(queued).toHaveLength(1);
++	});
++
++	it("registers ordinary steering and follow-up input before their tasks return and clears the full queues", async () => {
++		const session = await createSession();
++		await session.steer("one");
++		await session.steer("two");
++		await session.followUp("three");
++		expect(session.agent.peekQueuedMessages()).toHaveLength(1);
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 3, backgroundKnown: false });
++		session.clearQueue();
++		expect(session.agent.hasQueuedMessages()).toBe(false);
++		expectFinished(session);
++	});
++
++	for (const method of ["steer", "followUp"] as const) {
++		it.each(["one-at-a-time", "all"] as const)(
++			`keeps drained ${method} work through public events and native append in %s mode`,
++			async (mode) => {
++				const session = await createSession();
++				session.agent.steeringMode = mode;
++				session.agent.followUpMode = mode;
++				const message = user();
++				session.agent[method](message);
++				session.agent[method](message);
++				const delivered = mode === "all" ? 2 : 1;
++				let appends = 0;
++				let events = 0;
++				session.subscribe((event) => {
++					if ((event.type !== "message_start" && event.type !== "message_end") || event.message !== message)
++						return;
++					events++;
++					// Clear can remove only occurrences still in the queue, never the drained batch.
++					session.clearQueue();
++					expect(session.agent.hasQueuedMessages()).toBe(false);
++					expect(session.sessionWork.snapshot().notification).toBe(delivered - appends);
++				});
++				const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++				vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((value) => {
++					if (value === message) {
++						expect(session.sessionWork.snapshot().notification).toBe(delivered - appends);
++						appends++;
++					}
++					return append(value);
++				});
++				await session.prompt("deliver queued work");
++				expect(appends).toBe(delivered);
++				expect(events).toBe(2 * delivered);
++				expectFinished(session);
++			},
++		);
++
++		it.each([1, 2])(
++			`retains detached ${method} notifications after native append fails at occurrence %s without redelivery`,
++			async (failAt) => {
++				const session = await createSession();
++				session.agent.steeringMode = "all";
++				session.agent.followUpMode = "all";
++				const message = user();
++				session.agent[method](message);
++				session.agent[method](message);
++				const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++				let attempts = 0;
++				vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((value) => {
++					if (value === message && ++attempts === failAt) throw new Error("native queued append failed");
++					return append(value);
++				});
++				await session.prompt("first");
++				expect(session.agent.state.errorMessage).toBe("native queued append failed");
++				expect(attempts).toBe(failAt);
++				const persisted = session.sessionManager
++					.getBranch()
++					.filter((entry) => entry.type === "message" && entry.message === message);
++				expect(persisted).toHaveLength(failAt - 1);
++				session.clearQueue();
++				expect(session.sessionWork.snapshot()).toMatchObject({
++					task: 0,
++					continuation: 0,
++					notification: 3 - failAt,
++				});
++				await session.prompt("unrelated");
++				expect(attempts).toBe(failAt);
++				expect(session.sessionWork.snapshot().notification).toBe(3 - failAt);
++				expect(() => session.sessionWork.freeze()).toThrow("busy");
++			},
++		);
++	}
++
++	it("separates a reentrant enqueue of the identical object from the occurrence being persisted", async () => {
++		const session = await createSession();
++		const message = user();
++		session.agent.steer(message);
++		let ends = 0;
++		session.subscribe((event) => {
++			if (event.type === "message_end" && event.message === message && ++ends === 1) {
++				session.agent.followUp(message);
++				expect(session.sessionWork.snapshot().notification).toBe(2);
++			}
++		});
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		const counts: number[] = [];
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((value) => {
++			if (value === message) counts.push(session.sessionWork.snapshot().notification);
++			return append(value);
++		});
++		await session.prompt("first");
++		expect(counts).toEqual([2, 1]);
++		expect(ends).toBe(2);
++		expectFinished(session);
++	});
++
++	it("keeps dequeued work registered across an awaited extension hook and close, rejecting late direct enqueue", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const message = user();
++		const session = await createSession({
++			extension: (pi) => {
++				pi.on("message_start", async (event) => {
++					if (event.message !== message) return;
++					entered.resolve();
++					await release.promise;
++				});
++			},
++		});
++		session.agent.followUp(message);
++		session.agent.followUp(user("to be cleared"));
++		const run = session.prompt("first");
++		await entered.promise;
++		session.clearQueue();
++		expect(session.sessionWork.snapshot().notification).toBe(1);
++		session.sessionWork.close();
++		expect(() => session.agent.steer(user("late"))).toThrow("admission is closed");
++		expect(() => session.agent.followUp(user("late"))).toThrow("admission is closed");
++		expect(session.agent.hasQueuedMessages()).toBe(false);
++		expect(session.sessionWork.snapshot()).toMatchObject({ notification: 1, closed: true });
++		release.resolve();
++		await run;
++		expectFinished(session);
++	});
++
++	it("tracks streaming custom messages on both native Agent queues until custom append succeeds", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const session = await createSession({
++			extension: (pi) => {
++				pi.on("before_agent_start", async () => {
++					entered.resolve();
++					await release.promise;
++				});
++			},
++		});
++		const run = session.prompt("first");
++		await entered.promise;
++		await session.sendCustomMessage(
++			{ customType: "queued", content: "steering", display: false },
++			{ deliverAs: "steer" },
++		);
++		await session.sendCustomMessage(
++			{ customType: "queued", content: "follow-up", display: false },
++			{ deliverAs: "followUp" },
++		);
++		expect(session.sessionWork.snapshot().notification).toBe(2);
++		const append = session.sessionManager.appendCustomMessageEntry.bind(session.sessionManager);
++		const counts: number[] = [];
++		vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementation((...args) => {
++			counts.push(session.sessionWork.snapshot().notification);
++			return append(...args);
++		});
++		release.resolve();
++		await run;
++		expect(counts).toEqual([2, 1]);
++		expectFinished(session);
++	});
++
++	it("leaves unpersisted message roles owned after delivery instead of treating queue drain as completion", async () => {
++		const session = await createSession();
++		session.agent.steer({
++			role: "bashExecution",
++			command: "test",
++			output: "",
++			cancelled: false,
++			truncated: false,
++			exitCode: 0,
++			timestamp: 1,
++		});
++		await session.prompt("first");
++		expect(session.agent.hasQueuedMessages()).toBe(false);
++		session.clearQueue();
++		expect(session.sessionWork.snapshot().notification).toBe(1);
++		expect(() => session.sessionWork.freeze()).toThrow("busy");
++	});
++});
+diff --git a/packages/coding-agent/test/agent-session-work.test.ts b/packages/coding-agent/test/agent-session-work.test.ts
+index 76a0869..55c3b8c 100644
+--- a/packages/coding-agent/test/agent-session-work.test.ts
++++ b/packages/coding-agent/test/agent-session-work.test.ts
+@@ -524 +524 @@ describe("AgentSession native input, run and deferred custom-message work", () =
+-	it("keeps queue and extension coverage unverified after ordinary inputs settle", async () => {
++	it("keeps overall coverage unverified while extension work remains unregistered", async () => {
