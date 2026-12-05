@@ -1,0 +1,349 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index b5311da0e6654177463d4363f6982eeb8a2a21c6..95ac47a9df8605f0b7cc7e2ae7665651aa9810cd 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -644 +644 @@ export class ExtensionRunner {
+-			this.emitUIPromptEvent(event, finishWork);
++			this.emitUIPromptEvent(event, finishWork, work);
+@@ -680,0 +681 @@ export class ExtensionRunner {
++		work?: SessionWorkHandle,
+@@ -683 +684 @@ export class ExtensionRunner {
+-			void this.emit(event).finally(finish);
++			void this.emit(event, work ? this.getDispatchSource(work) : undefined).finally(finish);
+diff --git a/packages/coding-agent/test/agent-session-ui-prompt-dispatch-work.test.ts b/packages/coding-agent/test/agent-session-ui-prompt-dispatch-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f7a3569d0ed0dccd666745a4985a1b19883895bc
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-ui-prompt-dispatch-work.test.ts
+@@ -0,0 +1,331 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory, ExtensionUIContext, UIPromptKind } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++function prompt(ui: ExtensionUIContext, kind: UIPromptKind): Promise<unknown> {
++	switch (kind) {
++		case "select":
++			return ui.select("Title", ["choice"]);
++		case "confirm":
++			return ui.confirm("Title", "Message");
++		case "input":
++			return ui.input("Title", "Placeholder");
++		case "editor":
++			return ui.editor("Title", "Prefill");
++		case "custom":
++			return ui.custom(() => ({ render: () => [], invalidate: () => {} }));
++	}
++}
++
++describe("AgentSession UI prompt dispatch source", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-ui-dispatch-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		const owner = session.sessionWork.registerOwner("test-ui-dispatch", "managed");
++		observeExtensionDispatchWork(runtime, owner);
++		observeExtensionHandlerWork(runtime, owner);
++		return { session, owner };
++	}
++
++	it("carries the accepted UI source through both microtasks and expires it with the prompt", async () => {
++		const { session, owner } = await createSession();
++		await session.bindExtensions({
++			uiContext: { ...session.extensionRunner.getUIContext(), input: async () => "value" },
++		});
++		const runner = session.extensionRunner;
++		const emit = vi.spyOn(runner, "emit");
++		await runner.getUIContext().input("Title");
++		await flushEvents();
++		const calls = emit.mock.calls.filter(
++			([event]) => event.type === "ui_prompt_start" || event.type === "ui_prompt_end",
++		);
++		expect(calls.map(([event]) => event.type)).toEqual(["ui_prompt_start", "ui_prompt_end"]);
++		const start = calls[0][1];
++		const end = calls[1][1];
++		expect(start).toBeDefined();
++		expect(end).toBeDefined();
++		if (!start || !end) throw new Error("UI dispatch lost its accepted source");
++		expect(start.owner).toBe(owner);
++		expect(start.work).toBe(end.work);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		const unrelated = owner.begin("task");
++		session.sessionWork.close();
++		try {
++			await expect(runner.emit({ type: "ui_prompt_end", kind: "input", reason: "ui_prompt" }, end)).rejects.toThrow(
++				"Session work handle is stale",
++			);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++		} finally {
++			unrelated.finish();
++		}
++	});
++
++	it.each(["select", "confirm", "input", "editor", "custom"] as const)(
++		"finishes accepted %s start/end handlers after closing before their microtasks",
++		async (kind) => {
++			const host = deferred();
++			const start = deferred();
++			const end = deferred();
++			const events: unknown[] = [];
++			const counts: number[] = [];
++			const { session } = await createSession((pi) => {
++				pi.on("ui_prompt_start", async (event) => {
++					events.push(event);
++					counts.push(session.sessionWork.snapshot().task);
++					await start.promise;
++				});
++				pi.on("ui_prompt_end", async (event) => {
++					events.push(event);
++					counts.push(session.sessionWork.snapshot().task);
++					await end.promise;
++				});
++			});
++			const base = session.extensionRunner.getUIContext();
++			const ui: ExtensionUIContext = {
++				...base,
++				select: async () => {
++					await host.promise;
++					return "choice";
++				},
++				confirm: async () => {
++					await host.promise;
++					return true;
++				},
++				input: async () => {
++					await host.promise;
++					return "input";
++				},
++				editor: async () => {
++					await host.promise;
++					return "editor";
++				},
++				custom: async (factory, options) => {
++					await host.promise;
++					return await base.custom(factory, options);
++				},
++			};
++			await session.bindExtensions({ uiContext: ui, mode: "rpc" });
++			const original = readFileSync(session.sessionFile!);
++			const showing = prompt(session.extensionRunner.getUIContext(), kind);
++			session.sessionWork.close();
++			expect(events).toEqual([]);
++			await flushEvents();
++			expect(counts).toEqual([3]);
++			await session.abort();
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			expect(() => prompt(session.extensionRunner.getUIContext(), kind)).toThrow("admission is closed");
++			host.resolve();
++			expect(await showing).toBe(
++				kind === "custom" ? undefined : kind === "confirm" ? true : kind === "select" ? "choice" : kind,
++			);
++			await flushEvents();
++			expect(counts).toEqual([3, 5]);
++			expect(events).toEqual([
++				{ type: "ui_prompt_start", reason: "ui_prompt", kind, ...(kind === "custom" ? {} : { title: "Title" }) },
++				{ type: "ui_prompt_end", reason: "ui_prompt", kind, ...(kind === "custom" ? {} : { title: "Title" }) },
++			]);
++			end.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			start.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot()).toMatchObject({
++				task: 0,
++				continuation: 0,
++				notification: 0,
++				backgroundKnown: false,
++			});
++			expect(readFileSync(session.sessionFile!)).toEqual(original);
++		},
++	);
++
++	it.each(["throw", "reject"] as const)(
++		"preserves a host %s while closing during the accepted UI call",
++		async (failure) => {
++			const release = deferred();
++			const seen: string[] = [];
++			const { session } = await createSession((pi) => {
++				pi.on("ui_prompt_start", async () => {
++					seen.push("start");
++					await release.promise;
++				});
++				pi.on("ui_prompt_end", async () => {
++					seen.push("end");
++					await release.promise;
++				});
++			});
++			const error = new Error("Original UI failure");
++			await session.bindExtensions({
++				uiContext: {
++					...session.extensionRunner.getUIContext(),
++					input: () => {
++						session.sessionWork.close();
++						if (failure === "throw") throw error;
++						return Promise.reject(error);
++					},
++				},
++			});
++			const ui = session.extensionRunner.getUIContext();
++			if (failure === "throw") expect(() => ui.input("Title")).toThrow(error);
++			else await expect(ui.input("Title")).rejects.toBe(error);
++			await flushEvents();
++			expect(seen).toEqual(["start", "end"]);
++			expect(session.sessionWork.snapshot().task).toBe(5);
++			release.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it.each(["start", "end"] as const)(
++		"holds the original %s error report inside the accepted UI root",
++		async (phase) => {
++			const release = deferred();
++			const reports: unknown[] = [];
++			const { session } = await createSession((pi) => {
++				const handler = async () => {
++					await release.promise;
++					throw new Error("Hook failed");
++				};
++				if (phase === "start") pi.on("ui_prompt_start", handler);
++				else pi.on("ui_prompt_end", handler);
++			});
++			await session.bindExtensions({
++				uiContext: { ...session.extensionRunner.getUIContext(), input: async () => "value" },
++				onError: (error) =>
++					reports.push({ event: error.event, error: error.error, count: session.sessionWork.snapshot().task }),
++			});
++			const showing = session.extensionRunner.getUIContext().input("Title");
++			session.sessionWork.close();
++			await showing;
++			await flushEvents();
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			release.resolve();
++			await flushEvents();
++			expect(reports).toEqual([{ event: `ui_prompt_${phase}`, error: "Hook failed", count: 2 }]);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it.each(["first", "last"] as const)(
++		"uses the last finishing prompt's own root when %s returns first",
++		async (order) => {
++			const first = deferred();
++			const last = deferred();
++			const hooks = deferred();
++			const events: unknown[] = [];
++			const { session } = await createSession((pi) => {
++				pi.on("ui_prompt_start", async (event) => {
++					events.push(event);
++					await hooks.promise;
++				});
++				pi.on("ui_prompt_end", async (event) => {
++					events.push(event);
++					await hooks.promise;
++				});
++			});
++			await session.bindExtensions({
++				uiContext: {
++					...session.extensionRunner.getUIContext(),
++					input: async (title) => {
++						await (title === "First" ? first.promise : last.promise);
++						return title;
++					},
++				},
++			});
++			const runner = session.extensionRunner;
++			const emit = vi.spyOn(runner, "emit");
++			const ui = runner.getUIContext();
++			const one = ui.input("First");
++			const two = ui.input("Last");
++			session.sessionWork.close();
++			await flushEvents();
++			if (order === "first") {
++				first.resolve();
++				await one;
++			} else {
++				last.resolve();
++				await two;
++			}
++			await flushEvents();
++			expect(events).toHaveLength(1);
++			first.resolve();
++			last.resolve();
++			await Promise.all([one, two]);
++			await flushEvents();
++			const calls = emit.mock.calls.filter(
++				([event]) => event.type === "ui_prompt_start" || event.type === "ui_prompt_end",
++			);
++			expect(calls).toHaveLength(2);
++			expect(calls[0][1]?.work === calls[1][1]?.work).toBe(order === "last");
++			expect(events).toEqual([
++				{ type: "ui_prompt_start", reason: "ui_prompt", kind: "input", title: "First" },
++				{ type: "ui_prompt_end", reason: "ui_prompt", kind: "input", title: "First" },
++			]);
++			hooks.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++});
