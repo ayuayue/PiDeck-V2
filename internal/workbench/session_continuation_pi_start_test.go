@@ -51,6 +51,7 @@ func TestSessionContinuationPiStartupProtocolFixture(t *testing.T) {
 			continue
 		}
 		state := map[string]any{"sessionId": id, "sessionFile": path, "messageCount": 0, "pendingMessageCount": 0, "isStreaming": false, "isCompacting": false}
+		continuationPiFixtureModel(state, requests)
 		command := "get_state"
 		switch mode {
 		case "wrong-id":

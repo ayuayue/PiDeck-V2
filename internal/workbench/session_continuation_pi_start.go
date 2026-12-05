@@ -4,7 +4,9 @@ package workbench
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -21,12 +23,34 @@ type continuationPiRuntime struct {
 }
 
 type continuationPiStartupState struct {
-	SessionID           string `json:"sessionId"`
-	SessionFile         string `json:"sessionFile"`
-	IsStreaming         *bool  `json:"isStreaming"`
-	IsCompacting        *bool  `json:"isCompacting"`
-	MessageCount        *int   `json:"messageCount"`
-	PendingMessageCount *int   `json:"pendingMessageCount"`
+	SessionID           string          `json:"sessionId"`
+	SessionFile         string          `json:"sessionFile"`
+	IsStreaming         *bool           `json:"isStreaming"`
+	IsCompacting        *bool           `json:"isCompacting"`
+	MessageCount        *int            `json:"messageCount"`
+	PendingMessageCount *int            `json:"pendingMessageCount"`
+	Model               json.RawMessage `json:"model"`
+}
+
+// Native user entries can retain images even when a provider filters them from
+// model input. Require the actual target model's declaration before delivery.
+func (state continuationPiStartupState) checkRequest(request continuationRequest) error {
+	if len(request.Images) == 0 {
+		return nil
+	}
+	var model struct {
+		ID       string   `json:"id"`
+		Provider string   `json:"provider"`
+		Input    []string `json:"input"`
+	}
+	if json.Unmarshal(state.Model, &model) == nil && strings.TrimSpace(model.ID) != "" && strings.TrimSpace(model.Provider) != "" {
+		for _, input := range model.Input {
+			if input == "image" {
+				return nil
+			}
+		}
+	}
+	return errors.New("pi continuation images require a verified image-capable model")
 }
 
 func (state continuationPiStartupState) check(plan *continuationPiPlan) error {
@@ -82,6 +106,9 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 	if err = initial.check(plan); err != nil {
 		return run, c, err
 	}
+	if err = initial.checkRequest(c.Handoff.Request); err != nil {
+		return run, c, err
+	}
 	run.input, err = client.reserveContinuationPi(c.Handoff.Generation, initial.SessionID, initial.SessionFile)
 	if err != nil {
 		return run, c, err
@@ -91,6 +118,9 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 		return run, c, err
 	}
 	if err = confirmed.check(plan); err != nil {
+		return run, c, err
+	}
+	if err = confirmed.checkRequest(c.Handoff.Request); err != nil {
 		return run, c, err
 	}
 	if confirmed.SessionFile != initial.SessionFile {

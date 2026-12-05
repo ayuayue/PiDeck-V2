@@ -54,6 +54,9 @@ func (run *continuationPiRuntime) send(ctx context.Context, token continuationSw
 	if err = state.check(run.plan); err != nil {
 		return c, err
 	}
+	if err = state.checkRequest(c.Handoff.Request); err != nil {
+		return c, err
+	}
 	if state.SessionFile != run.binding.NativePath {
 		return c, errContinuationConflict
 	}

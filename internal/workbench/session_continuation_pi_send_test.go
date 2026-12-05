@@ -50,6 +50,7 @@ func TestSessionContinuationPiSendProtocolFixture(t *testing.T) {
 			states++
 			state := map[string]any{"sessionId": id, "sessionFile": path, "messageCount": 0,
 				"isStreaming": false, "isCompacting": false, "pendingMessageCount": 0}
+			continuationPiFixtureModel(state, states)
 			if states > 2 && mode == "busy-before-send" {
 				state["isStreaming"] = true
 			}
@@ -160,7 +161,7 @@ func TestSessionContinuationPiSendProtocolFixture(t *testing.T) {
 	os.Exit(0)
 }
 
-func continuationPiSendFixture(t *testing.T, mode string) (*store, continuationSwitch, *continuationPiRuntime, string, string) {
+func continuationPiSendFixture(t *testing.T, mode string, change ...func(*continuationPiPlan)) (*store, continuationSwitch, *continuationPiRuntime, string, string) {
 	t.Helper()
 	st, c, lease, plan, source, _, commands := continuationPiStartFixture(t, "empty", func(h *continuationHandoff) {
 		h.Request.Images = []remotewire.Image{{Data: []byte{0, 1, 2}, MimeType: "image/png", Name: "first.png"}, {Data: []byte{3, 4}, Name: "default.png"}}
@@ -172,6 +173,9 @@ func continuationPiSendFixture(t *testing.T, mode string) (*store, continuationS
 	plan.command.Args[1] = "-test.run=^TestSessionContinuationPiSendProtocolFixture$"
 	plan.command.Env = append(plan.command.Env, "PIDECK_PI_SEND_FIXTURE="+mode, "PIDECK_PI_SEND_STORE="+st.dir,
 		"PIDECK_PI_SEND_SESSION="+c.Manifest.SessionID, "PIDECK_PI_SEND_HANDOFF="+c.Handoff.ID, "PIDECK_PI_SEND_PACKET="+packet)
+	for _, apply := range change {
+		apply(plan)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	run, ready, err := st.startContinuationPi(ctx, c.token(), lease, plan, source, settledContinuationSource(c.Handoff.Generation))
