@@ -5,7 +5,6 @@ package workbench
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"time"
 )
 
@@ -106,15 +105,8 @@ func (run *continuationCodeBuddyRuntime) checkSendSource(ctx context.Context) er
 }
 
 func (run *continuationCodeBuddyRuntime) checkReceiptScope() error {
-	if err := run.plan.checkScope(); err != nil {
+	if err := run.plan.checkBinding(run.binding); err != nil {
 		return err
-	}
-	dir, err := run.plan.projectDirectory()
-	if err != nil {
-		return err
-	}
-	if !samePath(run.binding.NativePath, filepath.Join(dir, run.binding.NativeSessionID+".jsonl")) {
-		return errContinuationConflict
 	}
 	run.client.mu.Lock()
 	defer run.client.mu.Unlock()

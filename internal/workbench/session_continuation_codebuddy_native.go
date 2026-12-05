@@ -58,6 +58,27 @@ func (plan *continuationCodeBuddyPlan) projectDirectory() (string, error) {
 	return path, nil
 }
 
+func (plan *continuationCodeBuddyPlan) checkBinding(binding continuationNativeBinding) error {
+	if err := plan.checkScope(); err != nil {
+		return err
+	}
+	selection := continuationBackendSelection{Target: binding.Target, Driver: binding.Driver, Preset: binding.Preset,
+		Profile: binding.Profile, Cwd: binding.Cwd}
+	if selection != plan.selection || !validContinuationID(binding.NativeSessionID) || strings.HasPrefix(binding.NativeSessionID, "agent-") {
+		return errContinuationConflict
+	}
+	dir, err := plan.projectDirectory()
+	if err != nil {
+		return err
+	}
+	expected := filepath.Join(dir, binding.NativeSessionID+".jsonl")
+	resolved, err := continuationScopePath(binding.NativePath)
+	if err != nil || !samePath(binding.NativePath, expected) || !samePath(resolved, expected) {
+		return errContinuationConflict
+	}
+	return nil
+}
+
 // Capture names before launching. Even an empty old file must not be adopted as
 // a new session. This observes our scope; it does not lock an external CLI.
 func (plan *continuationCodeBuddyPlan) startupFiles() (map[string]bool, error) {

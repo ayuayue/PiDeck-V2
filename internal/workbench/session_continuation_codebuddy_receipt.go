@@ -46,8 +46,14 @@ type continuationCodeBuddyRecord struct {
 // Receipt parsing is deliberately stricter than the lossy history preview. It
 // never strips injected markup or reconstructs missing identity from a slug.
 func continuationCodeBuddyNativeReceipt(ctx context.Context, binding continuationNativeBinding, h continuationHandoff) (string, error) {
+	id, _, err := readContinuationCodeBuddyReceipt(ctx, binding, h)
+	return id, err
+}
+
+func readContinuationCodeBuddyReceipt(ctx context.Context, binding continuationNativeBinding,
+	h continuationHandoff) (string, continuationNativeFile, error) {
 	userID := ""
-	_, err := readContinuationCodeBuddyRecords(ctx, binding, func(record continuationCodeBuddyRecord) error {
+	before, err := readContinuationCodeBuddyRecords(ctx, binding, func(record continuationCodeBuddyRecord) error {
 		if record.Type == "message" && record.Role == "user" {
 			if userID != "" || record.ID == "" || !filepath.IsAbs(record.Cwd) || !samePath(record.Cwd, binding.Cwd) {
 				return errors.New("CodeBuddy native request is ambiguous or lacks workspace identity")
@@ -60,12 +66,12 @@ func continuationCodeBuddyNativeReceipt(ctx context.Context, binding continuatio
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return "", before, err
 	}
 	if userID == "" {
-		return "", errors.New("CodeBuddy history has no native user acknowledgement")
+		return "", before, errors.New("CodeBuddy history has no native user acknowledgement")
 	}
-	return userID, nil
+	return userID, before, nil
 }
 
 // A whole-file observation covers both request receipt and terminal projection.

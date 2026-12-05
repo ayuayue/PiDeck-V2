@@ -14,6 +14,9 @@ import (
 
 // A new target has exactly one user request. Only an unambiguous, linear native
 // reply ending at its matching terminal fact can become the initial snapshot.
+// An empty expected stop is reserved for explicit offline recovery after the
+// caller has proved sender retirement; the native terminal still needs its
+// complete attribution and a recognized stop reason.
 func continuationCodeBuddyTerminalProjection(ctx context.Context, binding continuationNativeBinding,
 	h continuationHandoff, stop string) (t turn, before continuationNativeFile, err error) {
 	t = turn{ID: h.Request.TurnID, Prompt: h.Request.Text, sourceEntryID: h.NativeTurnID,
@@ -54,10 +57,10 @@ func continuationCodeBuddyTerminalProjection(ctx context.Context, binding contin
 		}
 		if r.Type == "acp-terminal-state" {
 			if r.RequestID != requestID || r.RootRequestID != rootID || !r.ProviderData.Terminal || !r.ProviderData.SkipRun ||
-				r.StopReason != stop || at.Before(t.Start) {
-				return errors.New("CodeBuddy native terminal fact does not match the live response")
+				(stop != "" && r.StopReason != stop) || at.Before(t.Start) {
+				return errors.New("CodeBuddy native terminal fact does not match the request or expected response")
 			}
-			switch stop {
+			switch r.StopReason {
 			case "end_turn", "max_tokens", "max_turn_requests", "refusal":
 			case "cancelled":
 				t.Status = chat.Cancelled
