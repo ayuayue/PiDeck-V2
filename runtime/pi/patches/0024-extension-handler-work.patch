@@ -1,0 +1,403 @@
+diff --git a/packages/coding-agent/src/core/extensions/handler-work.ts b/packages/coding-agent/src/core/extensions/handler-work.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e12fa13972076a83164d1fca40968c855533f85f
+--- /dev/null
++++ b/packages/coding-agent/src/core/extensions/handler-work.ts
+@@ -0,0 +1,67 @@
++import type { SessionWorkHandle, SessionWorkOwner } from "../session-work.ts";
++import type { ExtensionRuntime } from "./types.ts";
++
++interface HandlerWork {
++	work?: SessionWorkHandle;
++}
++
++interface RuntimeHandlerWork {
++	owner?: SessionWorkOwner;
++	active: Set<HandlerWork>;
++}
++
++const handlers = new WeakMap<ExtensionRuntime, RuntimeHandlerWork>();
++
++function getHandlers(runtime: ExtensionRuntime): RuntimeHandlerWork {
++	let current = handlers.get(runtime);
++	if (!current) {
++		current = { active: new Set() };
++		handlers.set(runtime, current);
++	}
++	return current;
++}
++
++/** Bind once, adopting callbacks already running before the runtime is selected. */
++export function observeExtensionHandlerWork(runtime: ExtensionRuntime, owner: SessionWorkOwner): void {
++	const current = getHandlers(runtime);
++	if (current.owner === owner) return;
++	if (current.owner) throw new Error("Extension handler work already has an owner");
++
++	const adopted: Array<{ handler: HandlerWork; work: SessionWorkHandle }> = [];
++	try {
++		for (const handler of current.active) adopted.push({ handler, work: owner.begin("task") });
++	} catch (error) {
++		for (const { work } of adopted) work.finish();
++		throw error;
++	}
++	for (const { handler, work } of adopted) handler.work = work;
++	current.owner = owner;
++}
++
++export function withExtensionHandlerWork<T>(runtime: ExtensionRuntime, action: () => T): T;
++/** Hold the actual callback, not the dispatcher's result merging or error reporting. */
++export function withExtensionHandlerWork(runtime: ExtensionRuntime, action: () => unknown): unknown {
++	const current = getHandlers(runtime);
++	const handler: HandlerWork = { work: current.owner?.begin("task") };
++	current.active.add(handler);
++	const finish = () => {
++		if (!current.active.delete(handler)) return;
++		handler.work?.finish();
++	};
++	try {
++		const result = action();
++		if (
++			result !== null &&
++			(typeof result === "object" || typeof result === "function") &&
++			"then" in result &&
++			typeof result.then === "function"
++		) {
++			return Promise.resolve(result).finally(finish);
++		}
++		finish();
++		return result;
++	} catch (error) {
++		finish();
++		throw error;
++	}
++}
+diff --git a/packages/coding-agent/src/core/extensions/loader.ts b/packages/coding-agent/src/core/extensions/loader.ts
+index 242d66f3f0f6e1ca6b9ea810c3bc38c0f38f7de2..93a37773ead564c9595c8c05fc99b83f331d172c 100644
+--- a/packages/coding-agent/src/core/extensions/loader.ts
++++ b/packages/coding-agent/src/core/extensions/loader.ts
+@@ -26,0 +27 @@ import { withExtensionExecWork } from "./exec-work.ts";
++import { withExtensionHandlerWork } from "./handler-work.ts";
+@@ -290 +291 @@ function createExtensionAPI(
+-			const registeredHandler: HandlerFn = (...args) => handler(...args);
++			const registeredHandler: HandlerFn = (...args) => withExtensionHandlerWork(runtime, () => handler(...args));
+diff --git a/packages/coding-agent/test/extension-handler-work.test.ts b/packages/coding-agent/test/extension-handler-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..31662b3716ba3dfac21f3aef1d32c6f9814d6022
+--- /dev/null
++++ b/packages/coding-agent/test/extension-handler-work.test.ts
+@@ -0,0 +1,315 @@
++import { describe, expect, it, vi } from "vitest";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import { ExtensionRunner } from "../src/core/extensions/runner.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SessionWorkCoordinator } from "../src/core/session-work.ts";
++import { createInMemoryModelRegistry } from "./model-runtime-test-utils.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function coordinator() {
++	const work = new SessionWorkCoordinator(() => ({
++		sessionId: "handlers",
++		sessionFile: "handlers.jsonl",
++		generation: "handlers-generation",
++		foregroundIdle: true,
++	}));
++	return { work, owner: work.registerOwner("handlers", "managed") };
++}
++
++async function fixture(factory: ExtensionFactory) {
++	const runtime = createExtensionRuntime();
++	const extension = await loadExtensionFromFactory(factory, process.cwd(), createEventBus(), runtime);
++	const runner = new ExtensionRunner(
++		[extension],
++		runtime,
++		process.cwd(),
++		SessionManager.inMemory(),
++		await createInMemoryModelRegistry(AuthStorage.inMemory()),
++	);
++	return { runtime, extension, runner };
++}
++
++describe("registered extension event handler work", () => {
++	it("admits a direct callback before user code and holds it through actual completion", async () => {
++		const { work, owner } = coordinator();
++		const pending = deferred();
++		const counts: number[] = [];
++		const output = { action: "handled" as const };
++		const f = await fixture((pi) => {
++			pi.on("input", async () => {
++				counts.push(work.snapshot().task);
++				await pending.promise;
++				return output;
++			});
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		const event = { type: "input", text: "same", source: "interactive" };
++		const ctx = f.runner.createContext();
++		const completion = f.extension.handlers.get("input")![0](event, ctx);
++		expect(counts).toEqual([1]);
++		expect(() => work.freeze()).toThrow("busy");
++		f.runner.invalidate();
++		work.close();
++		expect(work.snapshot().task).toBe(1);
++		pending.resolve();
++		expect(await completion).toBe(output);
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("preserves synchronous return identity, arguments and the original arrow receiver", async () => {
++		const { work, owner } = coordinator();
++		const output = { action: "handled" as const };
++		const seen: unknown[][] = [];
++		const f = await fixture((pi) => {
++			pi.on("input", function (this: unknown, event, ctx) {
++				seen.push([event, ctx, this, work.snapshot().task]);
++				return output;
++			});
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		const event = { type: "input", text: "value", source: "interactive" };
++		const ctx = f.runner.createContext();
++		const handler = f.extension.handlers.get("input")![0];
++		expect(handler.call({ foreign: true }, event, ctx)).toBe(output);
++		expect(seen).toEqual([[event, ctx, undefined, 1]]);
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("preserves synchronous throws without reporting them at registration", async () => {
++		const { work, owner } = coordinator();
++		const failure = new Error("synchronous handler failure");
++		const f = await fixture((pi) => {
++			pi.on("input", () => {
++				throw failure;
++			});
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		const report = vi.fn();
++		f.runner.onError(report);
++		expect(() => f.extension.handlers.get("input")![0]()).toThrow(failure);
++		expect(report).not.toHaveBeenCalled();
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("holds rejected promises until settlement and leaves error reporting to the caller", async () => {
++		const { work, owner } = coordinator();
++		const pending = deferred();
++		const failure = new Error("asynchronous handler failure");
++		const f = await fixture((pi) => {
++			pi.on("input", async () => {
++				await pending.promise;
++				throw failure;
++			});
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		const report = vi.fn();
++		f.runner.onError(report);
++		const rejected = expect(f.extension.handlers.get("input")![0]()).rejects.toBe(failure);
++		expect(work.snapshot().task).toBe(1);
++		pending.resolve();
++		await rejected;
++		expect(report).not.toHaveBeenCalled();
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("holds a Promise subclass until its actual asynchronous resolution", async () => {
++		const { work, owner } = coordinator();
++		const pending = deferred();
++		const output = { action: "handled" as const };
++		class HandlerPromise extends Promise<unknown> {}
++		const f = await fixture((pi) => {
++			pi.on(
++				"before_provider_request",
++				() =>
++					new HandlerPromise((resolve) => {
++						void pending.promise.then(() => resolve(output));
++					}),
++			);
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		const completion = f.extension.handlers.get("before_provider_request")![0]();
++		expect(work.snapshot().task).toBe(1);
++		pending.resolve();
++		expect(await completion).toBe(output);
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("keeps two unsubscribed callbacks alive and preserves captured handler snapshots", async () => {
++		const { work, owner } = coordinator();
++		const gates = [deferred(), deferred()];
++		let index = 0;
++		let unsubscribe = () => {};
++		const f = await fixture((pi) => {
++			unsubscribe = pi.on("input", async () => {
++				await gates[index++].promise;
++				return { action: "handled" };
++			});
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		const callback = f.extension.handlers.get("input")![0];
++		const first = callback();
++		unsubscribe();
++		unsubscribe();
++		expect(f.extension.handlers.has("input")).toBe(false);
++		const second = callback();
++		expect(work.snapshot().task).toBe(2);
++		gates[1].resolve();
++		await second;
++		expect(work.snapshot().task).toBe(1);
++		gates[0].resolve();
++		await first;
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it.each(["freeze", "close"] as const)("rejects new user code after %s", async (kind) => {
++		const { work, owner } = coordinator();
++		const handler = vi.fn(() => ({ action: "handled" as const }));
++		const f = await fixture((pi) => {
++			pi.on("input", handler);
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		const credential = kind === "freeze" ? work.freeze() : undefined;
++		if (kind === "close") work.close();
++		expect(() => f.extension.handlers.get("input")![0]()).toThrow("admission is closed");
++		expect(handler).not.toHaveBeenCalled();
++		expect(work.snapshot().task).toBe(0);
++		if (credential) {
++			work.validate(credential);
++			work.release(credential);
++			expect(f.extension.handlers.get("input")![0]()).toEqual({ action: "handled" });
++		}
++	});
++
++	it("atomically adopts pre-binding calls and rolls back only partial adoption", async () => {
++		const { work, owner } = coordinator();
++		const pending = deferred();
++		const f = await fixture((pi) => {
++			pi.on("input", async () => {
++				await pending.promise;
++				return { action: "handled" };
++			});
++		});
++		const callback = f.extension.handlers.get("input")![0];
++		const completions = [callback(), callback()];
++		const begin = vi.spyOn(owner, "begin");
++		begin.mockImplementationOnce((kind) => work.registerOwner("temporary", "managed").begin(kind));
++		begin.mockImplementationOnce(() => {
++			throw new Error("adoption refused");
++		});
++		expect(() => observeExtensionHandlerWork(f.runtime, owner)).toThrow("adoption refused");
++		expect(work.snapshot().task).toBe(0);
++		begin.mockRestore();
++		observeExtensionHandlerWork(f.runtime, owner);
++		observeExtensionHandlerWork(f.runtime, owner);
++		expect(work.snapshot().task).toBe(2);
++		expect(() => observeExtensionHandlerWork(f.runtime, coordinator().owner)).toThrow("already has an owner");
++		work.close();
++		pending.resolve();
++		await Promise.all(completions);
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("keeps separate runtimes isolated when an old callback is still running", async () => {
++		const old = coordinator();
++		const next = coordinator();
++		const pending = deferred();
++		const factory: ExtensionFactory = (pi) => {
++			pi.on("input", async () => {
++				await pending.promise;
++				return { action: "handled" };
++			});
++		};
++		const first = await fixture(factory);
++		const second = await fixture(factory);
++		observeExtensionHandlerWork(first.runtime, old.owner);
++		observeExtensionHandlerWork(second.runtime, next.owner);
++		const a = first.extension.handlers.get("input")![0]();
++		old.work.close();
++		first.runner.invalidate();
++		const b = second.extension.handlers.get("input")![0]();
++		expect(old.work.snapshot().task).toBe(1);
++		expect(next.work.snapshot().task).toBe(1);
++		pending.resolve();
++		await Promise.all([a, b]);
++		expect(old.work.snapshot().task).toBe(0);
++		expect(next.work.snapshot().task).toBe(0);
++	});
++
++	it("preserves runner transform chaining and handled short-circuiting", async () => {
++		const { work, owner } = coordinator();
++		const counts: number[] = [];
++		const seen: string[] = [];
++		const skipped = vi.fn();
++		const f = await fixture((pi) => {
++			pi.on("input", (event) => {
++				counts.push(work.snapshot().task);
++				return { action: "transform", text: `${event.text}-changed` };
++			});
++			pi.on("input", (event) => {
++				counts.push(work.snapshot().task);
++				seen.push(event.text);
++				return { action: "handled" };
++			});
++			pi.on("input", skipped);
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		expect(await f.runner.emitInput("original", undefined, "interactive")).toEqual({ action: "handled" });
++		expect(seen).toEqual(["original-changed"]);
++		expect(counts).toEqual([1, 1]);
++		expect(skipped).not.toHaveBeenCalled();
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("does not treat runner error reporting as callback completion evidence", async () => {
++		const { work, owner } = coordinator();
++		const failure = new Error("runner callback failed");
++		const f = await fixture((pi) => {
++			pi.on("session_start", async () => {
++				throw failure;
++			});
++		});
++		observeExtensionHandlerWork(f.runtime, owner);
++		const counts: number[] = [];
++		const report = vi.fn(() => {
++			counts.push(work.snapshot().task);
++		});
++		f.runner.onError(report);
++		await f.runner.emit({ type: "session_start", reason: "startup" });
++		expect(report).toHaveBeenCalledWith(
++			expect.objectContaining({
++				event: "session_start",
++				error: failure.message,
++				stack: failure.stack,
++			}),
++		);
++		expect(counts).toEqual([0]);
++		expect(work.snapshot().task).toBe(0);
++	});
++
++	it("does not bind an ordinary runner to a production session implicitly", async () => {
++		const { work } = coordinator();
++		const pending = deferred();
++		const f = await fixture((pi) => {
++			pi.on("input", async () => {
++				await pending.promise;
++				return { action: "handled" };
++			});
++		});
++		const completion = f.runner.emitInput("input", undefined, "interactive");
++		work.close();
++		expect(work.snapshot().task).toBe(0);
++		pending.resolve();
++		expect(await completion).toEqual({ action: "handled" });
++	});
++});
