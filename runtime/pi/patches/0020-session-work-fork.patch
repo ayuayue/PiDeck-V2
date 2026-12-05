@@ -1,0 +1,203 @@
+diff --git a/packages/coding-agent/src/core/session-work.ts b/packages/coding-agent/src/core/session-work.ts
+index cea2d99f2fbd7edb8392259fea5bd996ec65766e..cb531ea09768dc640b3b36381fb4a6f55145d8c1 100644
+--- a/packages/coding-agent/src/core/session-work.ts
++++ b/packages/coding-agent/src/core/session-work.ts
+@@ -24,0 +25,2 @@ export interface SessionWorkHandle {
++	/** Derive independently tracked work from this active handle, including after close. */
++	fork(kind: SessionWorkKind): SessionWorkHandle;
+@@ -61,11 +63 @@ export class SessionWorkCoordinator {
+-				const key = Symbol(id);
+-				this.work.set(key, kind);
+-				return {
+-					transition: (next) => {
+-						if (this.closed || !this.work.has(key)) throw new Error("Session work handle is stale");
+-						this.work.set(key, next);
+-					},
+-					finish: () => {
+-						this.work.delete(key);
+-					},
+-				};
++				return this.createWork(id, kind);
+@@ -82,0 +75,18 @@ export class SessionWorkCoordinator {
++	private createWork(id: string, kind: SessionWorkKind): SessionWorkHandle {
++		const key = Symbol(id);
++		this.work.set(key, kind);
++		return {
++			transition: (next) => {
++				if (this.closed || !this.work.has(key)) throw new Error("Session work handle is stale");
++				this.work.set(key, next);
++			},
++			fork: (next) => {
++				if (!this.work.has(key)) throw new Error("Session work handle is stale");
++				return this.createWork(id, next);
++			},
++			finish: () => {
++				this.work.delete(key);
++			},
++		};
++	}
++
+diff --git a/packages/coding-agent/test/session-work.test.ts b/packages/coding-agent/test/session-work.test.ts
+index a65fe8238dce611d66ec43e992e3e26ed9251faa..915302a7184a639dbf919ae9bc4a61347e7f759b 100644
+--- a/packages/coding-agent/test/session-work.test.ts
++++ b/packages/coding-agent/test/session-work.test.ts
+@@ -5,0 +6 @@ import {
++	type SessionWorkOwner,
+@@ -75,0 +77,91 @@ describe("SessionWorkCoordinator", () => {
++	it.each<SessionWorkKind>(["task", "notification", "continuation"])(
++		"keeps a forked %s independently owned after the parent finishes",
++		(kind) => {
++			const { work, owner } = fixture();
++			const parent = owner.begin("task");
++			const child = parent.fork(kind);
++			expect(work.snapshot()[kind]).toBe(kind === "task" ? 2 : 1);
++			expect(() => work.freeze()).toThrow("busy");
++			parent.finish();
++			parent.finish();
++			expect(() => parent.fork(kind)).toThrow("stale");
++			expect(work.snapshot()[kind]).toBe(1);
++			expect(() => work.freeze()).toThrow("busy");
++			child.finish();
++			child.finish();
++			expect(() => child.fork(kind)).toThrow("stale");
++			work.validate(work.freeze());
++		},
++	);
++
++	it.each<SessionWorkKind>(["task", "notification", "continuation"])(
++		"allows only an active accepted handle to fork %s after close",
++		(kind) => {
++			const { work, owner } = fixture();
++			const parent = owner.begin("task");
++			work.close();
++			const child = parent.fork(kind);
++			expect(() => owner.begin(kind)).toThrow("admission is closed");
++			expect(() => parent.transition(kind)).toThrow("stale");
++			parent.finish();
++			expect(() => parent.fork(kind)).toThrow("stale");
++			expect(work.snapshot()).toMatchObject({
++				closed: true,
++				admissionClosed: true,
++				backgroundKnown: false,
++				[kind]: 1,
++			});
++			expect(() => work.freeze()).toThrow("already closed");
++			child.finish();
++			expect(work.snapshot()).toMatchObject({ task: 0, notification: 0, continuation: 0, admissionClosed: true });
++			expect(() => child.fork(kind)).toThrow("stale");
++		},
++	);
++
++	it("retains descendants across asynchronous parent and child completion after close", async () => {
++		const { work, owner } = fixture();
++		const parent = owner.begin("task");
++		work.close();
++		await Promise.resolve();
++		const child = parent.fork("notification");
++		parent.finish();
++		await Promise.resolve();
++		const descendant = child.fork("continuation");
++		child.finish();
++		expect(work.snapshot()).toMatchObject({ task: 0, notification: 0, continuation: 1, closed: true });
++		descendant.finish();
++		expect(work.snapshot()).toMatchObject({ task: 0, notification: 0, continuation: 0, closed: true });
++	});
++
++	it("does not let a finished handle or a foreign coordinator affect a frozen credential", () => {
++		const { work, owner } = fixture();
++		const parent = owner.begin("task");
++		parent.finish();
++		const proof = work.freeze();
++		expect(() => parent.fork("notification")).toThrow("stale");
++		const other = fixture();
++		const foreign = other.owner.begin("task");
++		const child = foreign.fork("continuation");
++		foreign.finish();
++		expect(work.snapshot()).toMatchObject({ task: 0, notification: 0, continuation: 0 });
++		work.validate(proof);
++		child.finish();
++		work.validate(proof);
++	});
++
++	it("keeps a fork during the final state callback busy without exposing a credential", () => {
++		const { state } = fixture();
++		let child: ReturnType<SessionWorkOwner["begin"]> | undefined;
++		const work = new SessionWorkCoordinator(() => {
++			child = parent.fork("notification");
++			parent.finish();
++			return { ...state };
++		});
++		const owner = work.registerOwner("worker", "managed");
++		const parent = owner.begin("task");
++		expect(() => work.freeze()).toThrow("busy");
++		expect(work.snapshot()).toMatchObject({ task: 0, notification: 1, admissionClosed: false });
++		child!.finish();
++		expect(work.snapshot().notification).toBe(0);
++	});
++
+diff --git a/packages/coding-agent/test/settings-write-work.test.ts b/packages/coding-agent/test/settings-write-work.test.ts
+index 4433f8fef2cdbcff6b1024e9f514f09159fd3440..a204c123ea9b26001d42ca8b1c2687d8f80ba2de 100644
+--- a/packages/coding-agent/test/settings-write-work.test.ts
++++ b/packages/coding-agent/test/settings-write-work.test.ts
+@@ -66,0 +67,61 @@ describe("SettingsManager shared write work", () => {
++	it("derives accepted writes after close and retains them through actual storage after the parent finishes", async () => {
++		const { manager, hooks, writes, content } = createSettings();
++		const first = createOwner("first");
++		const parent = first.owner.begin("task");
++		const detach = manager.observeWriteWork({
++			begin: (kind) => parent.fork(kind),
++			setCoverage: (coverage) => first.owner.setCoverage(coverage),
++		});
++		first.coordinator.close();
++		expect(() => first.owner.begin("task")).toThrow("admission is closed");
++		manager.setTheme("accepted after close");
++		manager.setProjectExtensionPaths(["accepted-extension.ts"]);
++		parent.finish();
++		expect(first.coordinator.snapshot().task).toBe(2);
++		expect(() => manager.setRetryEnabled(false)).toThrow("handle is stale");
++		expect(first.coordinator.snapshot().task).toBe(2);
++		detach();
++		const second = createOwner("second");
++		manager.observeWriteWork(second.owner);
++		const counts: number[][] = [];
++		hooks.onLock = () => counts.push([first.coordinator.snapshot().task, second.coordinator.snapshot().task]);
++		await manager.flush();
++		expect(counts).toEqual([
++			[2, 2],
++			[1, 1],
++		]);
++		expect(writes).toEqual(["global", "project"]);
++		expect(JSON.parse(content.global!)).toMatchObject({ theme: "accepted after close" });
++		expect(first.coordinator.snapshot()).toMatchObject({ task: 0, admissionClosed: true });
++		expect(second.coordinator.snapshot().task).toBe(0);
++		manager.setTheme("new session");
++		await manager.flush();
++		expect(writes).toEqual(["global", "project", "global"]);
++	});
++
++	it("rolls back rejected derived writes without finishing their closed but active parent", async () => {
++		const { manager, writes } = createSettings();
++		const first = createOwner("first");
++		const parent = first.owner.begin("task");
++		manager.observeWriteWork({
++			begin: (kind) => parent.fork(kind),
++			setCoverage: (coverage) => first.owner.setCoverage(coverage),
++		});
++		const second = createOwner("second");
++		const detach = manager.observeWriteWork(second.owner);
++		first.coordinator.close();
++		second.coordinator.close();
++		expect(() => manager.setTheme("rejected")).toThrow("admission is closed");
++		expect(first.coordinator.snapshot().task).toBe(1);
++		expect(second.coordinator.snapshot().task).toBe(0);
++		await manager.flush();
++		expect(writes).toEqual([]);
++		detach();
++		manager.setTheme("explicit retry");
++		parent.finish();
++		expect(first.coordinator.snapshot().task).toBe(1);
++		await manager.flush();
++		expect(writes).toEqual(["global"]);
++		expect(first.coordinator.snapshot().task).toBe(0);
++	});
++
