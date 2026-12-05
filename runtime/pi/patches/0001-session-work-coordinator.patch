@@ -1,0 +1,519 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index 0a1d78f..d952a12 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -0,0 +1 @@
++import { randomUUID } from "node:crypto";
+@@ -15,0 +17 @@ import { SessionManager } from "./session-manager.ts";
++import { SessionWorkCoordinator } from "./session-work.ts";
+@@ -78,0 +81 @@ export class AgentSessionRuntime {
++	private _sessionWork: SessionWorkCoordinator;
+@@ -96,0 +100 @@ export class AgentSessionRuntime {
++		this._sessionWork = this.createSessionWork();
+@@ -106,0 +111,20 @@ export class AgentSessionRuntime {
++	/** Native work admission for this runtime lifetime; coverage is unverified by default. */
++	get sessionWork(): SessionWorkCoordinator {
++		return this._sessionWork;
++	}
++
++	private createSessionWork(): SessionWorkCoordinator {
++		const session = this._session;
++		const generation = randomUUID();
++		const work = new SessionWorkCoordinator(() => ({
++			sessionId: session.sessionId,
++			sessionFile: session.sessionFile,
++			generation,
++			foregroundIdle: session.isIdle,
++		}));
++		// No proof until native task/notification owners and the loaded extensions
++		// participate. Foreground isIdle alone does not establish that coverage.
++		work.registerOwner("session-core-and-extensions");
++		return work;
++	}
++
+@@ -186,0 +211 @@ export class AgentSessionRuntime {
++		this._sessionWork.close();
+@@ -203,0 +229 @@ export class AgentSessionRuntime {
++		this._sessionWork = this.createSessionWork();
+@@ -443,0 +470 @@ export class AgentSessionRuntime {
++		this._sessionWork.close();
+diff --git a/packages/coding-agent/src/core/session-work.ts b/packages/coding-agent/src/core/session-work.ts
+new file mode 100644
+index 0000000..cea2d99
+--- /dev/null
++++ b/packages/coding-agent/src/core/session-work.ts
+@@ -0,0 +1,185 @@
++import { randomUUID } from "node:crypto";
++
++export type SessionWorkKind = "task" | "notification" | "continuation";
++export type SessionWorkCoverage = "managed" | "unverified";
++
++export interface SessionWorkState {
++	sessionId: string;
++	sessionFile: string | undefined;
++	generation: string;
++	foregroundIdle: boolean;
++}
++
++export interface SessionWorkCredential {
++	version: 1;
++	token: string;
++	sessionId: string;
++	sessionFile: string | undefined;
++	generation: string;
++	coverageRevision: number;
++}
++
++export interface SessionWorkHandle {
++	/** Change ownership phase without exposing an empty registry between phases. */
++	transition(kind: SessionWorkKind): void;
++	finish(): void;
++}
++
++export interface SessionWorkOwner {
++	/** Call before scheduling work, not after the work has already started. */
++	begin(kind: SessionWorkKind): SessionWorkHandle;
++	setCoverage(coverage: SessionWorkCoverage): void;
++}
++
++/**
++ * In-process admission gate for cooperating native work owners. This is not an
++ * extension sandbox: coverage is unknown until every actual owner is audited
++ * and registered. No timer or transport disconnect releases a frozen gate.
++ */
++export class SessionWorkCoordinator {
++	private readonly owners = new Map<string, SessionWorkCoverage>();
++	private readonly work = new Map<symbol, SessionWorkKind>();
++	private coverageRevision = 0;
++	private closed = false;
++	private frozen?: { credential: SessionWorkCredential; valid: boolean };
++
++	private readonly readState: () => SessionWorkState;
++
++	constructor(readState: () => SessionWorkState) {
++		this.readState = readState;
++	}
++
++	registerOwner(id: string, coverage: SessionWorkCoverage = "unverified"): SessionWorkOwner {
++		if (this.closed || !id.trim() || this.owners.has(id)) {
++			throw new Error("Session work owner is closed, empty or already registered");
++		}
++		this.owners.set(id, coverage);
++		this.coverageChanged();
++		return {
++			begin: (kind) => {
++				if (this.closed || this.frozen) throw new Error("Session work admission is closed");
++				const key = Symbol(id);
++				this.work.set(key, kind);
++				return {
++					transition: (next) => {
++						if (this.closed || !this.work.has(key)) throw new Error("Session work handle is stale");
++						this.work.set(key, next);
++					},
++					finish: () => {
++						this.work.delete(key);
++					},
++				};
++			},
++			setCoverage: (next) => {
++				if (this.closed) throw new Error("Session work owner is closed");
++				if (this.owners.get(id) !== next) {
++					this.owners.set(id, next);
++					this.coverageChanged();
++				}
++			},
++		};
++	}
++
++	snapshot() {
++		const counts = { task: 0, notification: 0, continuation: 0 };
++		for (const kind of this.work.values()) counts[kind]++;
++		return {
++			...counts,
++			coverageRevision: this.coverageRevision,
++			backgroundKnown:
++				!this.closed && this.owners.size > 0 && [...this.owners.values()].every((value) => value === "managed"),
++			owners: [...this.owners].map(([id, coverage]) => ({ id, coverage })),
++			admissionClosed: this.closed || !!this.frozen,
++			closed: this.closed,
++		};
++	}
++
++	/** Close admission and check all registered work in one synchronous JS turn. */
++	freeze(): SessionWorkCredential {
++		if (this.closed || this.frozen) throw new Error("Session work admission is already closed");
++		const credential: SessionWorkCredential = {
++			version: 1,
++			token: randomUUID(),
++			sessionId: "",
++			sessionFile: undefined,
++			generation: "",
++			coverageRevision: this.coverageRevision,
++		};
++		const pending = { credential, valid: true };
++		this.frozen = pending;
++		try {
++			const state = this.readState();
++			credential.sessionId = state.sessionId;
++			credential.sessionFile = state.sessionFile;
++			credential.generation = state.generation;
++			this.assertQuiescent(state, credential);
++			return { ...credential };
++		} catch (error) {
++			// Only roll back this failed attempt, never a lifecycle close.
++			if (this.frozen === pending) this.frozen = undefined;
++			throw error;
++		}
++	}
++
++	validate(credential: SessionWorkCredential): void {
++		this.assertCredential(credential);
++		try {
++			if (!this.frozen?.valid) throw new Error("Session work credential was invalidated");
++			this.assertQuiescent(this.readState(), credential);
++		} catch (error) {
++			if (this.frozen) this.frozen.valid = false;
++			throw error;
++		}
++	}
++
++	/** A matching owner may release an invalidated credential, but never a closed lifetime. */
++	release(credential: SessionWorkCredential): void {
++		this.assertCredential(credential);
++		this.frozen = undefined;
++	}
++
++	/** Invalidate proofs and reject admission before asynchronous session teardown. */
++	close(): void {
++		this.closed = true;
++		if (this.frozen) this.frozen.valid = false;
++	}
++
++	private coverageChanged(): void {
++		this.coverageRevision++;
++		if (this.frozen) this.frozen.valid = false;
++	}
++
++	private assertCredential(credential: SessionWorkCredential): void {
++		const current = this.frozen?.credential;
++		if (
++			this.closed ||
++			!current ||
++			credential.version !== current.version ||
++			credential.token !== current.token ||
++			credential.sessionId !== current.sessionId ||
++			credential.sessionFile !== current.sessionFile ||
++			credential.generation !== current.generation ||
++			credential.coverageRevision !== current.coverageRevision
++		) {
++			throw new Error("Session work credential is stale or belongs to another owner");
++		}
++	}
++
++	private assertQuiescent(state: SessionWorkState, credential: SessionWorkCredential): void {
++		if (
++			this.closed ||
++			!this.frozen?.valid ||
++			!state.sessionId ||
++			!state.generation ||
++			!state.foregroundIdle ||
++			state.sessionId !== credential.sessionId ||
++			state.sessionFile !== credential.sessionFile ||
++			state.generation !== credential.generation ||
++			credential.coverageRevision !== this.coverageRevision ||
++			!this.snapshot().backgroundKnown ||
++			this.work.size !== 0
++		) {
++			throw new Error("Session work is busy, changed or has unverified coverage");
++		}
++	}
++}
+diff --git a/packages/coding-agent/test/agent-session-runtime-diagnostics.test.ts b/packages/coding-agent/test/agent-session-runtime-diagnostics.test.ts
+index 121263d..1f48964 100644
+--- a/packages/coding-agent/test/agent-session-runtime-diagnostics.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-diagnostics.test.ts
+@@ -27 +27 @@ describe("AgentSessionRuntime.takeUnreportedDiagnostics", () => {
+-	async function createRuntimeForTest(nextDiagnostics: { current: AgentSessionRuntimeDiagnostic[] }) {
++	async function createRuntimeForTest(nextDiagnostics: { current: AgentSessionRuntimeDiagnostic[]; fail?: boolean }) {
+@@ -38,0 +39 @@ describe("AgentSessionRuntime.takeUnreportedDiagnostics", () => {
++			if (nextDiagnostics.fail) throw new Error("replacement failed");
+@@ -69,0 +71,43 @@ describe("AgentSessionRuntime.takeUnreportedDiagnostics", () => {
++	it("closes outgoing work before teardown callbacks and creates unverified replacement coverage", async () => {
++		const runtime = await createRuntimeForTest({ current: [] });
++		const outgoing = runtime.sessionWork;
++		expect(outgoing.snapshot().backgroundKnown).toBe(false);
++		expect(() => outgoing.freeze()).toThrow("unverified coverage");
++		const owner = outgoing.registerOwner("test-worker", "managed");
++		const task = owner.begin("task");
++		runtime.setBeforeSessionInvalidate(() => {
++			expect(outgoing.snapshot()).toMatchObject({ closed: true, task: 1 });
++			expect(() => owner.begin("notification")).toThrow("closed");
++		});
++		await runtime.newSession();
++		runtime.setBeforeSessionInvalidate(undefined);
++		expect(runtime.sessionWork).not.toBe(outgoing);
++		expect(runtime.sessionWork.snapshot()).toMatchObject({ closed: false, backgroundKnown: false });
++		expect(() => runtime.sessionWork.freeze()).toThrow("unverified coverage");
++		task.finish();
++		expect(outgoing.snapshot().task).toBe(0);
++	});
++
++	it("does not reopen outgoing work when replacement creation fails", async () => {
++		const diagnostics = { current: [], fail: false };
++		const runtime = await createRuntimeForTest(diagnostics);
++		const outgoing = runtime.sessionWork;
++		const owner = outgoing.registerOwner("test-worker");
++		diagnostics.fail = true;
++		await expect(runtime.newSession()).rejects.toThrow("replacement failed");
++		expect(runtime.sessionWork).toBe(outgoing);
++		expect(outgoing.snapshot().closed).toBe(true);
++		expect(() => owner.begin("task")).toThrow("closed");
++	});
++
++	it("closes work admission for process disposal without claiming outstanding tasks stopped", async () => {
++		const runtime = await createRuntimeForTest({ current: [] });
++		const work = runtime.sessionWork;
++		const owner = work.registerOwner("test-worker");
++		const task = owner.begin("task");
++		await runtime.dispose();
++		expect(work.snapshot()).toMatchObject({ closed: true, task: 1 });
++		expect(() => owner.begin("continuation")).toThrow("closed");
++		task.finish();
++	});
++
+diff --git a/packages/coding-agent/test/agent-session-runtime-events.test.ts b/packages/coding-agent/test/agent-session-runtime-events.test.ts
+index 315ee23..9412919 100644
+--- a/packages/coding-agent/test/agent-session-runtime-events.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-events.test.ts
+@@ -176,0 +177,2 @@ describe("AgentSessionRuntime session lifecycle events", () => {
++		const work = runtimeHost.sessionWork;
++		const owner = work.registerOwner("test-worker");
+@@ -178,0 +181,3 @@ describe("AgentSessionRuntime session lifecycle events", () => {
++		expect(runtimeHost.sessionWork).toBe(work);
++		expect(work.snapshot().admissionClosed).toBe(false);
++		owner.begin("task").finish();
+diff --git a/packages/coding-agent/test/session-work.test.ts b/packages/coding-agent/test/session-work.test.ts
+new file mode 100644
+index 0000000..a65fe82
+--- /dev/null
++++ b/packages/coding-agent/test/session-work.test.ts
+@@ -0,0 +1,219 @@
++import { describe, expect, it } from "vitest";
++import {
++	SessionWorkCoordinator,
++	type SessionWorkCoverage,
++	type SessionWorkKind,
++	type SessionWorkState,
++} from "../src/core/session-work.ts";
++
++function fixture(coverage: SessionWorkCoverage = "managed") {
++	const state: SessionWorkState = {
++		sessionId: "source-session",
++		sessionFile: "/sessions/source.jsonl",
++		generation: "connection-1",
++		foregroundIdle: true,
++	};
++	const work = new SessionWorkCoordinator(() => ({ ...state }));
++	const owner = work.registerOwner("native-worker", coverage);
++	return { work, owner, state };
++}
++
++describe("SessionWorkCoordinator", () => {
++	it("does not equate an empty or unverified registry with complete coverage", () => {
++		const empty = new SessionWorkCoordinator(() => ({
++			sessionId: "session",
++			sessionFile: undefined,
++			generation: "generation",
++			foregroundIdle: true,
++		}));
++		expect(empty.snapshot().backgroundKnown).toBe(false);
++		expect(() => empty.freeze()).toThrow("unverified coverage");
++		expect(empty.snapshot().admissionClosed).toBe(false);
++		const { work, owner } = fixture("unverified");
++		expect(() => work.freeze()).toThrow("unverified coverage");
++		owner.setCoverage("managed");
++		const proof = work.freeze();
++		expect(() => work.validate(proof)).not.toThrow();
++	});
++
++	it.each<SessionWorkKind>(["task", "notification", "continuation"])(
++		"keeps a registered %s busy until its owner finishes it",
++		(kind) => {
++			const { work, owner } = fixture();
++			const handle = owner.begin(kind);
++			expect(work.snapshot()[kind]).toBe(1);
++			expect(() => work.freeze()).toThrow("busy");
++			handle.finish();
++			handle.finish();
++			const proof = work.freeze();
++			expect(() => owner.begin(kind)).toThrow("admission is closed");
++			expect(() => handle.transition(kind)).toThrow("stale");
++			work.validate(proof);
++			work.release(proof);
++			owner.begin(kind).finish();
++		},
++	);
++
++	it("does not expose an idle gap when a real asynchronous task becomes a queued notification", async () => {
++		const { work, owner } = fixture();
++		let finishTask!: () => void;
++		const finished = new Promise<void>((resolve) => {
++			finishTask = resolve;
++		});
++		const handle = owner.begin("task");
++		const task = finished.then(() => handle.transition("notification"));
++		expect(() => work.freeze()).toThrow("busy");
++		finishTask();
++		await task;
++		expect(work.snapshot()).toMatchObject({ task: 0, notification: 1, continuation: 0 });
++		expect(() => work.freeze()).toThrow("busy");
++		handle.transition("continuation");
++		expect(() => work.freeze()).toThrow("busy");
++		handle.finish();
++		work.validate(work.freeze());
++	});
++
++	it("closes admission before the final state read and rejects a competing scheduled start", async () => {
++		let observedClosed = false;
++		const { state } = fixture();
++		const work = new SessionWorkCoordinator(() => {
++			observedClosed = work.snapshot().admissionClosed;
++			expect(() => owner.begin("task")).toThrow("admission is closed");
++			return { ...state };
++		});
++		const owner = work.registerOwner("native-worker", "managed");
++		const scheduled = Promise.resolve().then(() => owner.begin("task"));
++		const proof = work.freeze();
++		await expect(scheduled).rejects.toThrow("admission is closed");
++		expect(observedClosed).toBe(true);
++		work.validate(proof);
++	});
++
++	it.each(["sessionId", "sessionFile", "generation", "foregroundIdle"] as const)(
++		"invalidates a credential when %s changes and retains admission until explicit release",
++		(field) => {
++			const { work, owner, state } = fixture();
++			const proof = work.freeze();
++			const previous = { ...state };
++			if (field === "foregroundIdle") state.foregroundIdle = false;
++			else state[field] = "changed";
++			expect(() => work.validate(proof)).toThrow("busy");
++			Object.assign(state, previous);
++			expect(() => work.validate(proof)).toThrow("invalidated");
++			expect(() => owner.begin("notification")).toThrow("admission is closed");
++			work.release(proof);
++			expect(work.snapshot().admissionClosed).toBe(false);
++		},
++	);
++
++	it("invalidates on coverage changes without silently reopening the gate", () => {
++		const { work, owner } = fixture();
++		const proof = work.freeze();
++		owner.setCoverage("unverified");
++		owner.setCoverage("managed");
++		expect(() => work.validate(proof)).toThrow("invalidated");
++		expect(() => owner.begin("task")).toThrow("admission is closed");
++		work.release(proof);
++		const next = work.freeze();
++		expect(next.coverageRevision).toBeGreaterThan(proof.coverageRevision);
++		expect(() => work.release(proof)).toThrow("stale");
++		work.validate(next);
++	});
++
++	it("accounts for a newly discovered owner and rejects duplicate registration", () => {
++		const { work } = fixture();
++		const proof = work.freeze();
++		const extension = work.registerOwner("discovered-extension");
++		expect(() => work.validate(proof)).toThrow("invalidated");
++		work.release(proof);
++		expect(() => work.freeze()).toThrow("unverified coverage");
++		extension.setCoverage("managed");
++		work.validate(work.freeze());
++		expect(() => work.registerOwner("native-worker")).toThrow("already registered");
++		expect(() => work.registerOwner(" ")).toThrow("empty");
++	});
++
++	it("rejects modified, foreign and old credentials without releasing the current owner", () => {
++		const { work } = fixture();
++		const proof = work.freeze();
++		const other = fixture().work;
++		const foreign = other.freeze();
++		for (const invalid of [
++			foreign,
++			{ ...proof, sessionId: "foreign" },
++			{ ...proof, sessionFile: undefined },
++			{ ...proof, generation: "old" },
++			{ ...proof, coverageRevision: proof.coverageRevision + 1 },
++		]) {
++			expect(() => work.validate(invalid)).toThrow("stale");
++			expect(() => work.release(invalid)).toThrow("stale");
++			work.validate(proof);
++		}
++		work.release(proof);
++		const next = work.freeze();
++		expect(() => work.release(proof)).toThrow("stale");
++		work.validate(next);
++	});
++
++	it("does not release on an event loop turn, and snapshots cannot change coverage", async () => {
++		const { work, owner } = fixture();
++		const proof = work.freeze();
++		const snapshot = work.snapshot();
++		snapshot.owners[0].coverage = "unverified";
++		await Promise.resolve();
++		expect(() => owner.begin("task")).toThrow("admission is closed");
++		work.validate(proof);
++	});
++
++	it("permanently closes an outgoing lifetime without pretending active work exited", () => {
++		const { work, owner } = fixture();
++		const handle = owner.begin("task");
++		work.close();
++		work.close();
++		expect(work.snapshot()).toMatchObject({ closed: true, admissionClosed: true, task: 1, backgroundKnown: false });
++		expect(() => owner.begin("notification")).toThrow("closed");
++		expect(() => owner.setCoverage("managed")).toThrow("closed");
++		expect(() => handle.transition("notification")).toThrow("stale");
++		handle.finish();
++		expect(work.snapshot().task).toBe(0);
++		const second = fixture().work;
++		const proof = second.freeze();
++		second.close();
++		expect(() => second.validate(proof)).toThrow("stale");
++		expect(() => second.release(proof)).toThrow("stale");
++	});
++
++	it("keeps closure after a state callback error and does not reuse a failed credential", () => {
++		const { state } = fixture();
++		let fail = true;
++		const work = new SessionWorkCoordinator(() => {
++			if (fail) throw new Error("native state unavailable");
++			return { ...state };
++		});
++		const owner = work.registerOwner("native-worker", "managed");
++		expect(() => work.freeze()).toThrow("native state unavailable");
++		owner.begin("task").finish();
++		fail = false;
++		const proof = work.freeze();
++		fail = true;
++		expect(() => work.validate(proof)).toThrow("native state unavailable");
++		fail = false;
++		expect(() => work.validate(proof)).toThrow("invalidated");
++		work.release(proof);
++		work.validate(work.freeze());
++	});
++
++	it("rejects coverage or lifecycle mutation during the final state read", () => {
++		for (const mutation of ["coverage", "close"] as const) {
++			const { state } = fixture();
++			const work = new SessionWorkCoordinator(() => {
++				if (mutation === "coverage") owner.setCoverage("unverified");
++				else work.close();
++				return { ...state };
++			});
++			const owner = work.registerOwner("native-worker", "managed");
++			expect(() => work.freeze()).toThrow("busy");
++			expect(work.snapshot().closed).toBe(mutation === "close");
++		}
++	});
++});
