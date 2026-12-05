@@ -1,0 +1,485 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 278b535cbe1c55ed6a78745cfb690209778c5a90..0eea572b600c30a3f35ee2e1629815c3e6bacace 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -329 +329,5 @@ export interface AgentSessionConfig {
+-		getCacheWarmWorkSource?: (warmer: CacheWarmer, signal?: AbortSignal) => CacheWarmWorkSource | undefined;
++		getCacheWarmWorkSource?: (
++			warmer: CacheWarmer,
++			signal?: AbortSignal,
++			work?: SessionWorkHandle,
++		) => CacheWarmWorkSource | undefined;
+@@ -671,3 +675,5 @@ export class AgentSession {
+-					config.extensionRunnerRef.getCacheWarmWorkSource = (warmer, signal) => {
+-						const work = signal ? this._agentRunWork.get(signal) : undefined;
+-						return work && warmer === this._cacheWarmer ? { owner: cacheWork, work } : undefined;
++					config.extensionRunnerRef.getCacheWarmWorkSource = (warmer, signal, work) => {
++						const sourceWork = work ?? (signal ? this._agentRunWork.get(signal) : undefined);
++						return sourceWork && warmer === this._cacheWarmer
++							? { owner: cacheWork, work: sourceWork }
++							: undefined;
+@@ -5054,13 +5060,19 @@ export class AgentSession {
+-		const model = this.model;
+-		if (!model) {
+-			throw new Error("No model selected");
+-		}
+-		return generateBugReportSummary({
+-			...(await this._getSummarizationRequestAuth(model, options.signal)),
+-			messages: this.messages,
+-			hint: options.hint,
+-			signal: options.signal,
+-			streamFn: this.agent.streamFunction,
+-			retry: this.settingsManager.getRetrySettings(),
+-			sessionId: this.sessionId,
+-		});
++		return await this._withSessionWork(
++			"task",
++			async (work) => {
++				const model = this.model;
++				if (!model) {
++					throw new Error("No model selected");
++				}
++				return generateBugReportSummary({
++					...(await this._getSummarizationRequestAuth(model, options.signal)),
++					messages: this.messages,
++					hint: options.hint,
++					signal: options.signal,
++					streamFn: this._getSummarizationStreamFunction(work),
++					retry: this.settingsManager.getRetrySettings(),
++					sessionId: this.sessionId,
++				});
++			},
++			this._contextWork,
++		);
+diff --git a/packages/coding-agent/src/core/sdk.ts b/packages/coding-agent/src/core/sdk.ts
+index 9ebc7ad1fff91d60baab36244b627c7200956b94..d49d9569bd05cc5e20cacdea53ae9afa6f5eb8c8 100644
+--- a/packages/coding-agent/src/core/sdk.ts
++++ b/packages/coding-agent/src/core/sdk.ts
+@@ -445 +445 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-					extensionRunnerRef.getCacheWarmWorkSource?.(cacheWarmer, options.signal),
++					extensionRunnerRef.getCacheWarmWorkSource?.(cacheWarmer, options.signal, work),
+diff --git a/packages/coding-agent/test/agent-session-bug-report-work.test.ts b/packages/coding-agent/test/agent-session-bug-report-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..793af3dffe5dd1bb67eec771d6f29ecdabae477a
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-bug-report-work.test.ts
+@@ -0,0 +1,419 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import {
++	type AssistantMessage,
++	createAssistantMessageEventStream,
++	fauxAssistantMessage,
++	type ModelsSimpleStreamOptions,
++	type SimpleStreamOptions,
++} from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import type { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { createAgentSession } from "../src/core/sdk.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("bug report summary work admission", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(
++		factory: ExtensionFactory = () => {},
++		reply?: (options: SimpleStreamOptions | undefined) => Promise<AssistantMessage>,
++		bind = true,
++	) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-bug-summary-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const model = { ...getModel("openai", "gpt-4o")!, provider: "bug-summary-work", id: "summary" };
++		const response = {
++			...fauxAssistantMessage("  owned bug report  "),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		};
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory({ [model.provider]: { type: "api_key", key: "test-key" } }),
++			modelsPath: null,
++			allowModelNetwork: false,
++		});
++		const received: Array<SimpleStreamOptions | undefined> = [];
++		const contexts: string[] = [];
++		modelRuntime.registerProvider(model.provider, {
++			api: model.api,
++			headers: { "x-base": "retained" },
++			streamSimple: (_model, context, options) => {
++				received.push(options);
++				contexts.push(
++					context.messages
++						.map((message) =>
++							typeof message.content === "string"
++								? message.content
++								: message.content
++										.filter((part) => part.type === "text")
++										.map((part) => part.text)
++										.join("\n"),
++						)
++						.join("\n"),
++				);
++				const stream = createAssistantMessageEventStream();
++				void Promise.resolve().then(async () => {
++					const message = reply ? await reply(options) : response;
++					if (message.stopReason === "pending") throw new Error("Unexpected pending test response");
++					if (message.stopReason === "aborted" || message.stopReason === "error") {
++						stream.push({ type: "error", reason: message.stopReason, error: message });
++					} else stream.push({ type: "done", reason: message.stopReason, message });
++				});
++				return stream;
++			},
++		});
++		cleanups.push(() => modelRuntime.unregisterProvider(model.provider));
++		const requests: ModelsSimpleStreamOptions[] = [];
++		const original = modelRuntime.streamSimple.bind(modelRuntime);
++		vi.spyOn(modelRuntime, "streamSimple").mockImplementation((current, context, options) => {
++			requests.push(options ?? {});
++			return original(current, context, options);
++		});
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const { session } = await createAgentSession({
++			cwd,
++			agentDir: cwd,
++			model,
++			modelRuntime,
++			settingsManager: SettingsManager.inMemory({ retry: { enabled: false }, cacheWarming: "off" }),
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			resourceLoader: createTestResourceLoader({
++				extensionsResult: { extensions: [extension], errors: [], runtime },
++			}),
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "reproduce the missing result", timestamp: 1 });
++		session.sessionManager.appendMessage(response);
++		session.refreshContext();
++		if (bind) {
++			const owner = session.sessionWork.registerOwner("test-bug-summary-dispatch", "managed");
++			observeExtensionDispatchWork(runtime, owner);
++			observeExtensionHandlerWork(runtime, owner);
++		}
++		const errors: string[] = [];
++		session.extensionRunner.onError((error) => errors.push(error.error));
++		return { session, model, response, received, contexts, requests, errors };
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each(["close", "dispose"] as const)(
++		"rejects after %s before model, auth or transcript access",
++		async (lifecycle) => {
++			const { session, received } = await createSession();
++			const model = vi.spyOn(session, "model", "get");
++			const messages = vi.spyOn(session, "messages", "get");
++			const auth = vi.spyOn(session.modelRuntime, "getAuth");
++			const before = readFileSync(session.sessionFile!, "utf8");
++			if (lifecycle === "close") session.sessionWork.close();
++			else session.dispose();
++			await expect(session.summarizeForBugReport({ signal: new AbortController().signal })).rejects.toThrow(
++				"admission is closed",
++			);
++			expect(model).not.toHaveBeenCalled();
++			expect(messages).not.toHaveBeenCalled();
++			expect(auth).not.toHaveBeenCalled();
++			expect(received).toEqual([]);
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(before);
++			expectFinished(session);
++		},
++	);
++
++	it("owns the initial model read and accepted SDK headers after close without appending the report", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const counts: number[] = [];
++		const { session, model, requests, received, contexts, errors } = await createSession((pi) => {
++			pi.on("before_provider_headers", async (event) => {
++				counts.push(session.sessionWork.snapshot().task);
++				entered.resolve();
++				await release.promise;
++				event.headers["x-owned"] = "bug-report";
++			});
++		});
++		vi.spyOn(session, "model", "get").mockImplementationOnce(() => {
++			counts.push(session.sessionWork.snapshot().task);
++			session.sessionWork.close();
++			return model;
++		});
++		const before = readFileSync(session.sessionFile!, "utf8");
++		const operation = session.summarizeForBugReport({
++			hint: "missing final reply",
++			signal: new AbortController().signal,
++		});
++		await Promise.race([
++			entered.promise,
++			operation.then(() => {
++				throw new Error("Summary exited before headers");
++			}),
++		]);
++		try {
++			expect(session.isIdle).toBe(true);
++			expect(counts).toEqual([1, 3]);
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			expect(received).toEqual([]);
++			await expect(session.summarizeForBugReport({ signal: new AbortController().signal })).rejects.toThrow(
++				"admission is closed",
++			);
++		} finally {
++			release.resolve();
++		}
++		expect(await operation).toBe("owned bug report");
++		expect(errors).toEqual([]);
++		expect(received).toHaveLength(1);
++		expect(received[0]?.headers).toMatchObject({ "x-base": "retained", "x-owned": "bug-report" });
++		expect(contexts[0]).toContain("reproduce the missing result");
++		expect(contexts[0]).toContain("<user-report>\nmissing final reply\n</user-report>");
++		expect(requests[0]).toMatchObject({ sessionId: session.sessionId, cacheRetention: "none" });
++		for (const key of ["onPayload", "onResponse", "onProviderStreamEvent"] as const)
++			expect(requests[0][key]).toBeUndefined();
++		expect(readFileSync(session.sessionFile!, "utf8")).toBe(before);
++		expectFinished(session);
++	});
++
++	it("keeps custom-stream authentication owned until the original operation exits", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const counts: number[] = [];
++		const { session, response, received } = await createSession();
++		const custom = vi.fn(() => {
++			counts.push(session.sessionWork.snapshot().task);
++			const stream = createAssistantMessageEventStream();
++			queueMicrotask(() => stream.push({ type: "done", reason: "stop", message: response }));
++			return stream;
++		});
++		session.agent.streamFunction = custom;
++		const auth = vi.spyOn(session.modelRuntime, "getAuth").mockImplementationOnce(async () => {
++			counts.push(session.sessionWork.snapshot().task);
++			entered.resolve();
++			await release.promise;
++			return undefined;
++		});
++		const operation = session.summarizeForBugReport({ signal: new AbortController().signal });
++		await Promise.race([
++			entered.promise,
++			operation.then(() => {
++				throw new Error("Missing authentication wait");
++			}),
++		]);
++		session.sessionWork.close();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(custom).not.toHaveBeenCalled();
++		release.resolve();
++		expect(await operation).toBe("owned bug report");
++		expect(counts).toEqual([1, 1]);
++		expect(auth).toHaveBeenCalledOnce();
++		expect(custom).toHaveBeenCalledOnce();
++		expect(received).toEqual([]);
++		expectFinished(session);
++	});
++
++	it("releases admission on missing model and preserves the original failure", async () => {
++		const { session, received } = await createSession();
++		const counts: number[] = [];
++		vi.spyOn(session, "model", "get").mockImplementation(() => {
++			counts.push(session.sessionWork.snapshot().task);
++			return undefined;
++		});
++		await expect(session.summarizeForBugReport({ signal: new AbortController().signal })).rejects.toThrow(
++			"No model selected",
++		);
++		expect(counts).toEqual([1]);
++		expect(received).toEqual([]);
++		expectFinished(session);
++	});
++
++	it("releases admission when request construction throws after close", async () => {
++		const { session, received } = await createSession();
++		const failure = new Error("hint read failed");
++		const counts: number[] = [];
++		await expect(
++			session.summarizeForBugReport({
++				get hint(): string {
++					counts.push(session.sessionWork.snapshot().task);
++					session.sessionWork.close();
++					throw failure;
++				},
++				signal: new AbortController().signal,
++			}),
++		).rejects.toBe(failure);
++		expect(counts).toEqual([1]);
++		expect(received).toEqual([]);
++		expectFinished(session);
++	});
++
++	it.each(["close", "dispose"] as const)(
++		"does not release a cancelled provider request on %s or foreground abort",
++		async (lifecycle) => {
++			const entered = barrier();
++			const release = barrier();
++			const { session, response, received } = await createSession(
++				() => {},
++				async () => {
++					entered.resolve();
++					await release.promise;
++					return { ...response, stopReason: "aborted" };
++				},
++			);
++			const controller = new AbortController();
++			const before = readFileSync(session.sessionFile!, "utf8");
++			const operation = session.summarizeForBugReport({ signal: controller.signal });
++			await Promise.race([
++				entered.promise,
++				operation.then(() => {
++					throw new Error("Missing provider wait");
++				}),
++			]);
++			controller.abort();
++			await session.abort();
++			if (lifecycle === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(session.isIdle).toBe(true);
++			expect(received[0]?.signal?.aborted).toBe(true);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			release.resolve();
++			await expect(operation).rejects.toThrow("Bug report summary was cancelled");
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(before);
++			expectFinished(session);
++		},
++	);
++
++	it.each(["empty", "error", "tool"] as const)(
++		"releases work after the original %s response validation",
++		async (kind) => {
++			const { session, response } = await createSession(
++				() => {},
++				async () => {
++					session.sessionWork.close();
++					if (kind === "empty") return { ...response, content: [] };
++					if (kind === "error")
++						return { ...response, stopReason: "error", errorMessage: "summary transport failed" };
++					return {
++						...response,
++						stopReason: "toolUse",
++						content: [{ type: "toolCall", id: "forbidden", name: "read", arguments: {} }],
++					};
++				},
++			);
++			const expected =
++				kind === "empty"
++					? "Bug report summary was empty"
++					: kind === "error"
++						? "summary transport failed"
++						: "Bug report summary attempted to call a tool";
++			await expect(session.summarizeForBugReport({ signal: new AbortController().signal })).rejects.toThrow(
++				expected,
++			);
++			expectFinished(session);
++		},
++	);
++
++	it("keeps overlapping summaries independent and expires the finished request source", async () => {
++		const bothEntered = barrier();
++		const releases = [barrier(), barrier()];
++		let call = 0;
++		const { session, response, requests } = await createSession(
++			(pi) => {
++				pi.on("before_provider_headers", () => {});
++			},
++			async () => {
++				const index = call++;
++				if (call === 2) bothEntered.resolve();
++				await releases[index].promise;
++				return response;
++			},
++		);
++		const first = session.summarizeForBugReport({ signal: new AbortController().signal });
++		const second = session.summarizeForBugReport({ signal: new AbortController().signal });
++		await Promise.race([
++			bothEntered.promise,
++			Promise.all([first, second]).then(() => {
++				throw new Error("Missing overlapping providers");
++			}),
++		]);
++		try {
++			expect(session.sessionWork.snapshot().task).toBe(2);
++			session.sessionWork.close();
++			releases[0].resolve();
++			expect(await first).toBe("owned bug report");
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			await expect(requests[0].transformHeaders!({})).rejects.toThrow("handle is stale");
++			expect(session.sessionWork.snapshot().task).toBe(1);
++		} finally {
++			for (const release of releases) release.resolve();
++		}
++		expect(await second).toBe("owned bug report");
++		expectFinished(session);
++	});
++
++	it("holds header error reporting and later handlers under the accepted summary", async () => {
++		const counts: number[] = [];
++		const { session, errors, received } = await createSession((pi) => {
++			pi.on("before_provider_headers", () => {
++				session.sessionWork.close();
++				throw new Error("bug report header failed");
++			});
++			pi.on("before_provider_headers", (event) => {
++				counts.push(session.sessionWork.snapshot().task);
++				event.headers["x-later"] = "merged";
++			});
++		});
++		session.extensionRunner.onError(() => {
++			counts.push(session.sessionWork.snapshot().task);
++		});
++		expect(await session.summarizeForBugReport({ signal: new AbortController().signal })).toBe("owned bug report");
++		expect(errors).toEqual(["bug report header failed"]);
++		expect(counts).toEqual([2, 3]);
++		expect(received[0]?.headers?.["x-later"]).toBe("merged");
++		expectFinished(session);
++	});
++
++	it("registers the root without automatically binding unverified extension dispatch coverage", async () => {
++		const counts: number[] = [];
++		const { session } = await createSession(
++			(pi) => {
++				pi.on("before_provider_headers", () => {
++					counts.push(session.sessionWork.snapshot().task);
++				});
++			},
++			undefined,
++			false,
++		);
++		expect(await session.summarizeForBugReport({ signal: new AbortController().signal })).toBe("owned bug report");
++		expect(counts).toEqual([1]);
++		expectFinished(session);
++	});
++});
