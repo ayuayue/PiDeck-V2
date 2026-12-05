@@ -1,0 +1,406 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 8362b095344de187fe4b7876f97f869a720f6a4a..16d7309ab53ee52d58778abc4d0ece76092327d0 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -88,0 +89 @@ import { observeExtensionCommandWork } from "./extensions/command-work.ts";
++import type { ExtensionDispatchSource } from "./extensions/dispatch-work.ts";
+@@ -324,2 +325,5 @@ export interface AgentSessionConfig {
+-	/** Mutable ref used by Agent to access the current ExtensionRunner */
+-	extensionRunnerRef?: { current?: ExtensionRunner };
++	/** Mutable ref used by SDK callbacks to access the current runner and exact admitted Agent call. */
++	extensionRunnerRef?: {
++		current?: ExtensionRunner;
++		getDispatchSource?: (runner: ExtensionRunner, signal?: AbortSignal) => ExtensionDispatchSource | undefined;
++	};
+@@ -540 +544 @@ export class AgentSession {
+-	private _extensionRunnerRef?: { current?: ExtensionRunner };
++	private _extensionRunnerRef?: AgentSessionConfig["extensionRunnerRef"];
+@@ -664,0 +669,6 @@ export class AgentSession {
++		if (this._extensionRunnerRef) {
++			this._extensionRunnerRef.getDispatchSource = (runner, signal) => {
++				const work = signal ? this._agentRunWork.get(signal) : undefined;
++				return work && runner === this._extensionRunner ? runner.getDispatchSource(work) : undefined;
++			};
++		}
+diff --git a/packages/coding-agent/src/core/sdk.ts b/packages/coding-agent/src/core/sdk.ts
+index bd5779f93634bcc84bcc98f3711077370094bb78..ec47cdf6db55ce160b3dd73820958469395fecbb 100644
+--- a/packages/coding-agent/src/core/sdk.ts
++++ b/packages/coding-agent/src/core/sdk.ts
+@@ -7 +7 @@ import { resolvePath } from "../utils/paths.ts";
+-import { AgentSession, markRuntimeStreamFunction } from "./agent-session.ts";
++import { AgentSession, type AgentSessionConfig, markRuntimeStreamFunction } from "./agent-session.ts";
+@@ -12 +12 @@ import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";
+-import type { ExtensionRunner, LoadExtensionsResult, SessionStartEvent, ToolDefinition } from "./extensions/index.ts";
++import type { LoadExtensionsResult, SessionStartEvent, ToolDefinition } from "./extensions/index.ts";
+@@ -333 +333 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-	const extensionRunnerRef: { current?: ExtensionRunner } = {};
++	const extensionRunnerRef: NonNullable<AgentSessionConfig["extensionRunnerRef"]> = {};
+@@ -344,0 +345,3 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
++		const headerSource = headerRunner
++			? extensionRunnerRef.getDispatchSource?.(headerRunner, options.signal)
++			: undefined;
+@@ -355 +358 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-					? headerRunner.emitBeforeProviderHeaders(headers)
++					? headerRunner.emitBeforeProviderHeaders(headers, headerSource)
+@@ -428 +431 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-		transformContext: async (messages) => {
++		transformContext: async (messages, signal) => {
+@@ -431 +434 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-			return runner.emitContext(messages);
++			return runner.emitContext(messages, extensionRunnerRef.getDispatchSource?.(runner, signal));
+diff --git a/packages/coding-agent/test/sdk-request-dispatch-work.test.ts b/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5fdf180da6b65b1fd0657c2d36f92b13e1a4ca18
+--- /dev/null
++++ b/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
+@@ -0,0 +1,350 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import {
++	createAssistantMessageEventStream,
++	fauxAssistantMessage,
++	normalizeContext,
++	type SimpleStreamOptions,
++} from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import type { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { createAgentSession } from "../src/core/sdk.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("SDK context and header dispatch admission inheritance", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}, bind = true) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-sdk-request-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = { ...getModel("openai", "gpt-4o")!, provider: "sdk-work-test", id: "sdk-work-model" };
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		let providerCalls = 0;
++		let headers: SimpleStreamOptions["headers"];
++		registry.registerProvider(model.provider, {
++			api: model.api,
++			headers: { "x-provider": "base" },
++			streamSimple: (_requestModel, _context, options) => {
++				providerCalls++;
++				headers = options?.headers;
++				const stream = createAssistantMessageEventStream();
++				const message = {
++					...fauxAssistantMessage("done"),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				};
++				queueMicrotask(() => {
++					stream.push({ type: "start", partial: message });
++					stream.push({ type: "done", reason: "stop", message });
++				});
++				return stream;
++			},
++		});
++		cleanups.push(() => registry.unregisterProvider(model.provider));
++		const { session } = await createAgentSession({
++			cwd,
++			agentDir: cwd,
++			model,
++			modelRuntime: getModelRuntime(registry),
++			settingsManager: SettingsManager.inMemory({ cacheWarming: "off" }),
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		// Isolate request hooks from cache warming, whose admission still needs its own run source.
++		session.agent.sessionId = `${session.sessionId}-request-hooks`;
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		if (bind) {
++			const owner = session.sessionWork.registerOwner("test-sdk-request-dispatch", "managed");
++			observeExtensionDispatchWork(runtime, owner);
++			observeExtensionHandlerWork(runtime, owner);
++		}
++		return { session, model, providerCalls: () => providerCalls, headers: () => headers };
++	}
++
++	function expectFinished(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each(["context", "context_with_system", "before_provider_headers"] as const)(
++		"holds an actual SDK %s handler through its await",
++		async (kind) => {
++			const entered = barrier();
++			const release = barrier();
++			const counts: number[] = [];
++			const handler = async () => {
++				counts.push(session.sessionWork.snapshot().task);
++				entered.resolve();
++				await release.promise;
++			};
++			const { session, providerCalls } = await createSession((pi) => {
++				switch (kind) {
++					case "context":
++						pi.on("context", handler);
++						break;
++					case "context_with_system":
++						pi.on("context_with_system", handler);
++						break;
++					case "before_provider_headers":
++						pi.on("before_provider_headers", handler);
++						break;
++				}
++			});
++			const running = session.agent.prompt("native input");
++			await entered.promise;
++			expect(counts).toEqual([3]);
++			expect(providerCalls()).toBe(0);
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			release.resolve();
++			await running;
++			expect(providerCalls()).toBe(1);
++			expect(readFileSync(session.sessionFile!, "utf8")).toContain("native input");
++			expectFinished(session);
++		},
++	);
++
++	it("inherits the admitted run after close before the first context callback", async () => {
++		const seen: string[] = [];
++		const counts: number[] = [];
++		const { session, headers, providerCalls } = await createSession((pi) => {
++			pi.on("agent_start", () => {
++				session.sessionWork.close();
++			});
++			pi.on("context", (event) => {
++				seen.push("context");
++				counts.push(session.sessionWork.snapshot().task);
++				return { messages: event.messages };
++			});
++			pi.on("context_with_system", () => {
++				seen.push("system");
++				counts.push(session.sessionWork.snapshot().task);
++			});
++			pi.on("before_provider_headers", (event) => {
++				seen.push("headers");
++				counts.push(session.sessionWork.snapshot().task);
++				event.headers["x-work"] = "owned";
++			});
++		});
++		const errors: string[] = [];
++		session.extensionRunner.onError((error) => errors.push(error.error));
++		const appendCounts: number[] = [];
++		const append = session.sessionManager.appendMessage.bind(session.sessionManager);
++		vi.spyOn(session.sessionManager, "appendMessage").mockImplementation((message) => {
++			if (message.role === "assistant") appendCounts.push(session.sessionWork.snapshot().task);
++			return append(message);
++		});
++		await session.agent.prompt("accepted input");
++		expect(session.messages.findLast((message) => message.role === "assistant")).not.toHaveProperty("errorMessage");
++		expect(seen).toEqual(["context", "system", "headers"]);
++		expect(counts).toEqual([3, 3, 3]);
++		expect(errors).toEqual([]);
++		expect(headers()).toMatchObject({ "x-provider": "base", "x-work": "owned" });
++		expect(providerCalls()).toBe(1);
++		expect(appendCounts).toEqual([1]);
++		expect(readFileSync(session.sessionFile!, "utf8")).toContain("accepted input");
++		expectFinished(session);
++	});
++
++	it.each(["context", "before_provider_headers"] as const)(
++		"finishes later handlers and result merging when close interrupts %s",
++		async (kind) => {
++			const entered = barrier();
++			const release = barrier();
++			const counts: number[] = [];
++			const first = async () => {
++				entered.resolve();
++				await release.promise;
++			};
++			const { session, headers } = await createSession((pi) => {
++				if (kind === "context") {
++					pi.on("context", first);
++					pi.on("context", (event) => {
++						counts.push(session.sessionWork.snapshot().task);
++						return { messages: event.messages };
++					});
++				} else {
++					pi.on("before_provider_headers", first);
++					pi.on("before_provider_headers", (event) => {
++						counts.push(session.sessionWork.snapshot().task);
++						event.headers["x-second"] = "merged";
++					});
++				}
++			});
++			const running = session.agent.prompt("input");
++			await entered.promise;
++			session.sessionWork.close();
++			await expect(session.extensionRunner.emitContext(session.messages)).rejects.toThrow("admission is closed");
++			expect(session.sessionWork.snapshot().task).toBe(3);
++			release.resolve();
++			await running;
++			expect(counts).toEqual([3]);
++			if (kind === "before_provider_headers") expect(headers()).toHaveProperty("x-second", "merged");
++			expectFinished(session);
++		},
++	);
++
++	it.each(["context", "before_provider_headers"] as const)(
++		"retains the whole %s dispatch during its existing error report",
++		async (kind) => {
++			const counts: number[] = [];
++			const later: number[] = [];
++			const { session } = await createSession((pi) => {
++				const fail = () => {
++					session.sessionWork.close();
++					throw new Error("handler failed");
++				};
++				if (kind === "context") {
++					pi.on("context", fail);
++					pi.on("context", () => {
++						later.push(session.sessionWork.snapshot().task);
++					});
++				} else {
++					pi.on("before_provider_headers", fail);
++					pi.on("before_provider_headers", () => {
++						later.push(session.sessionWork.snapshot().task);
++					});
++				}
++			});
++			const errors: string[] = [];
++			session.extensionRunner.onError((error) => {
++				errors.push(error.error);
++				counts.push(session.sessionWork.snapshot().task);
++			});
++			await session.agent.prompt("input");
++			expect(errors).toEqual(["handler failed"]);
++			expect(counts).toEqual([2]);
++			expect(later).toEqual([3]);
++			expectFinished(session);
++		},
++	);
++
++	it("does not borrow another active run for a missing or foreign context signal", async () => {
++		const entered = barrier();
++		const release = barrier();
++		let calls = 0;
++		const { session } = await createSession((pi) => {
++			pi.on("context", async () => {
++				calls++;
++				entered.resolve();
++				await release.promise;
++			});
++		});
++		const running = session.agent.prompt("input");
++		await entered.promise;
++		session.sessionWork.close();
++		await expect(session.agent.transformContext!(session.messages)).rejects.toThrow("admission is closed");
++		await expect(session.agent.transformContext!(session.messages, new AbortController().signal)).rejects.toThrow(
++			"admission is closed",
++		);
++		expect(calls).toBe(1);
++		release.resolve();
++		await running;
++		expectFinished(session);
++	});
++
++	it("forgets a completed signal and rejects a saved header transform after its run ends", async () => {
++		let signal: AbortSignal | undefined;
++		let transform: ((headers: Record<string, string>) => unknown) | undefined;
++		const { session } = await createSession((pi) => {
++			pi.on("before_provider_headers", () => {});
++		});
++		session.agent.subscribe((_event, current) => {
++			signal = current;
++		});
++		const emit = session.extensionRunner.emitBeforeProviderHeaders.bind(session.extensionRunner);
++		vi.spyOn(session.extensionRunner, "emitBeforeProviderHeaders").mockImplementation((headers, source) => {
++			transform = (next) => emit(next, source);
++			return emit(headers, source);
++		});
++		await session.agent.prompt("input");
++		session.sessionWork.close();
++		await expect(session.agent.transformContext!(session.messages, signal)).rejects.toThrow("admission is closed");
++		await expect(transform!({})).rejects.toThrow("handle is stale");
++		expectFinished(session);
++	});
++
++	it("rejects an unrelated standalone stream even while an admitted context handler is pending", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const { session, model, providerCalls } = await createSession((pi) => {
++			pi.on("context", async () => {
++				entered.resolve();
++				await release.promise;
++			});
++			pi.on("before_provider_headers", () => {});
++		});
++		const running = session.agent.prompt("input");
++		await entered.promise;
++		session.sessionWork.close();
++		const unrelated = await session.agent.streamFunction(model, normalizeContext({ messages: [] }), {
++			signal: new AbortController().signal,
++		});
++		expect(await unrelated.result()).toMatchObject({
++			stopReason: "error",
++			errorMessage: "Session work admission is closed",
++		});
++		expect(providerCalls()).toBe(0);
++		release.resolve();
++		await running;
++		expect(providerCalls()).toBe(1);
++		expectFinished(session);
++	});
++
++	it("preserves ordinary SDK operation without claiming full extension coverage", async () => {
++		const seen: string[] = [];
++		const { session, providerCalls } = await createSession((pi) => {
++			pi.on("context", () => {
++				seen.push("context");
++			});
++			pi.on("before_provider_headers", () => {
++				seen.push("headers");
++			});
++		}, false);
++		await session.agent.prompt("input");
++		expect(seen).toEqual(["context", "headers"]);
++		expect(providerCalls()).toBe(1);
++		expectFinished(session);
++	});
++});
