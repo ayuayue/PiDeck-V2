@@ -1,0 +1,165 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index e426cb1ac6638cd06f19a58b556d33d284070086..3e2760b89d8ddbaf752c9257f66a08647d07e7cc 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -529 +529 @@ export class AgentSession {
+-	private readonly _deferredSettledActions: Array<() => Promise<void>> = [];
++	private _deferredSettledActions: Array<() => Promise<void>> = [];
+@@ -1380,0 +1381 @@ export class AgentSession {
++			let next = 0;
+@@ -1382 +1383,9 @@ export class AgentSession {
+-				for (const action of deferred) await action();
++				while (next < deferred.length) {
++					const action = deferred[next];
++					next++;
++					await action();
++				}
++			} catch (error) {
++				// A failed action may already have persisted a turn. Restore only actions never invoked.
++				this._deferredSettledActions = deferred.slice(next).concat(this._deferredSettledActions);
++				throw error;
+diff --git a/packages/coding-agent/test/agent-session-settled-work-source.test.ts b/packages/coding-agent/test/agent-session-settled-work-source.test.ts
+index 3f789c1fd6a8a1507e21897e24030dd9361c6e3d..9e99cde076d96661b0167aacd9932d666baf98ca 100644
+--- a/packages/coding-agent/test/agent-session-settled-work-source.test.ts
++++ b/packages/coding-agent/test/agent-session-settled-work-source.test.ts
+@@ -268,0 +269,140 @@ describe("AgentSession settled actions retain their accepted input source", () =
++	it.each(["prompt", "custom"] as const)(
++		"recovers unstarted %s actions with their original accepted sources",
++		async (kind) => {
++			const failure = new Error("first deferred action failed");
++			let settles = 0;
++			let starts = 0;
++			const counts: number[] = [];
++			const { session, calls } = await createSession((pi) => {
++				pi.on("agent_settled", async () => {
++					if (++settles !== 1) return;
++					await session.prompt("fails");
++					await enqueue(session, kind, "second");
++					await session.prompt("third");
++					vi.spyOn(session.modelRuntime, "hasConfiguredAuth").mockImplementationOnce(() => {
++						throw failure;
++					});
++				});
++				pi.on("before_agent_start", () => {
++					if (++starts === 2) session.sessionWork.close();
++					if (starts > 2) counts.push(session.sessionWork.snapshot().continuation);
++				});
++			});
++			await expect(session.prompt("first")).rejects.toBe(failure);
++			expect(calls()).toBe(1);
++			expect(session.sessionWork.snapshot().continuation).toBe(2);
++			await session.prompt("recover");
++			expect(counts).toEqual([4, 3]);
++			expect(calls()).toBe(4);
++			expect(
++				saved(session).flatMap((entry) => {
++					if (entry.type === "custom_message") return [entry.content];
++					if (entry.type === "message" && entry.message.role === "user") return [entry.message.content];
++					return [];
++				}),
++			).toEqual([
++				[{ type: "text", text: "first" }],
++				[{ type: "text", text: "recover" }],
++				kind === "custom" ? "second" : [{ type: "text", text: "second" }],
++				[{ type: "text", text: "third" }],
++			]);
++			await expect(session.prompt("late")).rejects.toThrow("admission is closed");
++			expectFinished(session);
++		},
++	);
++
++	it("does not replay completed actions before the failed action when recovering a batch", async () => {
++		const failure = new Error("middle action failed");
++		let settles = 0;
++		const { session, calls } = await createSession((pi) => {
++			pi.on("agent_settled", async () => {
++				if (++settles !== 1) return;
++				await session.prompt("completed");
++				await session.prompt("fails");
++				await session.prompt("remaining");
++			});
++			pi.on("input", (event) => {
++				if (event.text === "fails")
++					vi.spyOn(session.modelRuntime, "hasConfiguredAuth").mockImplementationOnce(() => {
++						throw failure;
++					});
++			});
++		});
++		await expect(session.prompt("first")).rejects.toBe(failure);
++		expect(calls()).toBe(2);
++		expect(session.sessionWork.snapshot().continuation).toBe(1);
++		await session.prompt("recover");
++		expect(calls()).toBe(4);
++		expect(
++			saved(session).flatMap((entry) =>
++				entry.type === "message" && entry.message.role === "user" ? [entry.message.content] : [],
++			),
++		).toEqual(["first", "completed", "recover", "remaining"].map((text) => [{ type: "text", text }]));
++		expectFinished(session);
++	});
++
++	it("retains only unattempted actions across repeated batch failures", async () => {
++		const firstFailure = new Error("first failure");
++		const secondFailure = new Error("second failure");
++		let settles = 0;
++		const attempted: string[] = [];
++		const { session, calls } = await createSession((pi) => {
++			pi.on("agent_settled", async () => {
++				if (++settles !== 1) return;
++				for (const text of ["fails-one", "fails-two", "remaining"]) await session.prompt(text);
++			});
++			pi.on("input", (event) => {
++				attempted.push(event.text);
++				if (event.text !== "fails-one" && event.text !== "fails-two") return;
++				vi.spyOn(session.modelRuntime, "hasConfiguredAuth").mockImplementationOnce(() => {
++					throw event.text === "fails-one" ? firstFailure : secondFailure;
++				});
++			});
++		});
++		await expect(session.prompt("first")).rejects.toBe(firstFailure);
++		expect(session.sessionWork.snapshot().continuation).toBe(2);
++		await expect(session.prompt("recover-one")).rejects.toBe(secondFailure);
++		expect(session.sessionWork.snapshot().continuation).toBe(1);
++		await session.prompt("recover-two");
++		expect(attempted).toEqual(["first", "fails-one", "recover-one", "fails-two", "recover-two", "remaining"]);
++		expect(calls()).toBe(4);
++		expectFinished(session);
++	});
++
++	it("restores older outer actions ahead of a nested failed batch without replaying the completed outer run", async () => {
++		const failure = new Error("nested batch failed");
++		let settles = 0;
++		const { session, calls } = await createSession((pi) => {
++			pi.on("agent_settled", async () => {
++				if (++settles === 1) {
++					await session.prompt("outer-run");
++					await session.prompt("outer-remaining");
++				} else if (settles === 2) {
++					await session.prompt("nested-fails");
++					await session.prompt("nested-remaining");
++				}
++			});
++			pi.on("input", (event) => {
++				if (event.text === "nested-fails")
++					vi.spyOn(session.modelRuntime, "hasConfiguredAuth").mockImplementationOnce(() => {
++						throw failure;
++					});
++			});
++		});
++		await expect(session.prompt("first")).rejects.toBe(failure);
++		expect(calls()).toBe(2);
++		expect(session.sessionWork.snapshot().continuation).toBe(2);
++		await session.prompt("recover");
++		expect(calls()).toBe(5);
++		expect(
++			saved(session).flatMap((entry) =>
++				entry.type === "message" && entry.message.role === "user" ? [entry.message.content] : [],
++			),
++		).toEqual(
++			["first", "outer-run", "recover", "outer-remaining", "nested-remaining"].map((text) => [
++				{ type: "text", text },
++			]),
++		);
++		expectFinished(session);
++	});
++
