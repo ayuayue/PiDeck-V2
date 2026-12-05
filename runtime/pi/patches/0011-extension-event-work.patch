@@ -1,0 +1,505 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index cbd798d..d24ba05 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -85,0 +86 @@ import { createToolHtmlRenderer } from "./export-html/tool-renderer.ts";
++import { observeExtensionEventWork } from "./extensions/event-work.ts";
+@@ -510,0 +512 @@ export class AgentSession {
++	private readonly _extensionEventWork: SessionWorkOwner;
+@@ -591,0 +594 @@ export class AgentSession {
++		this._extensionEventWork = this.sessionWork.registerOwner("agent-session-extension-events", "managed");
+@@ -3988,0 +3992 @@ export class AgentSession {
++		observeExtensionEventWork(extensionsResult.runtime, this._extensionEventWork);
+diff --git a/packages/coding-agent/src/core/extensions/event-work.ts b/packages/coding-agent/src/core/extensions/event-work.ts
+new file mode 100644
+index 0000000..6248423
+--- /dev/null
++++ b/packages/coding-agent/src/core/extensions/event-work.ts
+@@ -0,0 +1,52 @@
++import type { SessionWorkHandle, SessionWorkOwner } from "../session-work.ts";
++import type { ExtensionRuntime } from "./types.ts";
++
++interface EventWork {
++	work?: SessionWorkHandle;
++}
++
++interface RuntimeEventWork {
++	owner?: SessionWorkOwner;
++	active: Set<EventWork>;
++}
++
++const events = new WeakMap<ExtensionRuntime, RuntimeEventWork>();
++
++function getEvents(runtime: ExtensionRuntime): RuntimeEventWork {
++	let current = events.get(runtime);
++	if (!current) {
++		current = { active: new Set() };
++		events.set(runtime, current);
++	}
++	return current;
++}
++
++/** Bind once, adopting callbacks already running while extension factories were loading. */
++export function observeExtensionEventWork(runtime: ExtensionRuntime, owner: SessionWorkOwner): void {
++	const current = getEvents(runtime);
++	if (current.owner === owner) return;
++	if (current.owner) throw new Error("Extension event work already has an owner");
++
++	const adopted: Array<{ event: EventWork; work: SessionWorkHandle }> = [];
++	try {
++		for (const event of current.active) adopted.push({ event, work: owner.begin("task") });
++	} catch (error) {
++		for (const { work } of adopted) work.finish();
++		throw error;
++	}
++	for (const { event, work } of adopted) event.work = work;
++	current.owner = owner;
++}
++
++/** The callback and its error reporter must both finish before its work is released. */
++export function beginExtensionEventWork(runtime: ExtensionRuntime): Pick<SessionWorkHandle, "finish"> {
++	const current = getEvents(runtime);
++	const event: EventWork = { work: current.owner?.begin("task") };
++	current.active.add(event);
++	return {
++		finish: () => {
++			if (!current.active.delete(event)) return;
++			event.work?.finish();
++		},
++	};
++}
+diff --git a/packages/coding-agent/src/core/extensions/loader.ts b/packages/coding-agent/src/core/extensions/loader.ts
+index 22b5bd5..bd54e90 100644
+--- a/packages/coding-agent/src/core/extensions/loader.ts
++++ b/packages/coding-agent/src/core/extensions/loader.ts
+@@ -23,0 +24 @@ import type { ModelRouteRequest, VirtualModelDefinition } from "../virtual-model
++import { beginExtensionEventWork } from "./event-work.ts";
+@@ -547,0 +549 @@ function createExtensionAPI(
++					let work: ReturnType<typeof beginExtensionEventWork> | undefined;
+@@ -548,0 +551 @@ function createExtensionAPI(
++						work = beginExtensionEventWork(runtime);
+@@ -556,0 +560,2 @@ function createExtensionAPI(
++					} finally {
++						work?.finish();
+diff --git a/packages/coding-agent/test/extension-event-work.test.ts b/packages/coding-agent/test/extension-event-work.test.ts
+new file mode 100644
+index 0000000..86aec6b
+--- /dev/null
++++ b/packages/coding-agent/test/extension-event-work.test.ts
+@@ -0,0 +1,416 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { beginExtensionEventWork, observeExtensionEventWork } from "../src/core/extensions/event-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI, ExtensionFactory, LoadExtensionsResult } from "../src/core/extensions/types.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SessionWorkCoordinator } from "../src/core/session-work.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++function flushEvents(): Promise<void> {
++	return new Promise((resolve) => setImmediate(resolve));
++}
++
++function workCoordinator() {
++	const work = new SessionWorkCoordinator(() => ({
++		sessionId: "test",
++		sessionFile: "test.jsonl",
++		generation: "test-generation",
++		foregroundIdle: true,
++	}));
++	return { work, owner: work.registerOwner("events", "managed") };
++}
++
++describe("extension event callback work", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory, initial?: LoadExtensionsResult) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-extension-event-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const bus = createEventBus();
++		const apis: ExtensionAPI[] = [];
++		const runtimes = initial ? [initial.runtime] : [];
++		const load = async () => {
++			const runtime = createExtensionRuntime();
++			runtimes.push(runtime);
++			const extension = await loadExtensionFromFactory(
++				async (pi) => {
++					apis.push(pi);
++					await factory(pi);
++				},
++				cwd,
++				bus,
++				runtime,
++			);
++			return { extensions: [extension], errors: [], runtime };
++		};
++		let result = initial ?? (await load());
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => result;
++		loader.reload = async () => {
++			result = await load();
++		};
++		const model = getModel("anthropic", "claude-sonnet-4-6")!;
++		const registry = await createModelRegistry(AuthStorage.inMemory(), cwd);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected foreground model request");
++				},
++			}),
++			cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.create(cwd, cwd),
++			modelRuntime: getModelRuntime(registry),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, bus, apis, runtimes };
++	}
++
++	function expectUnknown(session: AgentSession) {
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			notification: 0,
++			continuation: 0,
++			backgroundKnown: false,
++		});
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-extension-events",
++			coverage: "managed",
++		});
++		expect(() => session.sessionWork.freeze()).toThrow();
++	}
++
++	it("registers synchronously before an idle callback and holds it after emit and abort return", async () => {
++		const pending = deferred();
++		const counts: number[] = [];
++		const { session, bus } = await createSession((pi) => {
++			pi.events.on("work", async (data) => {
++				counts.push(session.sessionWork.snapshot().task);
++				expect(data).toEqual({ request: "one" });
++				await pending.promise;
++			});
++		});
++		const before = readFileSync(session.sessionFile!);
++		expect(bus.emit("work", { request: "one" })).toBeUndefined();
++		expect(counts).toEqual([1]);
++		expect(session.isIdle).toBe(true);
++		expect(() => session.sessionWork.freeze()).toThrow("busy");
++		await session.abort();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		pending.resolve();
++		await flushEvents();
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++		expectUnknown(session);
++	});
++
++	it.each(["synchronous", "asynchronous"] as const)(
++		"holds work through original error reporting after a %s failure",
++		async (kind) => {
++			const pending = deferred();
++			const { session, bus, runtimes } = await createSession((pi) => {
++				pi.events.on("work", async () => {
++					if (kind === "asynchronous") await pending.promise;
++					throw new Error("callback failed");
++				});
++			});
++			const duringReport: number[] = [];
++			const report = vi.spyOn(runtimes[0], "reportError").mockImplementation(() => {
++				duringReport.push(session.sessionWork.snapshot().task);
++			});
++			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
++			bus.emit("work", undefined);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			pending.resolve();
++			await flushEvents();
++			expect(duringReport).toEqual([1]);
++			expect(report).toHaveBeenCalledOnce();
++			expect(report).toHaveBeenCalledWith(
++				expect.objectContaining({ event: "events:work", error: "callback failed", stack: expect.any(String) }),
++			);
++			expect(consoleError).not.toHaveBeenCalled();
++			expectUnknown(session);
++		},
++	);
++
++	it("releases only after a throwing reporter has reached the event bus error path", async () => {
++		const { session, bus, runtimes } = await createSession((pi) => {
++			pi.events.on("work", () => {
++				throw new Error("callback failed");
++			});
++		});
++		const counts: number[] = [];
++		const report = vi.spyOn(runtimes[0], "reportError").mockImplementation(() => {
++			counts.push(session.sessionWork.snapshot().task);
++			throw new Error("report failed");
++		});
++		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
++		bus.emit("work", undefined);
++		await flushEvents();
++		expect(counts).toEqual([1]);
++		expect(report).toHaveBeenCalledOnce();
++		expect(consoleError).toHaveBeenCalledOnce();
++		expect(consoleError.mock.calls[0][1]).toMatchObject({ message: "report failed" });
++		expectUnknown(session);
++	});
++
++	it.each(["unsubscribe", "clear", "close", "dispose"] as const)(
++		"does not release an accepted callback on %s",
++		async (action) => {
++			const pending = deferred();
++			let unsubscribe!: () => void;
++			const handler = vi.fn(() => pending.promise);
++			const { session, bus } = await createSession((pi) => {
++				unsubscribe = pi.events.on("work", handler);
++			});
++			const host = vi.fn();
++			bus.on("work", host);
++			bus.emit("work", undefined);
++			if (action === "unsubscribe") unsubscribe();
++			else if (action === "clear") bus.clear();
++			else if (action === "close") session.sessionWork.close();
++			else session.dispose();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			pending.resolve();
++			await flushEvents();
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			if (action !== "close") {
++				bus.emit("work", undefined);
++				await flushEvents();
++				expect(handler).toHaveBeenCalledOnce();
++				expect(host).toHaveBeenCalledTimes(action === "clear" ? 1 : 2);
++			}
++		},
++	);
++
++	it("keeps each nested occurrence independent, including repeated payloads", async () => {
++		const first = deferred();
++		const second = deferred();
++		const counts: number[] = [];
++		let calls = 0;
++		const { session, bus } = await createSession((pi) => {
++			pi.events.on("work", async (data) => {
++				const occurrence = calls++;
++				counts.push(session.sessionWork.snapshot().task);
++				if (occurrence === 0) pi.events.emit("work", data);
++				await (occurrence === 0 ? first.promise : second.promise);
++			});
++		});
++		bus.emit("work", "same");
++		expect(counts).toEqual([1, 2]);
++		first.resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		second.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("adopts only factory callbacks that are still running when the runtime is selected", async () => {
++		const first = deferred();
++		const second = deferred();
++		const { session } = await createSession(async (pi) => {
++			pi.events.on("factory", (data) =>
++				data === "first" ? first.promise : data === "second" ? second.promise : undefined,
++			);
++			pi.events.emit("factory", "completed");
++			await flushEvents();
++			pi.events.emit("factory", "first");
++			pi.events.emit("factory", "second");
++		});
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		first.resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		second.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("adopts a failed factory's pending callback if its runtime is still selected", async () => {
++		const runtime = createExtensionRuntime();
++		const bus = createEventBus();
++		const pending = deferred();
++		let api!: ExtensionAPI;
++		await expect(
++			loadExtensionFromFactory(
++				(pi) => {
++					api = pi;
++					pi.events.on("work", () => pending.promise);
++					pi.events.emit("work", undefined);
++					throw new Error("factory failed");
++				},
++				process.cwd(),
++				bus,
++				runtime,
++			),
++		).rejects.toThrow("factory failed");
++		const { session } = await createSession(() => {}, { runtime, extensions: [], errors: [] });
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(() => api.events.emit("work", undefined)).toThrow();
++		pending.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("keeps old and new runtime callbacks until each settles across reload", async () => {
++		const pending = [deferred(), deferred()];
++		let generation = 0;
++		const { session, bus, apis } = await createSession((pi) => {
++			const current = generation++;
++			pi.events.on("work", () => pending[current].promise);
++		});
++		const host = vi.fn();
++		bus.on("work", host);
++		bus.emit("work", undefined);
++		await session.reload();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(() => apis[0].events.emit("work", undefined)).toThrow("stale");
++		bus.emit("work", undefined);
++		expect(session.sessionWork.snapshot().task).toBe(2);
++		pending[0].resolve();
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		pending[1].resolve();
++		await flushEvents();
++		expect(host).toHaveBeenCalledTimes(2);
++		expectUnknown(session);
++	});
++
++	it("retains old runtime callbacks after reload fails without replaying them", async () => {
++		const pending = deferred();
++		const handler = vi.fn(() => pending.promise);
++		const { session, bus } = await createSession((pi) => {
++			pi.events.on("work", handler);
++		});
++		bus.emit("work", undefined);
++		vi.spyOn(session.settingsManager, "reload").mockRejectedValue(new Error("settings failed"));
++		await expect(session.reload()).rejects.toThrow("settings failed");
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		bus.emit("work", undefined);
++		expect(handler).toHaveBeenCalledOnce();
++		pending.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("preserves event-emitter snapshot delivery when an earlier listener invalidates the runtime", async () => {
++		const pending = deferred();
++		const { session, bus, runtimes, apis } = await createSession(() => {});
++		bus.on("work", () => runtimes[0].invalidate());
++		const counts: number[] = [];
++		apis[0].events.on("work", async () => {
++			counts.push(session.sessionWork.snapshot().task);
++			await pending.promise;
++		});
++		bus.emit("work", undefined);
++		expect(counts).toEqual([1]);
++		pending.resolve();
++		await flushEvents();
++		expectUnknown(session);
++	});
++
++	it("rolls back partial adoption and binds once without cancelling unbound callbacks", () => {
++		const runtime = createExtensionRuntime();
++		const first = beginExtensionEventWork(runtime);
++		const second = beginExtensionEventWork(runtime);
++		const { work, owner } = workCoordinator();
++		const begin = owner.begin;
++		const failing = vi
++			.spyOn(owner, "begin")
++			.mockImplementationOnce(begin)
++			.mockImplementationOnce(() => {
++				throw new Error("second admission failed");
++			});
++		expect(() => observeExtensionEventWork(runtime, owner)).toThrow("second admission failed");
++		expect(work.snapshot().task).toBe(0);
++		failing.mockRestore();
++		observeExtensionEventWork(runtime, owner);
++		observeExtensionEventWork(runtime, owner);
++		expect(work.snapshot().task).toBe(2);
++		first.finish();
++		first.finish();
++		expect(work.snapshot().task).toBe(1);
++		second.finish();
++		expect(work.snapshot().task).toBe(0);
++		const other = workCoordinator();
++		expect(() => observeExtensionEventWork(runtime, other.owner)).toThrow("already has an owner");
++		work.close();
++		expect(() => observeExtensionEventWork(runtime, other.owner)).toThrow("already has an owner");
++		expect(() => beginExtensionEventWork(runtime)).toThrow("admission is closed");
++	});
++
++	it.each(["freeze", "close"] as const)(
++		"rejects before the callback on %s while preserving host listeners and error reporting",
++		async (action) => {
++			const runtime = createExtensionRuntime();
++			const bus = createEventBus();
++			const handler = vi.fn();
++			await loadExtensionFromFactory(
++				(pi) => {
++					pi.events.on("work", handler);
++				},
++				process.cwd(),
++				bus,
++				runtime,
++			);
++			const host = vi.fn();
++			bus.on("work", host);
++			const { work, owner } = workCoordinator();
++			observeExtensionEventWork(runtime, owner);
++			const credential = action === "freeze" ? work.freeze() : undefined;
++			if (action === "close") work.close();
++			const report = vi.spyOn(runtime, "reportError");
++			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
++			bus.emit("work", undefined);
++			await flushEvents();
++			expect(handler).not.toHaveBeenCalled();
++			expect(host).toHaveBeenCalledOnce();
++			expect(report).toHaveBeenCalledWith(
++				expect.objectContaining({ event: "events:work", error: "Session work admission is closed" }),
++			);
++			expect(consoleError).not.toHaveBeenCalled();
++			expect(work.snapshot()).toMatchObject({ task: 0, admissionClosed: true });
++			if (credential) {
++				work.validate(credential);
++				work.release(credential);
++				bus.emit("work", undefined);
++				await flushEvents();
++				expect(handler).toHaveBeenCalledOnce();
++				expect(work.snapshot().task).toBe(0);
++			}
++		},
++	);
++});
