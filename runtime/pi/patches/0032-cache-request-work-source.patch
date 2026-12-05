@@ -1,0 +1,215 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 16d7309ab53ee52d58778abc4d0ece76092327d0..abc1bbeb41315a36b7699ece6e9710d8f313236e 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -71 +71 @@ import { generateBugReportSummary } from "./bug-report.ts";
+-import type { CacheWarmer, CacheWarmingStatus } from "./cache-warmer.ts";
++import type { CacheWarmer, CacheWarmingStatus, CacheWarmWorkSource } from "./cache-warmer.ts";
+@@ -325 +325 @@ export interface AgentSessionConfig {
+-	/** Mutable ref used by SDK callbacks to access the current runner and exact admitted Agent call. */
++	/** Mutable ref used by SDK callbacks to access native owners and the exact admitted Agent call. */
+@@ -328,0 +329 @@ export interface AgentSessionConfig {
++		getCacheWarmWorkSource?: (warmer: CacheWarmer, signal?: AbortSignal) => CacheWarmWorkSource | undefined;
+@@ -664,0 +666,6 @@ export class AgentSession {
++				if (config.extensionRunnerRef) {
++					config.extensionRunnerRef.getCacheWarmWorkSource = (warmer, signal) => {
++						const work = signal ? this._agentRunWork.get(signal) : undefined;
++						return work && warmer === this._cacheWarmer ? { owner: cacheWork, work } : undefined;
++					};
++				}
+diff --git a/packages/coding-agent/src/core/cache-warmer.ts b/packages/coding-agent/src/core/cache-warmer.ts
+index ff5d5d951f7ce794019733db3babf3f988368590..33e6f171b4e3faa32168ac7460a7190b7c627349 100644
+--- a/packages/coding-agent/src/core/cache-warmer.ts
++++ b/packages/coding-agent/src/core/cache-warmer.ts
+@@ -68,0 +69,6 @@ export interface CacheWarmRequest {
++/** Explicit work inherited from the exact admitted request that restarts this warmer. */
++export interface CacheWarmWorkSource {
++	owner: SessionWorkOwner;
++	work: SessionWorkHandle;
++}
++
+@@ -145,2 +151,5 @@ export class CacheWarmer {
+-	start(request: CacheWarmRequest, isCurrent: () => boolean): void {
+-		const work = this.workOwner?.begin("continuation");
++	start(request: CacheWarmRequest, isCurrent: () => boolean, source?: CacheWarmWorkSource): void {
++		if (source && source.owner !== this.workOwner) {
++			throw new Error("Cache warming work source belongs to another owner");
++		}
++		const work = source ? source.work.fork("continuation") : this.workOwner?.begin("continuation");
+diff --git a/packages/coding-agent/src/core/sdk.ts b/packages/coding-agent/src/core/sdk.ts
+index ec47cdf6db55ce160b3dd73820958469395fecbb..ae3f7689a14bfa1551f88814d5bd64d08aba6eef 100644
+--- a/packages/coding-agent/src/core/sdk.ts
++++ b/packages/coding-agent/src/core/sdk.ts
+@@ -423 +423,5 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-				cacheWarmer.start({ model, context, options: requestOptions }, cacheContextIsCurrent(model));
++				cacheWarmer.start(
++					{ model, context, options: requestOptions },
++					cacheContextIsCurrent(model),
++					extensionRunnerRef.getCacheWarmWorkSource?.(cacheWarmer, options.signal),
++				);
+diff --git a/packages/coding-agent/test/cache-warmer-work.test.ts b/packages/coding-agent/test/cache-warmer-work.test.ts
+index 983d30c2d75b0b6a03c50e4d915c6c0ca2d7c76e..d569ee81f6eaa44cc4acf40457eb3920a9f496fc 100644
+--- a/packages/coding-agent/test/cache-warmer-work.test.ts
++++ b/packages/coding-agent/test/cache-warmer-work.test.ts
+@@ -274,0 +275,74 @@ describe("cache warming work ownership", () => {
++	for (const mode of ["off", "idle"] as const) {
++		it(`inherits an exact accepted parent through close in ${mode} mode without scheduling a refresh`, async () => {
++			vi.useFakeTimers();
++			const f = fixture();
++			const root = f.owner.begin("task");
++			f.state.mode = mode;
++			const counts: Array<{ task: number; continuation: number }> = [];
++			f.getMode.mockImplementation(() => {
++				counts.push(f.coordinator.snapshot());
++				return f.state.mode;
++			});
++			f.coordinator.close();
++			expect(() => f.warmer.start(request, current, { owner: f.owner, work: root })).not.toThrow();
++			expect(counts[0]).toMatchObject({ task: 1, continuation: 1 });
++			expectWork(f.coordinator, 1, 0);
++			root.finish();
++			await vi.advanceTimersByTimeAsync(600_000);
++			expectWork(f.coordinator, 0, 0);
++			expect(f.decision).not.toHaveBeenCalled();
++			expect(f.provider).not.toHaveBeenCalled();
++			expect(f.warmer.status).toMatchObject({
++				state: "inactive",
++				reason: mode === "off" ? "cache warming disabled" : "session work admission closed",
++			});
++		});
++	}
++
++	it("keeps an inherited timer owned independently after its parent finishes", async () => {
++		vi.useFakeTimers();
++		const f = fixture();
++		const root = f.owner.begin("task");
++		f.warmer.start(request, current, { owner: f.owner, work: root });
++		root.finish();
++		expectWork(f.coordinator, 0, 1);
++		expect(() => f.coordinator.freeze()).toThrow(/busy/);
++		await vi.advanceTimersByTimeAsync(270_000);
++		expect(f.provider).toHaveBeenCalledOnce();
++		expectWork(f.coordinator, 0, 1);
++		f.warmer.cancel();
++		expectWork(f.coordinator, 0, 0);
++	});
++
++	it("rejects foreign or finished sources before replacing an existing timer", () => {
++		const f = fixture();
++		const foreign = fixture();
++		const root = f.owner.begin("task");
++		const otherRoot = foreign.owner.begin("task");
++		f.warmer.start(request, current);
++		const status = f.warmer.status;
++		expect(() => f.warmer.start(request, current, { owner: foreign.owner, work: otherRoot })).toThrow(
++			"belongs to another owner",
++		);
++		root.finish();
++		expect(() => f.warmer.start(request, current, { owner: f.owner, work: root })).toThrow("handle is stale");
++		expect(f.warmer.status).toEqual(status);
++		expectWork(f.coordinator, 0, 1);
++		expectWork(foreign.coordinator, 1, 0);
++		otherRoot.finish();
++		f.warmer.cancel();
++	});
++
++	it("finishes inherited setup work on failure without consuming its accepted parent", () => {
++		const f = fixture();
++		const root = f.owner.begin("task");
++		f.coordinator.close();
++		f.getMode.mockImplementationOnce(() => {
++			throw new Error("inherited setup failed");
++		});
++		expect(() => f.warmer.start(request, current, { owner: f.owner, work: root })).toThrow("inherited setup failed");
++		expectWork(f.coordinator, 1, 0);
++		root.finish();
++		expectWork(f.coordinator, 0, 0);
++	});
++
+diff --git a/packages/coding-agent/test/sdk-request-dispatch-work.test.ts b/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
+index 5fdf180da6b65b1fd0657c2d36f92b13e1a4ca18..d71a951d46f4cc6db7a7230bb8ae0b2c8eda9210 100644
+--- a/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
++++ b/packages/coding-agent/test/sdk-request-dispatch-work.test.ts
+@@ -40 +40,5 @@ describe("SDK context and header dispatch admission inheritance", () => {
+-	async function createSession(factory: ExtensionFactory = () => {}, bind = true) {
++	async function createSession(
++		factory: ExtensionFactory = () => {},
++		bind = true,
++		cacheWarming: "off" | "idle" = "off",
++	) {
+@@ -47 +51,6 @@ describe("SDK context and header dispatch admission inheritance", () => {
+-		const model = { ...getModel("openai", "gpt-4o")!, provider: "sdk-work-test", id: "sdk-work-model" };
++		const model = {
++			...getModel("openai", "gpt-4o")!,
++			provider: "sdk-work-test",
++			id: "sdk-work-model",
++			promptCache: { short: 300, long: 3600 },
++		};
+@@ -79 +88 @@ describe("SDK context and header dispatch admission inheritance", () => {
+-			settingsManager: SettingsManager.inMemory({ cacheWarming: "off" }),
++			settingsManager: SettingsManager.inMemory({ cacheWarming }),
+@@ -84,2 +92,0 @@ describe("SDK context and header dispatch admission inheritance", () => {
+-		// Isolate request hooks from cache warming, whose admission still needs its own run source.
+-		session.agent.sessionId = `${session.sessionId}-request-hooks`;
+@@ -334,0 +342,61 @@ describe("SDK context and header dispatch admission inheritance", () => {
++	it("finishes the real session request after close while idle warming stops before arming a timer", async () => {
++		const { session, providerCalls } = await createSession(
++			(pi) => {
++				pi.on("agent_start", () => session.sessionWork.close());
++			},
++			true,
++			"idle",
++		);
++		const counts: Array<{ task: number; continuation: number }> = [];
++		const getMode = session.settingsManager.getCacheWarmingMode.bind(session.settingsManager);
++		vi.spyOn(session.settingsManager, "getCacheWarmingMode").mockImplementation(() => {
++			counts.push(session.sessionWork.snapshot());
++			return getMode();
++		});
++		await session.agent.prompt("closed request with warming enabled");
++		expect(session.agent.sessionId).toBe(session.sessionId);
++		expect(counts).toContainEqual(expect.objectContaining({ task: 1, continuation: 1 }));
++		expect(session.cacheWarmingStatus).toMatchObject({ state: "inactive", reason: "session work admission closed" });
++		expect(providerCalls()).toBe(1);
++		expect(session.messages.findLast((message) => message.role === "assistant")).not.toHaveProperty("errorMessage");
++		expect(readFileSync(session.sessionFile!, "utf8")).toContain("done");
++		expectFinished(session);
++	});
++
++	it("does not lend the warming parent to a same-session stream with no, foreign or expired signal", async () => {
++		const entered = barrier();
++		const release = barrier();
++		let hold = false;
++		let signal: AbortSignal | undefined;
++		const { session, model, providerCalls } = await createSession((pi) => {
++			pi.on("context", async () => {
++				if (!hold) return;
++				entered.resolve();
++				await release.promise;
++			});
++		}, false);
++		session.agent.subscribe((_event, current) => {
++			signal = current;
++		});
++		await session.agent.prompt("completed request");
++		const expired = signal;
++		hold = true;
++		const running = session.agent.prompt("pending request");
++		await entered.promise;
++		session.sessionWork.close();
++		for (const current of [undefined, new AbortController().signal, expired]) {
++			await expect(
++				session.agent.streamFunction(model, normalizeContext({ messages: [] }), {
++					sessionId: session.sessionId,
++					signal: current,
++				}),
++			).rejects.toThrow("Session work admission is closed");
++		}
++		expect(providerCalls()).toBe(1);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		release.resolve();
++		await running;
++		expect(providerCalls()).toBe(2);
++		expectFinished(session);
++	});
++
