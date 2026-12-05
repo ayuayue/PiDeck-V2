@@ -5,6 +5,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -20,6 +21,11 @@ type continuationCodeBuddyRuntime struct {
 	source     continuationSourceFiles
 	target     continuationNativeFile
 	stopReason string // protected by lease.mu; verified session/prompt response
+
+	activityMu sync.Mutex
+	active     int
+	retiring   bool
+	drained    chan struct{}
 }
 
 func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuationSwitchToken, lease *continuationWriterLease,

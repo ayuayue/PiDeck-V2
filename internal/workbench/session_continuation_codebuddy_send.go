@@ -15,6 +15,11 @@ func (run *continuationCodeBuddyRuntime) send(ctx context.Context, token continu
 	if run == nil || run.store == nil || run.client == nil || run.lease == nil || run.input == nil || run.plan == nil || inspect == nil {
 		return c, errors.New("CodeBuddy sending requires its native runtime, writer and source reservation")
 	}
+	end, err := run.beginActivity()
+	if err != nil {
+		return c, err
+	}
+	defer end()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	run.lease.mu.Lock()
@@ -105,6 +110,9 @@ func (run *continuationCodeBuddyRuntime) checkSendSource(ctx context.Context) er
 }
 
 func (run *continuationCodeBuddyRuntime) checkReceiptScope() error {
+	if err := run.checkNotRetiring(); err != nil {
+		return err
+	}
 	if err := run.plan.checkBinding(run.binding); err != nil {
 		return err
 	}

@@ -143,23 +143,12 @@ func TestSessionContinuationCodeBuddyRecoveryRestoresWithoutNativeWrites(t *test
 
 func TestSessionContinuationCodeBuddyRecoveryAfterObservedSenderExit(t *testing.T) {
 	st, c, run, commands := continuationCodeBuddyProjectionFixture(t, "projection-normal")
-	proof := func(ctx context.Context) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		select {
-		case <-run.client.exited:
-			return nil
-		default:
-			return errContinuationSourceBusy
-		}
-	}
-	if _, err := st.reconcileContinuationCodeBuddy(context.Background(), c.token(), run.lease, run.plan, proof); !errors.Is(err, errContinuationSourceBusy) {
+	if _, err := st.reconcileContinuationCodeBuddy(context.Background(), c.token(), run.lease, run.plan, run.senderStopped); !errors.Is(err, errContinuationSourceBusy) {
 		t.Fatalf("live sender was reconciled: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	if err := run.stop(ctx); err != nil {
+	if err := run.retire(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := run.lease.Close(); err != nil {
@@ -169,7 +158,7 @@ func TestSessionContinuationCodeBuddyRecoveryAfterObservedSenderExit(t *testing.
 	st = &store{dir: st.dir}
 	lease := mustContinuationWriter(t, st, c)
 	defer lease.Close()
-	got, err := st.reconcileContinuationCodeBuddy(ctx, c.token(), lease, run.plan, proof)
+	got, err := st.reconcileContinuationCodeBuddy(ctx, c.token(), lease, run.plan, run.senderStopped)
 	if err != nil || got.Handoff.Phase != continuationCompleted {
 		t.Fatalf("observed retirement recovery = %+v, %v", got, err)
 	}

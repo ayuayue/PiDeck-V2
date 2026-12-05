@@ -15,6 +15,11 @@ func (run *continuationCodeBuddyRuntime) complete(ctx context.Context, token con
 	if run == nil || run.store == nil || run.client == nil || run.lease == nil || run.plan == nil || run.input == nil {
 		return continuationSwitch{}, errors.New("CodeBuddy completion requires its reserved native runtime")
 	}
+	end, err := run.beginActivity()
+	if err != nil {
+		return continuationSwitch{}, err
+	}
+	defer end()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	run.lease.mu.Lock()
