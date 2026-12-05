@@ -3,36 +3,11 @@
 package workbench
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
-
-func TestSessionFileEntriesStayInProject(t *testing.T) {
-	root := t.TempDir()
-	inside := filepath.Join(root, "nested", "absolute.go")
-	outside := filepath.Join(filepath.Dir(root), "outside.go")
-	changes := []fileChange{
-		{Path: "internal/relative.go", Added: 2},
-		{Path: inside, Removed: 3},
-		{Path: "../outside.go"},
-		{Path: outside},
-		{Path: root},
-		{Path: ""},
-	}
-	got := sessionFileEntries(root, changes)
-	if len(got) != 2 {
-		t.Fatalf("session entries = %+v, want only the two project files", got)
-	}
-	if got[0].Rel != "internal/relative.go" || got[0].Change != changes[0] {
-		t.Fatalf("relative change = %+v", got[0])
-	}
-	if got[1].Rel != "nested/absolute.go" || got[1].Change != changes[1] {
-		t.Fatalf("absolute change must retain its original patch lookup path: %+v", got[1])
-	}
-}
 
 func TestGitSidebarKeepsDraftAndSeparatesConflicts(t *testing.T) {
 	if nsgotest.Target() != "" {

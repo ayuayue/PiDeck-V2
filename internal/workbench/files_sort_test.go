@@ -158,10 +158,5 @@ func TestFileDrawerSortPreservesControlsAndFolderExpansion(t *testing.T) {
 	if got := screen.Find("id:files-search"); got.ID != field || got.Text != "." {
 		t.Fatal("sort discarded active search")
 	}
-	screen.Press("id:files-scope-session")
-	if a.files.order.Get() != fileSortSize {
-		t.Fatal("scope switch discarded sort")
-	}
-	screen.Press("id:files-scope-all")
 	screen.WaitFor("id:file-hit >> nth=0", 5*time.Second)
 }

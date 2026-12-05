@@ -115,26 +115,79 @@ func TestFileTreeDropsPreviousProjectRows(t *testing.T) {
 	screen.WaitFor("role:button shared.txt", 5*time.Second)
 }
 
-func TestFileDrawerSessionChangesStayInTheirProject(t *testing.T) {
+func TestOverviewChangesOpensAllProjectFiles(t *testing.T) {
+	t.Setenv("PIDECK_V2_HOME", t.TempDir())
+	t.Setenv("PIDECK_V2_PI_CONFIG", t.TempDir())
+	t.Setenv("PIDECK_V2_LANG", "zh-CN")
+	root := t.TempDir()
+	for _, name := range []string{"changed.txt", "untouched.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var a *app
+	screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a = newApp(cx)
+		s := a.makeSession(sessionMeta{ID: "overview-all-files", Cwd: root}, localTarget)
+		s.turns.Set([]turn{{Steps: []turnStep{{Tools: []toolRun{{Action: "编辑", Detail: "changed.txt", Added: 1, Status: chat.Completed}}}}}})
+		a.files.watch(root)
+		a.filesQuery.Set("changed")
+		return core.View{Style: ui.FillRest, Children: []core.Node{a.overviewChanges(s), a.drawerFiles()}}
+	}, nsgotest.Size(400, 760))
+	t.Cleanup(configWrites.Wait)
+	t.Cleanup(a.closeDiag)
+	screen.WaitFor("id:overview-change-0", 5*time.Second)
+	if got := screen.Find("id:overview-changes-all").Props.Label; got != "全部文件" {
+		t.Fatalf("overview file action = %q, want 全部文件", got)
+	}
+	screen.Press("id:overview-changes-all")
+	screen.Post(func() {
+		if got := a.drawerTab.GetUntracked(); got != "files" {
+			t.Errorf("overview action opened %q, want files", got)
+		}
+		if got := a.filesQuery.GetUntracked(); got != "" {
+			t.Errorf("overview action retained the old file filter: %q", got)
+		}
+	})
+	screen.Settle()
+	screen.WaitFor("id:files-scroll >> role:button changed.txt", 5*time.Second)
+	screen.WaitFor("id:files-scroll >> role:button untouched.txt", 5*time.Second)
+}
+
+func TestFileDrawerAlwaysShowsProjectFiles(t *testing.T) {
 	a, screen, first, second := startFileProjectApp(t)
-	screen.Post(func() {
-		a.active().turns.Set([]turn{{Steps: []turnStep{{Tools: []toolRun{{Action: "编辑", Detail: "shared.txt", Added: 1, Status: chat.Completed}}}}}})
-	})
-	screen.Settle()
-	screen.Press("id:files-scope-session")
-	screen.WaitFor("id:file-session-row", 5*time.Second)
-	screen.Post(func() {
-		a.activeWS.Set(projectWireKey(a.workspaceOf(second)))
-		a.files.watch(second)
-	})
-	screen.Settle()
-	if got := len(screen.Query("id:file-session-row")); got != 0 {
-		t.Errorf("a different project's file browser shows %d session changes", got)
+	if err := os.WriteFile(filepath.Join(first, "untouched.txt"), []byte("unchanged"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	screen.Post(func() {
-		a.activeWS.Set(projectWireKey(a.workspaceOf(first)))
-		a.files.watch(first)
+		a.active().turns.Set([]turn{{Steps: []turnStep{{Tools: []toolRun{{Action: "编辑", Detail: "shared.txt", Added: 1, Status: chat.Completed}}}}}})
+		a.files.reload()
 	})
 	screen.Settle()
-	screen.WaitFor("id:file-session-row", 5*time.Second)
+	screen.WaitFor("role:button untouched.txt", 5*time.Second)
+	for _, id := range []string{"files-scope", "files-scope-all", "files-scope-session", "file-session-row"} {
+		if screen.Exists("id:" + id) {
+			t.Errorf("file drawer still exposes the removed session scope: %s", id)
+		}
+	}
+	for _, id := range []string{"files-hidden", "files-collapse"} {
+		if !screen.Enabled("id:" + id) {
+			t.Errorf("%s should be available with session changes present", id)
+		}
+	}
+	for _, selected := range []string{second, first} {
+		screen.Post(func() {
+			a.activeWS.Set(projectWireKey(a.workspaceOf(selected)))
+			a.files.watch(selected)
+		})
+		screen.Settle()
+		screen.WaitFor("role:button shared.txt", 5*time.Second)
+		if selected == second {
+			if screen.Exists("role:button untouched.txt") {
+				t.Fatal("file tree kept a previous project's file")
+			}
+		} else {
+			screen.WaitFor("role:button untouched.txt", 5*time.Second)
+		}
+	}
 }

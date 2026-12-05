@@ -368,8 +368,7 @@ func (a *app) overviewChanges(s *session) core.Node {
 		if more := len(files) - len(shown); more > 0 {
 			rows = append(rows, ui.Text(fmt.Sprintf(apptext.T("另有 %d 项"), more), 11, ui.Regular, colors.Faint))
 		}
-		trailing = append(trailing, overviewAction(colors, apptext.T("查看全部"), "overview-changes-all", func() {
-			a.files.scope.Set("session")
+		trailing = append(trailing, overviewAction(colors, apptext.T("全部文件"), "overview-changes-all", func() {
 			a.filesQuery.Set("")
 			a.setDrawerTab("files")
 		}))

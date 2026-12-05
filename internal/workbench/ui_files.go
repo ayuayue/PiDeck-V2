@@ -21,14 +21,10 @@ import (
 func (a *app) drawerFiles() core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
-		s := a.active()
 		if ws := a.activeWorkspace(); ws != nil && ws.Target.remote() {
 			return a.targetFileList(ws)
 		}
 		root := a.files.root.Get()
-		if s != nil && (s.Target.remote() || !samePath(s.WS, root)) {
-			s = nil
-		}
 		if root == "" {
 			return core.View{Style: core.Style{Padding: core.All(16)}, Children: []core.Node{
 				ui.Text(apptext.T("先打开一个工作区"), viewkit.PanelTextSize, ui.Regular, colors.Muted),
@@ -47,14 +43,14 @@ func (a *app) drawerFiles() core.Node {
 				}
 				return lucide.EyeOff()
 			}, Label: apptext.T("显示隐藏文件"), Selected: a.files.hidden.Get,
-				Disabled: func() bool { return a.files.scope.Get() == "session" }, Size: viewkit.PanelControlSize, IconSize: viewkit.PanelIconSize, TestID: "files-hidden", Tint: func() core.Color {
+				Size: viewkit.PanelControlSize, IconSize: viewkit.PanelIconSize, TestID: "files-hidden", Tint: func() core.Color {
 					if a.files.hidden.Get() {
 						return colors.Text()
 					}
 					return colors.Muted()
 				}, OnPress: func() { a.files.setHidden(!a.files.hidden.Get()) }},
 			ui.IconButton{Icon: lucide.ChevronsUp, Label: apptext.T("收起全部"), Size: viewkit.PanelControlSize, IconSize: viewkit.PanelIconSize, TestID: "files-collapse", OnPress: a.files.collapse,
-				Disabled: func() bool { return a.files.scope.Get() == "session" || strings.TrimSpace(a.filesQuery.Get()) != "" }},
+				Disabled: func() bool { return strings.TrimSpace(a.filesQuery.Get()) != "" }},
 		}}
 		empty := func() core.Node {
 			if a.files.busy.Get() {
@@ -243,22 +239,19 @@ func (a *app) drawerFiles() core.Node {
 		}
 		return core.View{Style: ui.FillRest, Children: []core.Node{
 			core.View{Style: core.Style{Gap: viewkit.PanelGap, Padding: core.Edges{Bottom: viewkit.PanelGap}}, Children: []core.Node{
-				hintOf(func() string { return root }, head), search, a.fileScopeTabs(),
+				hintOf(func() string { return root }, head), search,
 			}},
-			core.Show{When: func() bool { return a.files.scope.Get() == "session" }, Then: func(cx *core.Scope) core.Node { return a.sessionFiles(cx, s, root) }},
-			core.Show{When: func() bool { return a.files.scope.Get() != "session" }, Then: func(cx *core.Scope) core.Node {
-				return a.scrollStashFor("drawerFiles:1").Bind(cx, core.Scroll{TestID: "files-scroll", Style: ui.FillRest, Children: []core.Node{
-					core.View{Style: core.Style{Gap: 4, Padding: core.Edges{Bottom: 20, Right: viewkit.PanelInset, Left: 2}}, Children: []core.Node{
-						core.Show{When: func() bool { return strings.TrimSpace(a.filesQuery.Get()) != "" }, Then: func(*core.Scope) core.Node { return core.Dynamic(func(*core.Scope) core.Node { return hits() }) }},
-						core.Show{When: func() bool { return strings.TrimSpace(a.filesQuery.Get()) == "" }, Then: func(*core.Scope) core.Node {
-							return core.Group{
-								core.Show{When: func() bool { return len(a.files.nodes.Get()) == 0 }, Then: func(*core.Scope) core.Node { return core.Dynamic(func(*core.Scope) core.Node { return empty() }) }},
-								list,
-							}
-						}},
+			a.scrollStashFor("drawerFiles:1").Bind(cx, core.Scroll{TestID: "files-scroll", Style: ui.FillRest, Children: []core.Node{
+				core.View{Style: core.Style{Gap: 4, Padding: core.Edges{Bottom: 20, Right: viewkit.PanelInset, Left: 2}}, Children: []core.Node{
+					core.Show{When: func() bool { return strings.TrimSpace(a.filesQuery.Get()) != "" }, Then: func(*core.Scope) core.Node { return core.Dynamic(func(*core.Scope) core.Node { return hits() }) }},
+					core.Show{When: func() bool { return strings.TrimSpace(a.filesQuery.Get()) == "" }, Then: func(*core.Scope) core.Node {
+						return core.Group{
+							core.Show{When: func() bool { return len(a.files.nodes.Get()) == 0 }, Then: func(*core.Scope) core.Node { return core.Dynamic(func(*core.Scope) core.Node { return empty() }) }},
+							list,
+						}
 					}},
-				}})
-			}},
+				}},
+			}}),
 		}}
 	})
 }

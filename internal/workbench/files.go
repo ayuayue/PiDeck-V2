@@ -43,7 +43,6 @@ type fileTree struct {
 	root     *core.Signal[string]
 	nodes    *core.Signal[[]fileNode]
 	hidden   *core.Signal[bool]
-	scope    *core.Signal[string]
 	order    *core.Signal[fileSort]
 	sortOpen *core.Signal[bool]
 	busy     *core.Signal[bool]
@@ -62,7 +61,6 @@ func newFileTree(cx *core.Scope) *fileTree {
 		root:     core.NewSignal(cx, ""),
 		nodes:    core.NewSignalFunc(cx, []fileNode(nil), nil),
 		hidden:   core.NewSignal(cx, false),
-		scope:    core.NewSignal(cx, "all"),
 		order:    core.NewSignal(cx, fileSortName),
 		sortOpen: core.NewSignal(cx, false),
 		busy:     core.NewSignal(cx, false),
