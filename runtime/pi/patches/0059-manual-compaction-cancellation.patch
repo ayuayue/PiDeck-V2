@@ -1,0 +1,254 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 3bd09af4580c09d16b23b995689c2d07fb008502..592cab46979a83a443d48323c9b1c5ed8e6b8c22 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -3424,0 +3425,3 @@ export class AgentSession {
++			if (abortController.signal.aborted) {
++				throw new Error("Compaction cancelled");
++			}
+@@ -3469,0 +3473 @@ export class AgentSession {
++			if (!extensionCompaction) abortController.signal.throwIfAborted();
+diff --git a/packages/coding-agent/test/agent-session-manual-compaction-cancellation-work.test.ts b/packages/coding-agent/test/agent-session-manual-compaction-cancellation-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0fe6564651669d3b14fcc20f15dafea41afcf294
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-manual-compaction-cancellation-work.test.ts
+@@ -0,0 +1,238 @@
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("manual compaction cancellation before further work", () => {
++	const cleanups: Array<() => void> = [];
++	const releases: Array<() => void> = [];
++	const operations: Promise<unknown>[] = [];
++
++	afterEach(async () => {
++		vi.restoreAllMocks();
++		for (const release of releases.splice(0)) release();
++		await Promise.allSettled(operations.splice(0));
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-manual-cancel-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		let requests = 0;
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					requests++;
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory({ retry: { enabled: false } }),
++			resourceLoader: createTestResourceLoader({
++				extensionsResult: { extensions: [extension], errors: [], runtime },
++			}),
++		});
++		cleanups.push(() => session.dispose());
++		session.settingsManager.applyOverrides({ compaction: { keepRecentTokens: 1, reserveTokens: 100 } });
++		for (let i = 0; i < 2; i++) {
++			session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: i + 1 });
++			session.sessionManager.appendMessage({
++				...fauxAssistantMessage("seed response"),
++				api: model.api,
++				provider: model.provider,
++				model: model.id,
++			});
++		}
++		session.refreshContext();
++		return { session, requests: () => requests };
++	}
++
++	function native(session: AgentSession) {
++		if (!session.sessionFile) throw new Error("Expected native session file");
++		return SessionManager.open(session.sessionFile).getEntries();
++	}
++
++	function finished(session: AgentSession) {
++		expect(session.isIdle).toBe(true);
++		expect(session.isCompacting).toBe(false);
++		expect(session.sessionWork.snapshot()).toMatchObject({
++			task: 0,
++			continuation: 0,
++			notification: 0,
++			backgroundKnown: false,
++		});
++	}
++
++	it.each([false, true])("does not invoke preparation hooks after start cancellation (closed=%s)", async (closed) => {
++		let hooks = 0;
++		let failures = 0;
++		const { session, requests } = await createSession((pi) => {
++			pi.on("session_before_compact", (event) => {
++				hooks++;
++				return {
++					compaction: {
++						summary: "summary",
++						firstKeptEntryId: event.preparation.firstKeptEntryId,
++						tokensBefore: event.preparation.tokensBefore,
++					},
++				};
++			});
++			pi.on("session_compact_failed", (event) => {
++				expect(event.aborted).toBe(true);
++				failures++;
++			});
++		});
++		const before = native(session);
++		let ends = 0;
++		const unsubscribe = session.subscribe((event) => {
++			if (event.type === "compaction_start") {
++				if (closed) session.sessionWork.close();
++				session.abortCompaction();
++			}
++			if (event.type === "compaction_end") {
++				ends++;
++				expect(event.aborted).toBe(true);
++			}
++		});
++		await expect(session.compact()).rejects.toThrow("Compaction cancelled");
++		expect(hooks).toBe(0);
++		expect(requests()).toBe(0);
++		expect(failures).toBe(1);
++		expect(ends).toBe(1);
++		expect(native(session)).toEqual(before);
++		finished(session);
++		unsubscribe();
++		if (closed) await expect(session.compact()).rejects.toThrow("closed");
++		else await expect(session.compact()).resolves.toMatchObject({ summary: "summary" });
++	});
++
++	for (const suppliedSummary of [false, true]) {
++		it.each([false, true])(
++			`does not start more work after a cancelled hook (summary=${suppliedSummary}, closed=%s)`,
++			async (closed) => {
++				const entered = barrier();
++				const release = barrier();
++				releases.push(release.resolve);
++				let signal: AbortSignal | undefined;
++				let failures = 0;
++				let installed = 0;
++				const { session, requests } = await createSession((pi) => {
++					pi.on("session_before_compact", async (event) => {
++						signal = event.signal;
++						entered.resolve();
++						await release.promise;
++						return suppliedSummary
++							? {
++									compaction: {
++										summary: "late summary",
++										firstKeptEntryId: event.preparation.firstKeptEntryId,
++										tokensBefore: event.preparation.tokensBefore,
++									},
++								}
++							: {};
++					});
++					pi.on("session_compact", () => {
++						installed++;
++					});
++					pi.on("session_compact_failed", (event) => {
++						expect(event.aborted).toBe(true);
++						failures++;
++					});
++				});
++				const before = native(session);
++				const auth = vi.spyOn(session.modelRuntime, "getAuth");
++				const context = [...session.agent.state.messages];
++				const operation = session.compact().catch((error: unknown) => error);
++				operations.push(operation);
++				await entered.promise;
++				if (closed) session.sessionWork.close();
++				let idle = false;
++				const aborted = session.abort().then(() => {
++					idle = true;
++				});
++				operations.push(aborted);
++				expect(signal?.aborted).toBe(true);
++				expect(session.sessionWork.snapshot().task).toBe(3);
++				expect(idle).toBe(false);
++				release.resolve();
++				const result = await operation;
++				expect(auth).not.toHaveBeenCalled();
++				expect(result).toMatchObject({
++					message: suppliedSummary ? "Compaction cancelled" : "This operation was aborted",
++					name: suppliedSummary ? "Error" : "AbortError",
++				});
++				await aborted;
++				expect(idle).toBe(true);
++				expect(requests()).toBe(0);
++				expect(installed).toBe(0);
++				expect(failures).toBe(1);
++				expect(native(session)).toEqual(before);
++				expect(session.agent.state.messages).toEqual(context);
++				finished(session);
++				if (closed) await expect(session.compact()).rejects.toThrow("closed");
++			},
++		);
++	}
++
++	it("preserves explicit extension cancellation", async () => {
++		const { session, requests } = await createSession((pi) => {
++			pi.on("session_before_compact", () => ({ cancel: true }));
++		});
++		const before = native(session);
++		await expect(session.compact()).rejects.toThrow("Compaction cancelled");
++		expect(requests()).toBe(0);
++		expect(native(session)).toEqual(before);
++		finished(session);
++	});
++
++	it("preserves normal native compaction", async () => {
++		const { session, requests } = await createSession((pi) => {
++			pi.on("session_before_compact", (event) => ({
++				compaction: {
++					summary: "accepted summary",
++					firstKeptEntryId: event.preparation.firstKeptEntryId,
++					tokensBefore: event.preparation.tokensBefore,
++				},
++			}));
++		});
++		await expect(session.compact()).resolves.toMatchObject({ summary: "accepted summary" });
++		expect(native(session).filter((entry) => entry.type === "compaction")).toHaveLength(1);
++		expect(requests()).toBe(0);
++		finished(session);
++	});
++});
