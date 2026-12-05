@@ -25,7 +25,7 @@ go list -m -f '{{.Dir}}' github.com/nsgo-dev/nsgo
 
 ## 原生点击回归
 
-修改可点击行及其子文字的 `Selectable` 或点击处理时，使用 `screen.PressAt("text:...", core.Point{X: 6, Y: 6})` 点击文字，并用 `go tool nsgo test -target windows -run '<相关测试>' -timeout 30s ./internal/workbench` 验证实际选中、取消和提交结果；无头测试通过不能证明原生命中正确。Windows 上选项内的 `SelectableOn` 文字会先取得鼠标事件，独立复制按钮可保留全文复制而不拦截整行选择。参考 `TestAskOptionTextPointerSelection` 与 `TestAskSelectTextPointerSelection`。
+修改可点击行及其子文字的 `Selectable` 或点击处理时，使用 `screen.PressAt("text:...", core.Point{X: 6, Y: 6})` 点击可点击文字，并用 `go tool nsgo test -target windows -run '<相关测试>' -timeout 30s ./internal/workbench` 验证实际选中、取消和提交结果；无头测试通过不能证明原生命中正确。Windows 上可选文字会先取得鼠标事件：需要普通文字拖选时，将作答控件与可选文字分开，不在文字祖先上绑定作答点击。用 `screen.DragAt` 分别拖选题目、选项名称及说明，核对系统剪贴板并验证不误答；输入框仍有焦点时也要覆盖复制及返回输入框继续编辑。参考 `TestAskQuestionAndOptionsCanBeCopied`、`TestAskSelectsRequestWithoutAnswer`、`TestAskOptionTextPointerSelection` 与 `TestAskSelectTextPointerSelection`。
 
 ## 边界
 

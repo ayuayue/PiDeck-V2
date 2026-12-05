@@ -17,46 +17,58 @@ func TestAskQuestionAndOptionsCanBeCopied(t *testing.T) {
 	for _, kind := range []string{askSelect, askMultiSelect} {
 		t.Run(kind, func(t *testing.T) {
 			a, screen, s := newAskApp(t)
-			question := "请先运行下面的命令：\ngo test ./internal/workbench -run '^TestAskQuestionAndOptionsCanBeCopied$' -count=1"
-			label := strings.Repeat("long-command-argument ", 12)
+			question := "请先运行下面的命令："
+			label := "go test ./internal/workbench -run '^TestAsk' -count=1"
 			description := "保留完整命令\n包括第二行说明"
 			onNativeUI(t, screen, a, func() {
 				a.enqueueAsk(s, &extensionAsk{ID: "copy-ask", Method: remotewire.AskMethodBatch,
 					Questions: []askQuestion{{ID: "q", Type: kind, Question: question,
 						Options: []askOption{{Value: "command", Label: label, Description: description}}}}})
 			})
-			screen.Press("id:ask-question-copy")
-			if screen.Clipboard != question {
-				t.Fatalf("question clipboard = %q, want %q", screen.Clipboard, question)
+			for _, id := range []string{"ask-copy", "ask-question-copy", "ask-option-command-copy", "ask-multi-command-copy"} {
+				if screen.Exists("id:" + id) {
+					t.Fatalf("unexpected copy button %s", id)
+				}
 			}
-			prefix := "ask-option-"
-			if kind == askMultiSelect {
-				prefix = "ask-multi-"
-			}
-			screen.ScrollIntoView("id:" + prefix + "command-copy")
-			screen.Press("id:" + prefix + "command-copy")
-			if got, want := screen.Clipboard, label+"\n"+description; got != want {
-				t.Fatalf("option clipboard = %q, want %q", got, want)
-			}
-			if s.showingAsk() == nil || len(s.askUI.GetUntracked().Answers) != 0 {
-				t.Fatal("copying must not answer or select an option")
+			area := screen.Find("id:ask-request-text")
+			if !area.Props.SelectionArea {
+				t.Fatal("question and options must share a text selection area")
 			}
 			for _, text := range []string{question, label, description} {
 				view := screen.FindMounted("text:" + text)
-				selectable := core.SelectableOff
-				if text == question {
-					selectable = core.SelectableOn
+				if view.Props.Selectable == core.SelectableOff || view.MaxLines != 0 {
+					t.Fatalf("request text must allow selection without truncation: %+v", view.Props)
 				}
-				if view.Props.Selectable != selectable || view.MaxLines != 0 {
-					t.Fatalf("question must be selectable and options must leave clicks to the row, with full text: %+v", view.Props)
+			}
+			if nsgotest.Target() != "" {
+				for _, text := range []string{question, label, description} {
+					t.Logf("drag-select %q", text)
+					screen.DragAt("text:"+text, core.Point{X: 1, Y: 6}, core.Point{X: 80, Y: 0})
+					copied := copyAskSelection(t, screen, a, func(copied string) bool { return copied != "" && strings.Contains(text, copied) })
+					if copied == "" || !strings.Contains(text, copied) {
+						t.Fatalf("drag did not copy from %q: %q", text, copied)
+					}
 				}
+				screen.Key("mod+a")
+			} else {
+				screen.SelectText("id:ask-request-text", core.Bounds{Size: area.Bounds().Size})
+			}
+			copied := copyAskSelection(t, screen, a, func(copied string) bool { return strings.Contains(copied, description) })
+			for _, text := range []string{question, label, description} {
+				if !strings.Contains(copied, text) {
+					t.Fatalf("copied request %q does not contain %q", copied, text)
+				}
+			}
+			var unchanged bool
+			onNativeUI(t, screen, a, func() { unchanged = s.showingAsk() != nil && len(s.askUI.GetUntracked().Answers) == 0 })
+			if !unchanged {
+				t.Fatal("selecting text must not answer the question")
 			}
 		})
 	}
 }
 
-// TestAskOptionTextPointerSelection clicks the text pixels rather than dispatching
-// a press directly to the option row. Run it on Windows as well as headless.
+// TestAskOptionTextPointerSelection keeps text selection separate from answering.
 func TestAskOptionTextPointerSelection(t *testing.T) {
 	a, screen, s := newAskApp(t)
 	onNativeUI(t, screen, a, func() {
@@ -67,20 +79,28 @@ func TestAskOptionTextPointerSelection(t *testing.T) {
 					{Value: "b", Label: "检查第二个项目", Description: "这是第二个项目的说明"},
 				}}}})
 	})
-	clickText := func(text, want string) {
+	clickControl := func(id, want string) {
 		t.Helper()
-		screen.PressAt("text:"+text, core.Point{X: 6, Y: 6})
+		screen.PressAt("id:ask-multi-"+id, core.Point{X: 6, Y: 6})
 		var values []string
 		onNativeUI(t, screen, a, func() {
 			values, _ = askStringList(s.askUI.GetUntracked().Answers["q"].Value)
 		})
 		if got := strings.Join(values, ","); got != want {
-			t.Fatalf("clicking %q selected %q, want %q", text, got, want)
+			t.Fatalf("clicking control %q selected %q, want %q", id, got, want)
 		}
 	}
-	clickText("检查第一个项目", "a")
-	clickText("这是第二个项目的说明", "a,b")
-	clickText("这是第一个项目的说明", "b")
+	clickControl("a", "a")
+	if nsgotest.Target() != "" {
+		screen.DragAt("text:这是第二个项目的说明", core.Point{X: 6, Y: 6}, core.Point{X: 2, Y: 0})
+	}
+	var count int
+	onNativeUI(t, screen, a, func() { values, _ := askStringList(s.askUI.GetUntracked().Answers["q"].Value); count = len(values) })
+	if count != 1 {
+		t.Fatal("clicking selectable option text changed the answer")
+	}
+	clickControl("b", "a,b")
+	clickControl("a", "b")
 	screen.Press("id:ask-submit")
 	screen.WaitForGone("id:ask-card", 5*time.Second)
 }
@@ -92,15 +112,21 @@ func TestAskSelectTextPointerSelection(t *testing.T) {
 			Questions: []askQuestion{{ID: "q", Type: askSelect, Question: "选择一个检查项",
 				Options: []askOption{{Value: "a", Label: "执行检查", Description: "先执行本次检查"}}}}})
 	})
-	screen.PressAt("text:先执行本次检查", core.Point{X: 6, Y: 6})
+	if nsgotest.Target() != "" {
+		screen.DragAt("text:先执行本次检查", core.Point{X: 6, Y: 6}, core.Point{X: 2, Y: 0})
+	}
+	if screen.Exists("id:ask-review-1") {
+		t.Fatal("clicking selectable text must not answer a single choice")
+	}
+	screen.PressAt("id:ask-option-a", core.Point{X: 6, Y: 6})
 	screen.WaitFor("id:ask-review-1", 5*time.Second)
 	var answer askAnswer
 	onNativeUI(t, screen, a, func() { answer = s.askUI.GetUntracked().Answers["q"] })
 	if answer.Value != "a" {
-		t.Fatalf("clicking option description selected %+v, want a", answer)
+		t.Fatalf("clicking radio selected %+v, want a", answer)
 	}
 	screen.Press("id:ask-review-1")
-	screen.PressAt("text:执行检查", core.Point{X: 6, Y: 6})
+	screen.PressAt("id:ask-option-a", core.Point{X: 6, Y: 6})
 	screen.WaitFor("id:ask-review-1", 5*time.Second)
 	screen.Press("id:ask-submit")
 	screen.WaitForGone("id:ask-card", 5*time.Second)
@@ -112,9 +138,18 @@ func TestAskSimpleMessageCanBeCopied(t *testing.T) {
 	onNativeUI(t, screen, a, func() {
 		a.enqueueAsk(s, &extensionAsk{ID: "copy-confirm", Method: askConfirm, Title: "确认命令", Message: message})
 	})
-	screen.Press("id:ask-message-copy")
-	if screen.Clipboard != message || s.showingAsk() == nil {
-		t.Fatalf("copying changed the confirmation or clipboard: %q", screen.Clipboard)
+	area := screen.Find("id:ask-request-text")
+	if nsgotest.Target() != "" {
+		screen.DragAt("text:"+message, core.Point{X: 1, Y: 6}, core.Point{X: 60, Y: 0})
+		screen.Key("mod+a")
+	} else {
+		screen.SelectText("id:ask-request-text", core.Bounds{Size: area.Bounds().Size})
+	}
+	copied := copyAskSelection(t, screen, a, func(copied string) bool { return strings.Contains(copied, message) })
+	var pending bool
+	onNativeUI(t, screen, a, func() { pending = s.showingAsk() != nil })
+	if !strings.Contains(copied, message) || !strings.Contains(copied, "确认命令") || !pending {
+		t.Fatalf("selecting request text changed the confirmation or clipboard: %q", copied)
 	}
 }
 
@@ -193,9 +228,9 @@ func TestAskFooterVisibleWhileScrolling(t *testing.T) {
 				t.Fatal("showing the question changed the draft input or focus")
 			}
 			screen.ScrollIntoView("id:ask-multi-0")
-			screen.PressAt("text:检查项 0", core.Point{X: 6, Y: 6})
+			screen.PressAt("id:ask-multi-0", core.Point{X: 6, Y: 6})
 			screen.ScrollIntoView("id:ask-multi-23")
-			screen.PressAt("text:检查项 23", core.Point{X: 6, Y: 6})
+			screen.PressAt("id:ask-multi-23", core.Point{X: 6, Y: 6})
 			if got := assertAction("ask-next"); got != next {
 				t.Fatalf("scrolling moved the action: before=%v after=%v", next, got)
 			}
