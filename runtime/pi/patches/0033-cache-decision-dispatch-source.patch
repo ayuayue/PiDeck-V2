@@ -1,0 +1,424 @@
+diff --git a/packages/coding-agent/src/core/cache-warmer.ts b/packages/coding-agent/src/core/cache-warmer.ts
+index 33e6f171b4e3faa32168ac7460a7190b7c627349..35d026827d126307d43768b01e1c02c559276388 100644
+--- a/packages/coding-agent/src/core/cache-warmer.ts
++++ b/packages/coding-agent/src/core/cache-warmer.ts
+@@ -107 +107 @@ export class CacheWarmer {
+-	private readonly decide: (event: CacheWarmingDecisionEvent) => Promise<CacheWarmingAction>;
++	private readonly decide: (event: CacheWarmingDecisionEvent, work?: SessionWorkHandle) => Promise<CacheWarmingAction>;
+@@ -115 +115,3 @@ export class CacheWarmer {
+-		decide: (event: CacheWarmingDecisionEvent) => Promise<CacheWarmingAction> = async (event) => event.action,
++		decide: (event: CacheWarmingDecisionEvent, work?: SessionWorkHandle) => Promise<CacheWarmingAction> = async (
++			event,
++		) => event.action,
+@@ -296,7 +298,10 @@ export class CacheWarmer {
+-			action = await this.decide({
+-				type: "cache_warming_decision",
+-				warmCost,
+-				missCost,
+-				continuationProbability,
+-				action,
+-			});
++			action = await this.decide(
++				{
++					type: "cache_warming_decision",
++					warmCost,
++					missCost,
++					continuationProbability,
++					action,
++				},
++				run.work,
++			);
+diff --git a/packages/coding-agent/src/core/sdk.ts b/packages/coding-agent/src/core/sdk.ts
+index ae3f7689a14bfa1551f88814d5bd64d08aba6eef..72fcdd5526cc64938d45ab457fba49c01ee03bbe 100644
+--- a/packages/coding-agent/src/core/sdk.ts
++++ b/packages/coding-agent/src/core/sdk.ts
+@@ -338 +338,6 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+-		async (event) => extensionRunnerRef.current?.emitCacheWarmingDecision(event) ?? event.action,
++		async (event, work) => {
++			const runner = extensionRunnerRef.current;
++			return (
++				runner?.emitCacheWarmingDecision(event, work ? runner.getDispatchSource(work) : undefined) ?? event.action
++			);
++		},
+diff --git a/packages/coding-agent/test/sdk-cache-dispatch-work.test.ts b/packages/coding-agent/test/sdk-cache-dispatch-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..45cc779f86ccc545cf485f4eeb2b9aca513c532f
+--- /dev/null
++++ b/packages/coding-agent/test/sdk-cache-dispatch-work.test.ts
+@@ -0,0 +1,376 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { createAssistantMessageEventStream, fauxAssistantMessage } from "@earendil-works/pi-ai";
++import { getModel } from "@earendil-works/pi-ai/compat";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import type { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { type ExtensionDispatchSource, observeExtensionDispatchWork } from "../src/core/extensions/dispatch-work.ts";
++import { observeExtensionHandlerWork } from "../src/core/extensions/handler-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { createAgentSession } from "../src/core/sdk.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createModelRegistry, getModelRuntime } from "./model-runtime-test-utils.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++function barrier() {
++	let resolve!: () => void;
++	let reject!: (error: Error) => void;
++	const promise = new Promise<void>((yes, no) => {
++		resolve = yes;
++		reject = no;
++	});
++	return { promise, resolve, reject };
++}
++
++function expectWork(session: AgentSession, task: number, continuation = 0) {
++	expect(session.sessionWork.snapshot()).toMatchObject({
++		task,
++		continuation,
++		notification: 0,
++		backgroundKnown: false,
++	});
++}
++
++describe("SDK cache decision dispatch inheritance", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		while (cleanups.length) cleanups.pop()?.();
++		vi.useRealTimers();
++		vi.restoreAllMocks();
++	});
++
++	async function createSession(factory: ExtensionFactory, bind = true) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-sdk-cache-dispatch-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const model = {
++			...getModel("openai", "gpt-4o")!,
++			provider: "sdk-cache-work-test",
++			id: "sdk-cache-work-model",
++			promptCache: { short: 300, long: 3600 },
++			cost: { input: 10, output: 10, cacheRead: 0.1, cacheWrite: 10 },
++		};
++		const auth = AuthStorage.inMemory();
++		await auth.modify(model.provider, async () => ({ type: "api_key", key: "test-key" }));
++		const registry = await createModelRegistry(auth, cwd);
++		const providerCounts: number[] = [];
++		registry.registerProvider(model.provider, {
++			api: model.api,
++			streamSimple: () => {
++				providerCounts.push(session.sessionWork.snapshot().task);
++				const stream = createAssistantMessageEventStream();
++				const message = {
++					...fauxAssistantMessage("done"),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++					usage: {
++						input: 0,
++						output: 1,
++						cacheRead: 100_000,
++						cacheWrite: 0,
++						totalTokens: 100_001,
++						cost: { input: 0, output: 0.00001, cacheRead: 0.01, cacheWrite: 0, total: 0.01001 },
++					},
++				};
++				queueMicrotask(() => {
++					stream.push({ type: "start", partial: message });
++					stream.push({ type: "done", reason: "stop", message });
++				});
++				return stream;
++			},
++		});
++		cleanups.push(() => registry.unregisterProvider(model.provider));
++		const { session } = await createAgentSession({
++			cwd,
++			agentDir: cwd,
++			model,
++			modelRuntime: getModelRuntime(registry),
++			settingsManager: SettingsManager.inMemory({ cacheWarming: "idle" }),
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		const owner = session.sessionWork.registerOwner("test-sdk-cache-dispatch", "managed");
++		const bindWork = () => {
++			observeExtensionDispatchWork(runtime, owner);
++			observeExtensionHandlerWork(runtime, owner);
++		};
++		if (bind) bindWork();
++		const sources: Array<ExtensionDispatchSource | undefined> = [];
++		const runner = session.extensionRunner;
++		const emit = runner.emitCacheWarmingDecision.bind(runner);
++		vi.spyOn(runner, "emitCacheWarmingDecision").mockImplementation((event, source) => {
++			sources.push(source);
++			return emit(event, source);
++		});
++		const usageCounts: number[] = [];
++		const append = session.sessionManager.appendUsage.bind(session.sessionManager);
++		vi.spyOn(session.sessionManager, "appendUsage").mockImplementation((...args) => {
++			usageCounts.push(session.sessionWork.snapshot().task);
++			return append(...args);
++		});
++		return { session, sources, emit, bindWork, providerCounts, usageCounts };
++	}
++
++	it("holds the real idle refresh, later handlers and result merging through close", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const counts: number[] = [];
++		const merged: number[] = [];
++		const f = await createSession((pi) => {
++			pi.on("cache_warming_decision", async () => {
++				counts.push(f.session.sessionWork.snapshot().task);
++				entered.resolve();
++				await release.promise;
++			});
++			pi.on("cache_warming_decision", () => {
++				counts.push(f.session.sessionWork.snapshot().task);
++				return {
++					get action() {
++						merged.push(f.session.sessionWork.snapshot().task);
++						return "stop" as const;
++					},
++				};
++			});
++		});
++		vi.useFakeTimers();
++		await f.session.agent.prompt("ordinary request");
++		const saved = readFileSync(f.session.sessionFile!, "utf8");
++		expectWork(f.session, 0, 1);
++		await vi.advanceTimersByTimeAsync(270_000);
++		await entered.promise;
++		expect(f.session.isIdle).toBe(true);
++		expectWork(f.session, 3);
++		f.session.sessionWork.close();
++		await expect(
++			f.emit({
++				type: "cache_warming_decision",
++				warmCost: 0,
++				missCost: 1,
++				continuationProbability: 1,
++				action: "warm",
++			}),
++		).rejects.toThrow("admission is closed");
++		release.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		expect(counts).toEqual([3, 3]);
++		expect(merged.length).toBeGreaterThan(0);
++		expect(merged.every((count) => count === 2)).toBe(true);
++		expect(f.sources[0]).toBeDefined();
++		expect(f.session.cacheWarmingStatus).toMatchObject({ state: "inactive", reason: "stopped by extension" });
++		expect(f.providerCounts).toEqual([1]);
++		expect(f.usageCounts).toEqual([]);
++		expect(readFileSync(f.session.sessionFile!, "utf8")).toBe(saved);
++		expectWork(f.session, 0);
++	});
++
++	it("keeps the accepted refresh through provider, native usage append and the original close scheduling guard", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const f = await createSession((pi) => {
++			pi.on("cache_warming_decision", async () => {
++				entered.resolve();
++				await release.promise;
++				return { action: "warm" };
++			});
++		});
++		const entryCounts: number[] = [];
++		f.session.subscribe((event) => {
++			if (event.type === "entry_appended" && event.entry.type === "usage")
++				entryCounts.push(f.session.sessionWork.snapshot().task);
++		});
++		vi.useFakeTimers();
++		await f.session.agent.prompt("request that may warm");
++		await vi.advanceTimersByTimeAsync(270_000);
++		await entered.promise;
++		f.session.sessionWork.close();
++		release.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		expect(f.providerCounts).toEqual([1, 1]);
++		expect(f.usageCounts).toEqual([1]);
++		expect(entryCounts).toEqual([1]);
++		expect(readFileSync(f.session.sessionFile!, "utf8")).toContain("cache_warm");
++		expectWork(f.session, 0);
++		expect(f.session.cacheWarmingStatus).toMatchObject({
++			state: "inactive",
++			reason: "session work admission closed",
++		});
++		await vi.advanceTimersByTimeAsync(600_000);
++		expect(f.providerCounts).toHaveLength(2);
++	});
++
++	it("retains error reporting and later handlers under the original refresh", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const later: number[] = [];
++		const f = await createSession((pi) => {
++			pi.on("cache_warming_decision", async () => {
++				entered.resolve();
++				await release.promise;
++				throw new Error("cache decision failed");
++			});
++			pi.on("cache_warming_decision", () => {
++				later.push(f.session.sessionWork.snapshot().task);
++			});
++		});
++		const errors: Array<{ error: string; task: number }> = [];
++		f.session.extensionRunner.onError((error) =>
++			errors.push({ error: error.error, task: f.session.sessionWork.snapshot().task }),
++		);
++		vi.useFakeTimers();
++		await f.session.agent.prompt("fallback warming");
++		await vi.advanceTimersByTimeAsync(270_000);
++		await entered.promise;
++		f.session.sessionWork.close();
++		release.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		expect(errors).toEqual([{ error: "cache decision failed", task: 2 }]);
++		expect(later).toEqual([3]);
++		expect(f.providerCounts).toEqual([1, 1]);
++		expect(f.usageCounts).toEqual([1]);
++		expectWork(f.session, 0);
++	});
++
++	for (const stop of ["mode", "dispose", "reject"] as const) {
++		it(`retains a ${stop} decision until its actual callback exits without sending the cancelled refresh`, async () => {
++			const entered = barrier();
++			const release = barrier();
++			const f = await createSession((pi) => {
++				pi.on("cache_warming_decision", async () => {
++					entered.resolve();
++					await release.promise;
++					return { action: "warm" };
++				});
++			});
++			vi.useFakeTimers();
++			await f.session.agent.prompt("cancel pending decision");
++			await vi.advanceTimersByTimeAsync(270_000);
++			await entered.promise;
++			if (stop === "dispose") f.session.dispose();
++			else {
++				f.session.setCacheWarmingMode("off");
++				expectWork(f.session, 4);
++				await f.session.settingsManager.flush();
++			}
++			expectWork(f.session, 3);
++			if (stop === "reject") release.reject(new Error("decision rejected after cancellation"));
++			else release.resolve();
++			await vi.advanceTimersByTimeAsync(0);
++			expect(f.providerCounts).toEqual([1]);
++			expect(f.usageCounts).toEqual([]);
++			expectWork(f.session, 0);
++		});
++	}
++
++	it("isolates a replaced refresh and refuses its saved source after the real callback finishes", async () => {
++		const entered = barrier();
++		const release = barrier();
++		let calls = 0;
++		const f = await createSession((pi) => {
++			pi.on("cache_warming_decision", async () => {
++				calls++;
++				if (calls === 1) {
++					entered.resolve();
++					await release.promise;
++				}
++				return { action: "stop" };
++			});
++		});
++		vi.useFakeTimers();
++		await f.session.agent.prompt("first request");
++		await vi.advanceTimersByTimeAsync(270_000);
++		await entered.promise;
++		await f.session.agent.prompt("replacement request");
++		expectWork(f.session, 3, 1);
++		release.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		expectWork(f.session, 0, 1);
++		await expect(
++			f.emit(
++				{ type: "cache_warming_decision", warmCost: 0, missCost: 1, continuationProbability: 1, action: "warm" },
++				f.sources[0],
++			),
++		).rejects.toThrow("handle is stale");
++		await vi.advanceTimersByTimeAsync(270_000);
++		expect(calls).toBe(2);
++		expect(f.sources[0]?.work).not.toBe(f.sources[1]?.work);
++		expect(f.providerCounts).toEqual([1, 4]);
++		expect(f.usageCounts).toEqual([]);
++		expectWork(f.session, 0);
++	});
++
++	it("adopts a decision already in progress before binding without lending it an unrelated run", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const later: number[] = [];
++		const f = await createSession((pi) => {
++			pi.on("cache_warming_decision", async () => {
++				entered.resolve();
++				await release.promise;
++			});
++			pi.on("cache_warming_decision", () => {
++				later.push(f.session.sessionWork.snapshot().task);
++				return { action: "stop" };
++			});
++		}, false);
++		vi.useFakeTimers();
++		await f.session.agent.prompt("late binding");
++		await vi.advanceTimersByTimeAsync(270_000);
++		await entered.promise;
++		expect(f.sources[0]).toBeUndefined();
++		expectWork(f.session, 1);
++		f.bindWork();
++		expectWork(f.session, 3);
++		f.session.sessionWork.close();
++		release.resolve();
++		await vi.advanceTimersByTimeAsync(0);
++		expect(later).toEqual([3]);
++		expect(f.providerCounts).toEqual([1]);
++		expectWork(f.session, 0);
++	});
++
++	it("keeps the previous decision fallback when context creation itself fails after close", async () => {
++		const f = await createSession((pi) => {
++			pi.on("cache_warming_decision", () => ({ action: "stop" }));
++		});
++		vi.useFakeTimers();
++		await f.session.agent.prompt("context failure");
++		const counts: number[] = [];
++		vi.spyOn(f.session.extensionRunner, "createContext").mockImplementationOnce(() => {
++			counts.push(f.session.sessionWork.snapshot().task);
++			f.session.sessionWork.close();
++			throw new Error("cache context unavailable");
++		});
++		await vi.advanceTimersByTimeAsync(270_000);
++		expect(counts).toEqual([2]);
++		expect(f.providerCounts).toEqual([1, 1]);
++		expect(f.usageCounts).toEqual([1]);
++		expectWork(f.session, 0);
++	});
++
++	it("preserves unbound SDK decisions while keeping extension coverage unknown", async () => {
++		const counts: number[] = [];
++		const f = await createSession((pi) => {
++			pi.on("cache_warming_decision", () => {
++				counts.push(f.session.sessionWork.snapshot().task);
++				return { action: "stop" };
++			});
++		}, false);
++		vi.useFakeTimers();
++		await f.session.agent.prompt("ordinary unbound request");
++		await vi.advanceTimersByTimeAsync(270_000);
++		expect(counts).toEqual([1]);
++		expect(f.sources[0]).toBeUndefined();
++		expect(f.providerCounts).toEqual([1]);
++		expectWork(f.session, 0);
++	});
++});
