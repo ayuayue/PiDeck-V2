@@ -103,7 +103,7 @@ func (c *piClient) checkContinuationCall(owner *continuationPiSource, cmd map[st
 		}
 		return nil
 	}
-	if owner.client != c || c.continuationSource != owner || owner.invalid || cmd["type"] != "get_state" {
+	if owner.client != c || c.continuationSource != owner || owner.invalid || owner.revoked.Load() || cmd["type"] != "get_state" {
 		return errContinuationSourceBusy
 	}
 	return nil

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -20,6 +21,11 @@ type continuationPiRuntime struct {
 	plan    *continuationPiPlan
 	binding continuationNativeBinding
 	input   *continuationPiSource
+
+	activityMu sync.Mutex
+	active     int
+	retiring   bool
+	drained    chan struct{}
 }
 
 type continuationPiStartupState struct {
@@ -89,6 +95,13 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 	if err != nil {
 		return nil, c, err
 	}
+	// Pin the wait receipt before publishing the private runtime. Retirement
+	// reads this immutable channel without waiting for a blocked input mutex.
+	client.mu.Lock()
+	if client.exited == nil {
+		client.exited = make(chan struct{})
+	}
+	client.mu.Unlock()
 	run = &continuationPiRuntime{store: st, source: source, client: client, lease: lease, plan: plan}
 	defer func() {
 		if err != nil {

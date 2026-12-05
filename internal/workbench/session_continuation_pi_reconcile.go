@@ -13,10 +13,13 @@ import (
 // orphaned child has stopped. This explicit recovery operation is never called
 // from history preview. The plan only pins scopes; no command is started and no
 // native input is sent. The caller retains the writer on success and failure.
+// senderStopped must recheck actual exit and sender drainage without reentering
+// store or lease. Both locks may be held when it runs, including after Sync.
 func (st *store) reconcileContinuationPi(ctx context.Context, token continuationSwitchToken,
-	lease *continuationWriterLease, plan *continuationPiPlan) (c continuationSwitch, err error) {
-	if lease == nil || plan == nil {
-		return c, errors.New("pi recovery requires its writer and prepared native scope")
+	lease *continuationWriterLease, plan *continuationPiPlan,
+	senderStopped func(context.Context) error) (c continuationSwitch, err error) {
+	if lease == nil || plan == nil || senderStopped == nil {
+		return c, errors.New("pi recovery requires its writer, prepared native scope and sender retirement evidence")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -47,10 +50,16 @@ func (st *store) reconcileContinuationPi(ctx context.Context, token continuation
 		return c, errContinuationConflict
 	}
 	checkScope := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := plan.checkScope(); err != nil {
 			return err
 		}
-		return plan.checkTranscriptPath(binding.NativePath)
+		if err := plan.checkTranscriptPath(binding.NativePath); err != nil {
+			return err
+		}
+		return senderStopped(ctx)
 	}
 	if err := checkScope(); err != nil {
 		return c, err

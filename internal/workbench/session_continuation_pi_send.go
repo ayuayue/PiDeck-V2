@@ -15,6 +15,11 @@ func (run *continuationPiRuntime) send(ctx context.Context, token continuationSw
 	if run == nil || run.store == nil || run.client == nil || run.lease == nil || run.input == nil || run.plan == nil || inspect == nil {
 		return c, errors.New("pi continuation requires its native runtime, writer and source reservation")
 	}
+	end, err := run.beginActivity()
+	if err != nil {
+		return c, err
+	}
+	defer end()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	run.lease.mu.Lock()
@@ -110,6 +115,9 @@ func (run *continuationPiRuntime) send(ctx context.Context, token continuationSw
 
 // Called under the sending claim's metadata lock, so it must not reenter store.
 func (run *continuationPiRuntime) checkSendSource(ctx context.Context) error {
+	if err := run.checkNotRetiring(); err != nil {
+		return err
+	}
 	if err := run.plan.checkScope(); err != nil {
 		return err
 	}

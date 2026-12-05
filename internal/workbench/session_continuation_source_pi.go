@@ -5,6 +5,7 @@ package workbench
 import (
 	"context"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 )
 
@@ -17,6 +18,8 @@ type continuationPiSource struct {
 	sessionFile string
 	invalid     bool
 	inspecting  bool
+	// Retirement can revoke input without waiting for a blocked client write.
+	revoked atomic.Bool
 }
 
 func (c *piClient) reserveContinuationPi(generation uint64, sessionID, sessionFile string) (*continuationPiSource, error) {
@@ -72,7 +75,7 @@ func (r *continuationPiSource) inspect(ctx context.Context) (continuationSourceS
 	}
 	c := r.client
 	c.mu.Lock()
-	if c.closed || c.continuationSource != r || r.invalid || r.inspecting || len(c.pending) != 0 {
+	if c.closed || c.continuationSource != r || r.invalid || r.revoked.Load() || r.inspecting || len(c.pending) != 0 {
 		c.mu.Unlock()
 		return state, errContinuationSourceBusy
 	}
@@ -96,7 +99,7 @@ func (r *continuationPiSource) inspect(ctx context.Context) (continuationSourceS
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || c.continuationSource != r || r.invalid || ctx.Err() != nil {
+	if c.closed || c.continuationSource != r || r.invalid || r.revoked.Load() || ctx.Err() != nil {
 		return state, errContinuationSourceBusy
 	}
 	if native.SessionID != r.sessionID || !samePath(native.SessionFile, r.sessionFile) ||

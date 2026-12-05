@@ -63,7 +63,7 @@ func (c *piClient) observeContinuationPiPrompt(line []byte) {
 }
 
 func (c *piClient) checkContinuationPiPrompt(p *continuationPiPrompt, beforeWrite bool) error {
-	if c.closed || c.continuationPrompt != p || c.continuationSource != p.owner || p.invalid ||
+	if c.closed || c.continuationPrompt != p || c.continuationSource != p.owner || p.invalid || p.owner.revoked.Load() ||
 		beforeWrite && (p.written || p.owner.invalid) {
 		return errContinuationSourceBusy
 	}
@@ -81,7 +81,7 @@ func (c *piClient) promptContinuationPi(ctx context.Context, owner *continuation
 	}
 	c.mu.Lock()
 	if c.closed || c.continuationPrompt != nil || c.continuationSource != owner || owner.client != c ||
-		owner.invalid || owner.inspecting || len(c.pending) != 0 || c.resourceReload != nil || c.modelOptionsReply != nil {
+		owner.invalid || owner.revoked.Load() || owner.inspecting || len(c.pending) != 0 || c.resourceReload != nil || c.modelOptionsReply != nil {
 		c.mu.Unlock()
 		return errContinuationSourceBusy
 	}

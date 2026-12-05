@@ -56,6 +56,9 @@ func continuationPiRecoveryFixture(t *testing.T) (*store, continuationSwitch, *c
 	return st, c, lease, plan
 }
 
+// Static fixtures have never started a sender. This is not an OS exit probe.
+func stoppedContinuationPiFixture(ctx context.Context) error { return ctx.Err() }
+
 func TestSessionContinuationPiRecoveryRestoresTerminalHistoryWithoutNativeWrites(t *testing.T) {
 	cases := []struct {
 		phase continuationHandoffPhase
@@ -85,7 +88,7 @@ func TestSessionContinuationPiRecoveryRestoresTerminalHistoryWithoutNativeWrites
 			appendContinuationPiProjectionEntries(t, binding.NativePath, final,
 				map[string]any{"type": "custom_message", "id": "note", "parentId": "native-final", "customType": "notice", "display": true, "content": "native notice"})
 			before, _ := os.ReadFile(binding.NativePath)
-			got, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan)
+			got, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan, stoppedContinuationPiFixture)
 			if err != nil || got.Handoff.Phase != continuationCompleted || got.Manifest.PendingHandoffID != "" || got.Handoff.NativeTurnID != "native-user-entry" {
 				t.Fatalf("recovery = %+v, %v", got, err)
 			}
@@ -112,7 +115,7 @@ func TestSessionContinuationPiRecoveryRestoresTerminalHistoryWithoutNativeWrites
 					t.Fatal("offline recovery started pi")
 				}
 			}
-			if _, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan); err == nil {
+			if _, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan, stoppedContinuationPiFixture); err == nil {
 				t.Fatal("reused stale recovery token")
 			}
 			if _, err := st.acquireContinuationWriter(context.Background(), "another-owner", []continuationNativeBinding{binding}); err == nil {
@@ -129,7 +132,14 @@ func TestSessionContinuationPiRecoveryAfterObservedSenderExit(t *testing.T) {
 	if _, err := st.acquireContinuationWriter(ctx, c.Manifest.SessionID, []continuationNativeBinding{run.binding}); err == nil {
 		t.Fatal("live sender allowed ownership takeover")
 	}
-	if err := run.stop(ctx); err != nil {
+	if _, err := st.reconcileContinuationPi(ctx, c.token(), run.lease, run.plan, run.senderStopped); !errors.Is(err, errContinuationSourceBusy) {
+		t.Fatalf("live sender allowed offline recovery: %v", err)
+	}
+	h, err := st.readSessionHandoff(c.Manifest.SessionID, c.Handoff.ID)
+	if err != nil || h.Revision != c.Handoff.Revision {
+		t.Fatal("live sender check changed persistent state", err)
+	}
+	if err := run.retire(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := run.lease.Close(); err != nil {
@@ -142,7 +152,7 @@ func TestSessionContinuationPiRecoveryAfterObservedSenderExit(t *testing.T) {
 	st = &store{dir: st.dir}
 	lease := mustContinuationWriter(t, st, c)
 	defer lease.Close()
-	got, err := st.reconcileContinuationPi(ctx, c.token(), lease, run.plan)
+	got, err := st.reconcileContinuationPi(ctx, c.token(), lease, run.plan, run.senderStopped)
 	if err != nil || got.Handoff.Phase != continuationCompleted {
 		t.Fatalf("offline recovery after sender exit = %+v, %v", got, err)
 	}

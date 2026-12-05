@@ -62,7 +62,7 @@ func TestSessionContinuationPiRecoveryRequiresExactScopeTokenAndWriter(t *testin
 				defer lease.Close()
 				token = c.token()
 			}
-			if _, err := st.reconcileContinuationPi(ctx, token, lease, plan); err == nil {
+			if _, err := st.reconcileContinuationPi(ctx, token, lease, plan, stoppedContinuationPiFixture); err == nil {
 				t.Fatal("invalid recovery accepted")
 			}
 			h, err := st.readSessionHandoff(c.Manifest.SessionID, c.Handoff.ID)
@@ -113,7 +113,7 @@ func TestSessionContinuationPiRecoveryKeepsAmbiguousInputUnknown(t *testing.T) {
 				}
 			}
 			before, _ := os.ReadFile(path)
-			got, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan)
+			got, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan, stoppedContinuationPiFixture)
 			if err == nil || got.Handoff.Phase != continuationDeliveryUnknown || got.Handoff.NativeTurnID != "" {
 				t.Fatalf("ambiguous input = %+v, %v", got, err)
 			}
@@ -151,7 +151,7 @@ func TestSessionContinuationPiRecoveryReceiptDoesNotProveCompletion(t *testing.T
 			if mode != "user-only" {
 				appendContinuationPiProjectionEntries(t, c.Manifest.Segments[1].Binding.NativePath, entry)
 			}
-			got, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan)
+			got, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan, stoppedContinuationPiFixture)
 			if err == nil || got.Handoff.Phase != continuationAccepted || got.Manifest.PendingHandoffID == "" {
 				t.Fatalf("incomplete history = %+v, %v", got, err)
 			}
@@ -167,7 +167,7 @@ func TestSessionContinuationPiRecoveryReceiptDoesNotProveCompletion(t *testing.T
 				t.Fatal("incomplete native task got a terminal display snapshot")
 			}
 			// A fresh token can recheck storage but never returns to a send phase.
-			if _, err := st.reconcileContinuationPi(context.Background(), got.token(), lease, plan); err == nil {
+			if _, err := st.reconcileContinuationPi(context.Background(), got.token(), lease, plan, stoppedContinuationPiFixture); err == nil {
 				t.Fatal("recheck silently cleared unresolved native task")
 			}
 		})

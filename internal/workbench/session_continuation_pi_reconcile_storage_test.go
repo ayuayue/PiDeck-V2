@@ -72,7 +72,7 @@ func TestSessionContinuationPiRecoveryResumesDurableStorageStages(t *testing.T) 
 			}
 			before := continuationPiProjectionJournal(t, st, c)
 			st = &store{dir: st.dir}
-			got, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan)
+			got, err := st.reconcileContinuationPi(context.Background(), c.token(), lease, plan, stoppedContinuationPiFixture)
 			if !bytes.Equal(before, continuationPiProjectionJournal(t, st, c)) {
 				t.Fatal("offline recovery changed the saved journal")
 			}

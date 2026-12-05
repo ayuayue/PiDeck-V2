@@ -16,6 +16,11 @@ func (run *continuationPiRuntime) complete(ctx context.Context, token continuati
 	if run == nil || run.store == nil || run.client == nil || run.lease == nil || run.plan == nil || run.input == nil {
 		return continuationSwitch{}, errors.New("pi completion requires its reserved native runtime")
 	}
+	end, err := run.beginActivity()
+	if err != nil {
+		return continuationSwitch{}, err
+	}
+	defer end()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	run.lease.mu.Lock()
@@ -24,6 +29,9 @@ func (run *continuationPiRuntime) complete(ctx context.Context, token continuati
 		return continuationSwitch{}, err
 	}
 	check := func() error {
+		if err := run.checkNotRetiring(); err != nil {
+			return err
+		}
 		run.client.mu.Lock()
 		defer run.client.mu.Unlock()
 		p := run.client.continuationPrompt
