@@ -16,9 +16,12 @@ import (
 // Reads through a separately initialized connection. No resume, create, prompt,
 // approval or interrupt operation is needed to inspect a persisted thread.
 func readContinuationCodexTurn(ctx context.Context, client *acpClient, c continuationSwitch,
-	binding continuationNativeBinding, plan *continuationCodexPlan) (codexTurn, error) {
+	binding continuationNativeBinding, plan *continuationCodexPlan, check func() error) (codexTurn, error) {
+	if check == nil {
+		return codexTurn{}, errors.New("Codex history requires sender retirement evidence")
+	}
 	checkThread := func() error {
-		if err := plan.checkScope(); err != nil {
+		if err := check(); err != nil {
 			return err
 		}
 		var out struct {
@@ -29,6 +32,9 @@ func readContinuationCodexTurn(ctx context.Context, client *acpClient, c continu
 		if err := client.callContext(ctx, "thread/read", map[string]any{
 			"threadId": binding.NativeSessionID, "includeTurns": false,
 		}, &out, 10*time.Second); err != nil {
+			return err
+		}
+		if err := check(); err != nil {
 			return err
 		}
 		if out.Thread.ID != binding.NativeSessionID || out.Thread.Cwd == "" || !samePath(out.Thread.Cwd, binding.Cwd) {
@@ -46,6 +52,9 @@ func readContinuationCodexTurn(ctx context.Context, client *acpClient, c continu
 	cursor := ""
 	var selected codexTurn
 	for {
+		if err := check(); err != nil {
+			return codexTurn{}, err
+		}
 		var page struct {
 			Data []struct {
 				codexTurn
@@ -58,6 +67,9 @@ func readContinuationCodexTurn(ctx context.Context, client *acpClient, c continu
 			params["cursor"] = cursor
 		}
 		if err := client.callContext(ctx, "thread/turns/list", params, &page, 10*time.Second); err != nil {
+			return codexTurn{}, err
+		}
+		if err := check(); err != nil {
 			return codexTurn{}, err
 		}
 		for _, row := range page.Data {
@@ -180,6 +192,9 @@ func (st *store) continuationCodexRecoverySnapshot(c continuationSwitch, recover
 	_, err = root.Stat(continuationProjectionPath(c.Manifest.SessionID, c.Handoff.TargetSegmentID))
 	root.Close()
 	if errors.Is(err, os.ErrNotExist) {
+		if c.Handoff.Phase == continuationCompleted {
+			return turn{}, errors.New("Codex completed handoff is missing its frozen snapshot")
+		}
 		return recovered, nil
 	}
 	if err != nil {

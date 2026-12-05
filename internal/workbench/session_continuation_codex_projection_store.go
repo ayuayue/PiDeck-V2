@@ -16,6 +16,16 @@ import (
 // to replay native input. Errors retain the last durable transaction token.
 func (st *store) finishContinuationCodexProjection(ctx context.Context, token continuationSwitchToken,
 	lease *continuationWriterLease, t turn) (c continuationSwitch, err error) {
+	return st.finishContinuationCodexProjectionWithCheck(ctx, token, lease, t, ctx.Err)
+}
+
+// Recovery supplies a passive sender-exit check. Keep it at the journal and
+// metadata writes so a failed proof cannot publish a completed handoff.
+func (st *store) finishContinuationCodexProjectionWithCheck(ctx context.Context, token continuationSwitchToken,
+	lease *continuationWriterLease, t turn, check func() error) (c continuationSwitch, err error) {
+	if check == nil {
+		return c, errors.New("Codex projection requires its runtime evidence check")
+	}
 	c, root, release, err := st.lockContinuationSwitch(ctx, token)
 	if err != nil {
 		return c, err
@@ -28,7 +38,7 @@ func (st *store) finishContinuationCodexProjection(ctx context.Context, token co
 		return c, err
 	}
 	h := c.Handoff
-	if h.Phase != continuationAccepted || t.sourceEntryID != h.NativeTurnID || t.ID != h.Request.TurnID ||
+	if (h.Phase != continuationAccepted && h.Phase != continuationCompleted) || t.sourceEntryID != h.NativeTurnID || t.ID != h.Request.TurnID ||
 		t.Prompt != h.Request.Text || !reflect.DeepEqual(t.Images, h.Request.Images) || t.System || t.sourcePrompt != "" ||
 		(t.Status != chat.Completed && t.Status != chat.Failed && t.Status != chat.Cancelled) {
 		return c, errors.New("Codex terminal projection does not match the accepted request")
@@ -43,14 +53,21 @@ func (st *store) finishContinuationCodexProjection(ctx context.Context, token co
 		return c, errContinuationConflict
 	}
 	segment := c.Manifest.Segments[index]
-	if (segment.FirstTurn != "" && segment.FirstTurn != t.ID) || (segment.LastTurn != "" && segment.LastTurn != t.ID) {
+	if (h.Phase == continuationCompleted && (segment.FirstTurn != t.ID || segment.LastTurn != t.ID)) ||
+		(segment.FirstTurn != "" && segment.FirstTurn != t.ID) || (segment.LastTurn != "" && segment.LastTurn != t.ID) {
 		return c, errContinuationConflict
 	}
 	raw, record, err := continuationTurnRecord(h.SessionID, h.TargetSegmentID, t)
 	if err != nil {
 		return c, err
 	}
+	if err := check(); err != nil {
+		return c, err
+	}
 	if _, err := st.appendContinuationRecord(root, h.SessionID, h.TargetSegmentID, raw, record); err != nil {
+		return c, err
+	}
+	if err := check(); err != nil {
 		return c, err
 	}
 	if segment.FirstTurn == "" || segment.LastTurn == "" {
@@ -62,9 +79,17 @@ func (st *store) finishContinuationCodexProjection(ctx context.Context, token co
 			return c, err
 		}
 	}
-	h.Phase = continuationCompleted
-	c.Handoff, err = saveContinuationHandoff(root, h)
-	if err != nil {
+	if err := check(); err != nil {
+		return c, err
+	}
+	if h.Phase != continuationCompleted {
+		h.Phase = continuationCompleted
+		c.Handoff, err = saveContinuationHandoff(root, h)
+		if err != nil {
+			return c, err
+		}
+	}
+	if err := check(); err != nil {
 		return c, err
 	}
 	return finishContinuationSwitch(root, c)

@@ -69,7 +69,7 @@ func TestSessionContinuationCodexRecoveryRejectsUnprovenHistory(t *testing.T) {
 				plan.selection.Profile += "different"
 			}
 			writeContinuationRecoveryPacket(t, path, packet)
-			run, _, err := st.reconcileContinuationCodex(ctx, token, lease, plan)
+			run, _, err := st.reconcileContinuationCodex(ctx, token, lease, plan, stoppedContinuationCodexFixture)
 			cleanupContinuationCodexRuntime(t, run)
 			if err == nil {
 				t.Fatal("unproven recovery was accepted")
@@ -118,7 +118,7 @@ func TestSessionContinuationCodexRecoveryRepairsFrozenSnapshotWithoutChangingIt(
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			run, got, err := st.reconcileContinuationCodex(ctx, c.token(), lease, plan)
+			run, got, err := st.reconcileContinuationCodex(ctx, c.token(), lease, plan, stoppedContinuationCodexFixture)
 			cleanupContinuationCodexRuntime(t, run)
 			if err != nil || got.Handoff.Phase != continuationCompleted {
 				t.Fatalf("recovery phase=%s, %v", got.Handoff.Phase, err)
@@ -142,7 +142,7 @@ func TestSessionContinuationCodexRecoveryProjectionWriteFailureRetainsAcceptance
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	run, got, err := st.reconcileContinuationCodex(ctx, c.token(), lease, plan)
+	run, got, err := st.reconcileContinuationCodex(ctx, c.token(), lease, plan, stoppedContinuationCodexFixture)
 	cleanupContinuationCodexRuntime(t, run)
 	if err == nil || got.Handoff.Phase != continuationAccepted || got.Handoff.NativeTurnID != "recover-turn" || got.Manifest.PendingHandoffID == "" {
 		t.Fatalf("lost acceptance after projection failure: phase=%s, %v", got.Handoff.Phase, err)

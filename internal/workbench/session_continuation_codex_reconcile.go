@@ -9,15 +9,19 @@ import (
 )
 
 // The caller has retired the old sender (including its process) and acquired
-// both native bindings. Kernel ownership alone cannot prove an orphaned child
-// has exited. This is an explicit runtime recovery operation, never a history
-// preview callback. It only initializes a reader; it cannot send native input.
+// both native bindings. senderStopped must repeatedly prove that the old sender
+// and its process have stopped; it must not reenter the store or lease while
+// plan.mu, lease.mu and sometimes the metadata lock are held. Kernel ownership
+// alone cannot prove an orphaned child has exited. This is an explicit runtime
+// recovery operation, never a history preview callback. It only initializes a
+// reader; it cannot send native input.
 // A process handle is returned even on failure. Retain the lease if retirement
 // times out, and use that handle to confirm exit before releasing ownership.
 func (st *store) reconcileContinuationCodex(ctx context.Context, token continuationSwitchToken,
-	lease *continuationWriterLease, plan *continuationCodexPlan) (run *continuationCodexRuntime, c continuationSwitch, err error) {
-	if lease == nil || plan == nil {
-		return run, c, errors.New("Codex recovery requires its writer and a prepared command")
+	lease *continuationWriterLease, plan *continuationCodexPlan,
+	senderStopped func(context.Context) error) (run *continuationCodexRuntime, c continuationSwitch, err error) {
+	if lease == nil || plan == nil || senderStopped == nil {
+		return run, c, errors.New("Codex recovery requires its writer, prepared command and sender retirement evidence")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -35,7 +39,7 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 		return run, c, err
 	}
 	if plan.used || c.Handoff.Target != plan.selection ||
-		(c.Handoff.Phase != continuationSending && c.Handoff.Phase != continuationDeliveryUnknown && c.Handoff.Phase != continuationAccepted) {
+		(c.Handoff.Phase != continuationSending && c.Handoff.Phase != continuationDeliveryUnknown && c.Handoff.Phase != continuationAccepted && c.Handoff.Phase != continuationCompleted) {
 		return run, c, errContinuationPhase
 	}
 	var binding continuationNativeBinding
@@ -47,10 +51,19 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 	if binding.Driver != codexNativeID {
 		return run, c, errContinuationConflict
 	}
-	if err := plan.checkScope(); err != nil {
-		return run, c, err
+	check := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := plan.checkScope(); err != nil {
+			return err
+		}
+		if err := plan.checkNativePath(binding.NativePath); err != nil {
+			return err
+		}
+		return senderStopped(ctx)
 	}
-	if err := plan.checkNativePath(binding.NativePath); err != nil {
+	if err := check(); err != nil {
 		return run, c, err
 	}
 	if c.Handoff.Phase == continuationSending {
@@ -58,6 +71,9 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 		if err != nil {
 			return run, c, err
 		}
+	}
+	if err := check(); err != nil {
+		return run, c, err
 	}
 	plan.used = true
 	client, err := startExternalAgentCommand(plan.command, &codexSession{}, acpHooks{})
@@ -73,7 +89,10 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 	if _, err := client.initializeContext(ctx); err != nil {
 		return run, c, err
 	}
-	native, err := readContinuationCodexTurn(ctx, client, c, binding, plan)
+	if err := check(); err != nil {
+		return run, c, err
+	}
+	native, err := readContinuationCodexTurn(ctx, client, c, binding, plan, check)
 	if err != nil {
 		return run, c, err
 	}
@@ -82,6 +101,9 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 	default:
 		return run, c, errors.New("Codex recovery returned an unsupported turn status")
 	}
+	if err := check(); err != nil {
+		return run, c, err
+	}
 	if c.Handoff.Phase == continuationDeliveryUnknown {
 		c, err = st.advanceContinuationSwitch(ctx, c.token(), continuationAccepted, native.ID)
 		if err != nil {
@@ -89,6 +111,9 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 		}
 	}
 	if native.Status == "inProgress" {
+		if c.Handoff.Phase == continuationCompleted {
+			return run, c, errors.New("Codex completed handoff conflicts with an unfinished native turn")
+		}
 		return run, c, nil // Accepted input is not proof of a completed native task.
 	}
 	t, err := continuationCodexHistoryProjection(c, native)
@@ -99,6 +124,6 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 	if err != nil {
 		return run, c, err
 	}
-	c, err = st.finishContinuationCodexProjection(ctx, c.token(), lease, t)
+	c, err = st.finishContinuationCodexProjectionWithCheck(ctx, c.token(), lease, t, check)
 	return run, c, err
 }

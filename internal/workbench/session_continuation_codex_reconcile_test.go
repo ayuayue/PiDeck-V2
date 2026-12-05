@@ -19,6 +19,10 @@ import (
 	"example.com/pideck/internal/remotewire"
 )
 
+// Only fixtures that never started an old sender may use this proof. It is not
+// a process probe and must not be used by production recovery scheduling.
+func stoppedContinuationCodexFixture(ctx context.Context) error { return ctx.Err() }
+
 type continuationRecoveryPacket struct {
 	Thread map[string]string  `json:"thread"`
 	Pages  [][]map[string]any `json:"pages"`
@@ -36,6 +40,7 @@ func TestSessionContinuationCodexRecoveryProtocolFixture(t *testing.T) {
 		t.Fatal("invalid recovery fixture packet")
 	}
 	scanner, out := bufio.NewScanner(os.Stdin), json.NewEncoder(os.Stdout)
+	threadReads := 0
 	for scanner.Scan() {
 		var msg struct {
 			ID     int    `json:"id"`
@@ -63,6 +68,7 @@ func TestSessionContinuationCodexRecoveryProtocolFixture(t *testing.T) {
 		case "initialized":
 			continue
 		case "thread/read":
+			threadReads++
 			if msg.Params.ThreadID != "recover-thread" || msg.Params.IncludeTurns {
 				t.Fatal("invalid read request")
 			}
@@ -96,6 +102,15 @@ func TestSessionContinuationCodexRecoveryProtocolFixture(t *testing.T) {
 			result = map[string]any{"data": rows, "nextCursor": next}
 		default:
 			t.Fatalf("recovery attempted a non-read operation: %s", msg.Method)
+		}
+		loseProof := (packet.Mode == "proof-thread-first" && msg.Method == "thread/read" && threadReads == 1) ||
+			(packet.Mode == "proof-thread-final" && msg.Method == "thread/read" && threadReads == 2) ||
+			(packet.Mode == "proof-page-first" && msg.Method == "thread/turns/list" && msg.Params.Cursor == "") ||
+			(packet.Mode == "proof-page-final" && msg.Method == "thread/turns/list" && msg.Params.Cursor != "")
+		if loseProof {
+			if err := os.WriteFile(path+".sender-active", []byte("old sender is not retired"), 0600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := out.Encode(map[string]any{"id": msg.ID, "result": result}); err != nil {
 			t.Fatal(err)
@@ -173,7 +188,7 @@ func TestSessionContinuationCodexRecoveryRestoresTerminalHistoryWithoutNativeWri
 			writeContinuationRecoveryPacket(t, path, packet)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			run, got, err := st.reconcileContinuationCodex(ctx, c.token(), lease, plan)
+			run, got, err := st.reconcileContinuationCodex(ctx, c.token(), lease, plan, stoppedContinuationCodexFixture)
 			cleanupContinuationCodexRuntime(t, run)
 			if err != nil {
 				t.Fatal(err)
@@ -207,7 +222,7 @@ func TestSessionContinuationCodexRecoveryRestoresTerminalHistoryWithoutNativeWri
 			if err != nil || string(raw) != "native file stays unchanged\n" {
 				t.Fatal("native history was modified")
 			}
-			if _, _, err := st.reconcileContinuationCodex(ctx, c.token(), lease, plan); err == nil {
+			if _, _, err := st.reconcileContinuationCodex(ctx, c.token(), lease, plan, stoppedContinuationCodexFixture); err == nil {
 				t.Fatal("reused stale recovery")
 			}
 		})
