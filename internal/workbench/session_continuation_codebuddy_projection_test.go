@@ -25,6 +25,22 @@ func continuationCodeBuddyProjectionFixtureRows(id, cwd, mode string) []map[stri
 		{"type": "acp-terminal-state", "id": "terminal", "requestId": "conversation-request", "rootRequestId": "root-request", "stopReason": "end_turn",
 			"providerData": map[string]any{"skipRun": true, "acpTerminalState": true}},
 	}
+	if strings.HasPrefix(mode, "projection-supplement-") {
+		var supplement map[string]any
+		switch strings.TrimPrefix(mode, "projection-supplement-") {
+		case "text":
+			supplement = map[string]any{"title": "Read complete", "content": []map[string]any{{"type": "text", "text": "first\n"}, {"type": "text", "text": "完整正文"}}}
+		case "duplicate":
+			supplement = map[string]any{"content": "whole tool output"}
+		case "empty":
+			supplement = map[string]any{}
+		case "error":
+			supplement = map[string]any{"error": "User declined to enter plan mode"}
+		case "large":
+			supplement = map[string]any{"content": strings.Repeat("完整补充正文\n", 30000)}
+		}
+		rows[3]["providerData"] = map[string]any{"toolResult": supplement}
+	}
 	if mode == "projection-large" {
 		rows[3]["output"] = strings.Repeat("\n完整工具输出 ", 30000)
 	} else if mode == "projection-error" {

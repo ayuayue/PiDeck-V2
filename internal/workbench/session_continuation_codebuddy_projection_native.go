@@ -128,9 +128,6 @@ func appendContinuationCodeBuddyReply(t *turn, r continuationCodeBuddyRecord, ca
 		calls[r.CallID] = &step.Tools[0]
 		t.Tools++
 	case "function_call_result":
-		if continuationCodeBuddyTerminalError(r.ProviderData.ToolResult) != "" {
-			return errors.New("CodeBuddy tool result has unsupported supplemental content")
-		}
 		call := calls[r.CallID]
 		if call == nil || call.Status != chat.Running || (r.Name != "" && r.Name != call.Name) {
 			return errors.New("CodeBuddy tool result has no unique matching call")
@@ -145,11 +142,14 @@ func appendContinuationCodeBuddyReply(t *turn, r continuationCodeBuddyRecord, ca
 		default:
 			return errors.New("CodeBuddy tool result is not terminal")
 		}
-		output, err := continuationCodeBuddyText(r.Output, "text")
+		output, isError, err := continuationCodeBuddyToolOutput(r)
 		if err != nil {
 			return err
 		}
-		call.Output, call.Status, call.IsError = output, status, status != chat.Completed
+		if isError && status == chat.Completed {
+			status = chat.Failed
+		}
+		call.Output, call.Status, call.IsError = output, status, isError || status != chat.Completed
 		call.DurationMs = step.Start.Sub(call.Start).Milliseconds()
 		if call.DurationMs < 0 {
 			return errors.New("CodeBuddy tool result predates its call")

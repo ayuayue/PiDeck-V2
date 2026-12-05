@@ -1,6 +1,6 @@
 # 同一会话跨 Agent 后端切换方案
 
-状态：实现中。元数据、分段历史投影、普通会话只读加载及待处理事务核验、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查、旧 pi 原生历史首次接入逻辑分段，以及 pi 压缩/编辑后的只读模型上下文投影及其与完整 journal 核对后的交接生成、已有压缩/编辑/扩展上下文的首次导入、当前 pi 分段原生追加历史的同步、全新 pi 目标的内部启动绑定、一次投递的原生请求确认、确认后终态投影及显式离线原生历史核对，并在 pi 启动及发送前检查当前模型的图片能力声明，另已提供 CodeBuddy 启动作用域冻结、私有 ACP 新建与原生新文件绑定、独占输入围栏、一次投递传输原语、领域发送、原生用户请求确认、匹配原生终态后的完整显示投影、显式离线原生核对，以及持有运行句柄时的发送器退役与退出证明、显式权限处理器下的 CodeBuddy 请求/选项核验与专用回复通道；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
+状态：实现中。元数据、分段历史投影、普通会话只读加载及待处理事务核验、历史交接包生成、持久化切换状态机、跨进程写锁与发送许可原语已落地，并已接入 Codex 内部启动与事务发送适配器、启动 home 作用域、源文件变化检查、源会话图内占用、确认后终态回复投影，以及 Codex 原生历史核对与缺失投影补齐、pi RPC 输入预留与前台状态严查、旧 pi 原生历史首次接入逻辑分段，以及 pi 压缩/编辑后的只读模型上下文投影及其与完整 journal 核对后的交接生成、已有压缩/编辑/扩展上下文的首次导入、当前 pi 分段原生追加历史的同步、全新 pi 目标的内部启动绑定、一次投递的原生请求确认、确认后终态投影及显式离线原生历史核对，并在 pi 启动及发送前检查当前模型的图片能力声明，另已提供 CodeBuddy 启动作用域冻结、私有 ACP 新建与原生新文件绑定、独占输入围栏、一次投递传输原语、领域发送、原生用户请求确认、匹配原生终态后的完整显示投影、显式离线原生核对，以及持有运行句柄时的发送器退役与退出证明、显式权限处理器下的 CodeBuddy 请求/选项核验与专用回复通道，以及原生工具补充文本和错误的显示投影；普通切换发送调用方、pi/CodeBuddy 完整适配和 UI 尚未接通，跨后端切换功能尚未开放。后续按本方案逐单元实现与验收。
 
 目标场景：在一个普通 PiDeck 会话中先使用 pi，几轮后切到原生 Codex 或 CodeBuddy，再切回 pi；始终保留同一个会话入口、标签页和时间线。重新启动后继续通过普通会话入口加载，保留现有父子会话及多 Agent 会话的组织方式。各 Agent 的原生客户端仍能发现并恢复自己执行过的原生会话。
 
@@ -359,7 +359,9 @@ CodeBuddy 空会话可能只创建零字节文件，或仅写 `session-meta`；�
 
 [`session_continuation_codebuddy_projection.go`](../internal/workbench/session_continuation_codebuddy_projection.go) 与 [`session_continuation_codebuddy_projection_native.go`](../internal/workbench/session_continuation_codebuddy_projection_native.go) 已接入该私有句柄的 `complete`。必须仍持有同一 writer、输入所有者和代次，并保有本轮实际收到的 ACP 结束原因；仅扫描到用户请求或仅收到 ACP 响应都不足以清除 pending。原生文件必须包含唯一匹配用户 entry、请求身份连续的线性父记录链，以及末尾匹配 `requestId`、`rootRequestId`、父记录、时间及 `stopReason` 的 `acp-terminal-state`，其 `skipRun/acpTerminalState` 标记须完整。该终态字段依据缓存 CodeBuddy 2.188.1 的 `createAcpTerminalStateItem` 静态定义实现，尚未证明当前真实 CLI 在对应调用路径必定按此格式落盘；缺少或不同格式时保留 accepted，等待后续明确兼容与恢复，不能自行补造结束事实。
 
-已识别格式会保留原用户请求和全部原图、逐条助手文本/思考、完整工具参数和结果、模型、开始/结束时间、取消状态及原生错误结构。文本支持原生字符串、单个文本块及有序文本块；大输出沿现有 journal/blob 路径保存，不用普通预览的截断转换器。未知记录/内容、额外注入、工具结果无对应调用、重复/未完成工具、分支/外来归属、终态后新增工作均拒绝保存。工具图片、多模态结果和 `providerData.toolResult` 补充内容尚未转换，出现时同样保留 accepted 并明确报错，不能丢弃后宣称完整。`session-meta/ai-title` 只作为身份已核验的非对话元数据，不生成额外用户轮次；本单元不汇总用量/费用。
+已识别格式会保留原用户请求和全部原图、逐条助手文本/思考、完整工具参数和结果、模型、开始/结束时间、取消状态及原生错误结构。文本支持原生字符串、单个文本块及有序文本块；大输出沿现有 journal/blob 路径保存，不用普通预览的截断转换器。未知记录/内容、额外注入、工具结果无对应调用、重复/未完成工具、分支/外来归属、终态后新增工作均拒绝保存。工具图片、多模态结果及未知结构的 `providerData.toolResult` 补充内容尚未转换，出现时同样保留 accepted 并明确报错，不能丢弃后宣称完整。`session-meta/ai-title` 只作为身份已核验的非对话元数据，不生成额外用户轮次；本单元不汇总用量/费用。
+
+[`session_continuation_codebuddy_projection_tool.go`](../internal/workbench/session_continuation_codebuddy_projection_tool.go) 已识别 `providerData.toolResult` 中的纯文本 `title/content/error`。先完整保留主输出，再按字段顺序附加非空且不等于主输出的全文，并标明原生字段来源；相同正文不重复。`content` 可为原字符串、有序文本块或序列化文本块数组，文本块只接受明确的 `type: text` 和非 null 文本；序列化图片/blob 引用数组不能当作普通文本保存。未知字段、结构化错误、工具元数据及混合多模态仍拒绝。非空补充错误保留原文并把原本 completed 的工具标为 failed，不改写已有失败/取消状态，也不替代原生轮次终态。大补充文本沿现有 blob/journal 完整保存；显式离线核对与保存重试复用相同转换，不生成新的原生输入。此格式依据缓存 CodeBuddy 2.188.1 的静态定义与临时文件测试，仍需真实版本验收。
 
 保存时复用逐帧/逐 blob 的 journal 前缀核对，先同步完整显示快照，再保存分段引用、completed 与清除 pending；保存前后重查原生文件观察及输入所有权。已同步快照可在同一活句柄下重试补齐元数据，不重复行、不重新发送。冲突快照、半写 journal、额外行或缺失 blob 均保留现场报错，不覆盖修复；任一步失败保留最后可确认的事务状态。此入口不改写原生文件、不恢复/启动进程、不释放双侧 writer；进程退出后的显式核对另见下文，普通启动恢复尚未接入。
 
@@ -550,6 +552,8 @@ CodeBuddy 显式离线核对单元新增验证：`go test ./internal/workbench -
 CodeBuddy 活句柄退出证明单元新增验证：两批串行正常包测试 `^TestSessionContinuationCodeBuddy(Projection|Receipt|Recovery|Retirement)` 与 `^TestSessionContinuationCodeBuddy(Plan|Startup|Send|Input|ProjectEncoding)` 分别通过 146 项与 123 项，共 269 项、跳过 3 项、失败 0 项，依赖与桌面构建约束 2 项通过。新增 8 个通过项覆盖进程已退出但发送活动尚未结束、活动已结束但进程仍存活、退役超时后永久拒绝新发送/终态保存、等待结束后重复退役、调用前取消、nil 句柄以及真实发送函数在零字节/部分写入时被退役打断；错误保留 delivery_unknown、双侧 writer 和原生证据，缺少原生 receipt 时不能补成完成。既有独立测试进程的实际退出后恢复用例改为使用生产 `retire` / `senderStopped`，验证重开历史保存且既有 prompt 仍只有一次。3 个符号链接用例仍因 Windows `A required privilege is not held by the client.` 跳过。未运行真实 CLI/模型或全仓构建；不证明孤立进程、所有进程后代或普通启动恢复调度已验收，普通切换入口仍关闭。
 
 CodeBuddy 权限通道单元新增验证：三批串行正常包测试覆盖 `TestSessionContinuationACP` 及原有 ACP 传输调用方、`^TestSessionContinuationCodeBuddy(Projection|Receipt|Recovery|Retirement|Permission)` 和 `^TestSessionContinuationCodeBuddy(Plan|Startup|Send|Input|ProjectEncoding)`，分别通过 88、151、123 项，共 362 项、跳过 3 项、失败 0 项；依赖与桌面构建约束 2 项通过。本轮新增 37 个通过项覆盖允许/拒绝/取消、多个顺序权限、缺少或非法身份/工具/选项、请求重放及数量上限、未决期间终止/并发请求、处理器错误/改写选项、取消/断线/外来消息/退役后迟到回调、响应阻塞与短写不补写，以及同步撤销输入后管道尚未关闭的窗口。独立绝对路径测试进程核对权限发生前已有 durable sending，三种明确决定后仍按原生 receipt 和完整终态保存普通历史；另验证真实进程退役可排空发送活动、保留 delivery_unknown 和 writer，迟到批准不能写回且 prompt 仍只有一次。3 个既有符号链接用例仍因 Windows `A required privilege is not held by the client.` 跳过。未运行真实 CLI/模型或全仓构建，未验收普通 UI 绑定、CodeBuddy 当前真实版本格式/原生列表与恢复、工具多模态或孤立进程恢复；普通切换入口继续关闭。
+
+CodeBuddy 文本工具补充投影单元新增验证：两批串行正常包测试 `^TestSessionContinuationCodeBuddy(Projection|Receipt|Recovery|Retirement|Permission)` 与 `^TestSessionContinuationCodeBuddy(Plan|Startup|Send|Input|ProjectEncoding)` 分别通过 182 项与 123 项，共 305 项、跳过 3 项、失败 0 项；依赖与桌面构建约束 2 项通过。本轮新增 31 个通过项，先复现已确认请求因纯文本补充被拒绝保存，再覆盖标题/有序正文、重复与空补充、错误状态、大文本 blob、普通历史重开、显式离线核对及快照同步后只补保存。边界测试验证未知字段、非字符串错误、工具元数据、图片/blob/混合块和不完整文本块均保留 accepted 与 pending，不能丢弃内容或改写原生记录；成功及重试均不追加 prompt。3 个既有符号链接用例仍因 Windows `A required privilege is not held by the client.` 跳过。未运行真实 CLI/模型或全仓构建；不证明工具多模态、当前真实版本格式、原生列表/恢复或普通切换已验收，普通入口继续关闭。
 
 ## 9. 最终验收
 
