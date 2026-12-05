@@ -1,0 +1,407 @@
+diff --git a/packages/coding-agent/src/core/settings-manager.ts b/packages/coding-agent/src/core/settings-manager.ts
+index 2505bb03279894f6eeaa2f977a84ee9f67b5d785..0f508ee8571b97c69b8d70545b376990fbc497fc 100644
+--- a/packages/coding-agent/src/core/settings-manager.ts
++++ b/packages/coding-agent/src/core/settings-manager.ts
+@@ -11,0 +12 @@ import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dis
++import type { SessionWorkHandle, SessionWorkOwner } from "./session-work.ts";
+@@ -286,0 +288,2 @@ export class SettingsManager {
++	private readonly writeWorkOwners = new Set<SessionWorkOwner>();
++	private readonly pendingWriteWork = new Set<Map<SessionWorkOwner, SessionWorkHandle>>();
+@@ -591,0 +595,22 @@ export class SettingsManager {
++	/** Observe queued and future writes; detaching never releases already accepted work. */
++	observeWriteWork(owner: SessionWorkOwner): () => void {
++		if (this.writeWorkOwners.has(owner)) throw new Error("Settings write work already has this owner");
++		const adopted = new Map<Map<SessionWorkOwner, SessionWorkHandle>, SessionWorkHandle>();
++		try {
++			for (const pending of this.pendingWriteWork) {
++				if (!pending.has(owner)) adopted.set(pending, owner.begin("task"));
++			}
++		} catch (error) {
++			for (const work of adopted.values()) work.finish();
++			throw error;
++		}
++		for (const [pending, work] of adopted) pending.set(owner, work);
++		this.writeWorkOwners.add(owner);
++		let subscribed = true;
++		return () => {
++			if (!subscribed) return;
++			subscribed = false;
++			this.writeWorkOwners.delete(owner);
++		};
++	}
++
+@@ -592,0 +618,8 @@ export class SettingsManager {
++		const pending = new Map<SessionWorkOwner, SessionWorkHandle>();
++		try {
++			for (const owner of this.writeWorkOwners) pending.set(owner, owner.begin("task"));
++		} catch (error) {
++			for (const work of pending.values()) work.finish();
++			throw error;
++		}
++		this.pendingWriteWork.add(pending);
+@@ -602,0 +636,4 @@ export class SettingsManager {
++			})
++			.finally(() => {
++				this.pendingWriteWork.delete(pending);
++				for (const work of pending.values()) work.finish();
+diff --git a/packages/coding-agent/test/settings-write-work.test.ts b/packages/coding-agent/test/settings-write-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4433f8fef2cdbcff6b1024e9f514f09159fd3440
+--- /dev/null
++++ b/packages/coding-agent/test/settings-write-work.test.ts
+@@ -0,0 +1,355 @@
++import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { SessionWorkCoordinator, type SessionWorkOwner } from "../src/core/session-work.ts";
++import { SettingsManager, type SettingsScope, type SettingsStorage } from "../src/core/settings-manager.ts";
++
++function createOwner(id = "session") {
++	const coordinator = new SessionWorkCoordinator(() => ({
++		sessionId: id,
++		sessionFile: `${id}.jsonl`,
++		generation: "generation",
++		foregroundIdle: true,
++	}));
++	return { coordinator, owner: coordinator.registerOwner("settings-writes", "managed") };
++}
++
++function createSettings() {
++	const content: Partial<Record<SettingsScope, string>> = {};
++	const writes: SettingsScope[] = [];
++	const hooks = { onLock: (_scope: SettingsScope): void => {} };
++	const storage: SettingsStorage = {
++		withLock(scope, update) {
++			hooks.onLock(scope);
++			const next = update(content[scope]);
++			if (next !== undefined) {
++				content[scope] = next;
++				writes.push(scope);
++			}
++		},
++	};
++	return { manager: SettingsManager.fromStorage(storage), content, writes, hooks };
++}
++
++describe("SettingsManager shared write work", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	it("owns both scopes before scheduling and until each storage call actually exits", async () => {
++		const { manager, hooks, writes, content } = createSettings();
++		const { coordinator, owner } = createOwner();
++		manager.observeWriteWork(owner);
++		const counts: Array<[SettingsScope, number]> = [];
++		hooks.onLock = (scope) => counts.push([scope, coordinator.snapshot().task]);
++		expect(manager.setTheme("dark")).toBeUndefined();
++		expect(manager.setProjectExtensionPaths(["project-extension.ts"])).toBeUndefined();
++		expect(writes).toEqual([]);
++		expect(coordinator.snapshot().task).toBe(2);
++		expect(() => coordinator.freeze()).toThrow("Session work is busy");
++		await manager.flush();
++		expect(counts).toEqual([
++			["global", 2],
++			["project", 1],
++		]);
++		expect(writes).toEqual(["global", "project"]);
++		expect(JSON.parse(content.global!)).toMatchObject({ theme: "dark" });
++		expect(JSON.parse(content.project!)).toMatchObject({ extensions: ["project-extension.ts"] });
++		expect(coordinator.snapshot().task).toBe(0);
++		const credential = coordinator.freeze();
++		coordinator.validate(credential);
++		coordinator.release(credential);
++	});
++
++	it("adopts all already queued writes and rejects a duplicate subscription", async () => {
++		const { manager, writes } = createSettings();
++		manager.setTheme("dark");
++		manager.setRetryEnabled(false);
++		const { coordinator, owner } = createOwner();
++		manager.observeWriteWork(owner);
++		expect(coordinator.snapshot().task).toBe(2);
++		expect(() => manager.observeWriteWork(owner)).toThrow("already has this owner");
++		expect(coordinator.snapshot().task).toBe(2);
++		await manager.flush();
++		expect(writes).toHaveLength(2);
++		expect(coordinator.snapshot().task).toBe(0);
++	});
++
++	it("keeps detached and closed owners until accepted writes finish, without poisoning later writers", async () => {
++		const { manager, hooks } = createSettings();
++		const first = createOwner("first");
++		const detach = manager.observeWriteWork(first.owner);
++		manager.setTheme("dark");
++		first.coordinator.close();
++		detach();
++		detach();
++		expect(first.coordinator.snapshot().task).toBe(1);
++		const second = createOwner("second");
++		manager.observeWriteWork(second.owner);
++		manager.setRetryEnabled(false);
++		expect(first.coordinator.snapshot().task).toBe(1);
++		expect(second.coordinator.snapshot().task).toBe(2);
++		const counts: number[][] = [];
++		hooks.onLock = () => counts.push([first.coordinator.snapshot().task, second.coordinator.snapshot().task]);
++		await manager.flush();
++		expect(counts).toEqual([
++			[1, 2],
++			[0, 1],
++		]);
++		expect(first.coordinator.snapshot().task).toBe(0);
++		expect(second.coordinator.snapshot().task).toBe(0);
++	});
++
++	it("rolls back new handles if any subscriber denies enqueue, preserving original partial memory updates", async () => {
++		const { manager, writes } = createSettings();
++		const first = createOwner("first");
++		const second = createOwner("second");
++		manager.observeWriteWork(first.owner);
++		const detach = manager.observeWriteWork(second.owner);
++		second.coordinator.close();
++		expect(() => manager.setTheme("changed in memory")).toThrow("Session work admission is closed");
++		expect(manager.getTheme()).toBe("changed in memory");
++		expect(first.coordinator.snapshot().task).toBe(0);
++		expect(second.coordinator.snapshot().task).toBe(0);
++		await manager.flush();
++		expect(writes).toEqual([]);
++		expect(manager.drainErrors()).toEqual([]);
++		detach();
++		manager.setTheme("retry explicitly");
++		expect(first.coordinator.snapshot().task).toBe(1);
++		await manager.flush();
++		expect(writes).toEqual(["global"]);
++	});
++
++	it("does not release older accepted writes when a later enqueue is rejected", async () => {
++		const { manager, writes } = createSettings();
++		const first = createOwner("first");
++		const second = createOwner("second");
++		manager.observeWriteWork(first.owner);
++		manager.observeWriteWork(second.owner);
++		manager.setTheme("accepted");
++		second.coordinator.close();
++		expect(() => manager.setRetryEnabled(false)).toThrow("Session work admission is closed");
++		expect(first.coordinator.snapshot().task).toBe(1);
++		expect(second.coordinator.snapshot().task).toBe(1);
++		await manager.flush();
++		expect(writes).toEqual(["global"]);
++		expect(first.coordinator.snapshot().task).toBe(0);
++		expect(second.coordinator.snapshot().task).toBe(0);
++	});
++
++	it("preserves retained handles when reattachment fails on a later unobserved write", async () => {
++		const { manager, writes } = createSettings();
++		const { coordinator, owner } = createOwner();
++		const detach = manager.observeWriteWork(owner);
++		manager.setTheme("accepted");
++		detach();
++		coordinator.close();
++		manager.setRetryEnabled(false);
++		expect(() => manager.observeWriteWork(owner)).toThrow("Session work admission is closed");
++		expect(coordinator.snapshot().task).toBe(1);
++		manager.setTheme("still detached");
++		await manager.flush();
++		expect(writes).toHaveLength(3);
++		expect(coordinator.snapshot().task).toBe(0);
++	});
++
++	it("owns a real file write after close until the storage operation has completed", async () => {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-settings-write-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const agentDir = join(cwd, "agent");
++		const manager = SettingsManager.create(cwd, agentDir);
++		const { coordinator, owner } = createOwner();
++		const detach = manager.observeWriteWork(owner);
++		manager.setTheme("saved theme");
++		coordinator.close();
++		detach();
++		expect(coordinator.snapshot().task).toBe(1);
++		expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
++		await manager.flush();
++		expect(JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf8"))).toMatchObject({ theme: "saved theme" });
++		expect(coordinator.snapshot().task).toBe(0);
++		expect(manager.drainErrors()).toEqual([]);
++	});
++
++	it("atomically rolls back failed adoption and allows an explicit retry", async () => {
++		const { manager } = createSettings();
++		manager.setTheme("dark");
++		manager.setRetryEnabled(false);
++		const { coordinator, owner } = createOwner();
++		let attempts = 0;
++		let fail = true;
++		const subscriber: SessionWorkOwner = {
++			begin(kind) {
++				if (++attempts === 2 && fail) throw new Error("adoption refused");
++				return owner.begin(kind);
++			},
++			setCoverage: (coverage) => owner.setCoverage(coverage),
++		};
++		expect(() => manager.observeWriteWork(subscriber)).toThrow("adoption refused");
++		expect(coordinator.snapshot().task).toBe(0);
++		fail = false;
++		manager.observeWriteWork(subscriber);
++		expect(coordinator.snapshot().task).toBe(2);
++		await manager.flush();
++		expect(coordinator.snapshot().task).toBe(0);
++	});
++
++	it("reattaches the same owner without overwriting retained handles or letting an old detacher remove it", async () => {
++		const { manager } = createSettings();
++		const { coordinator, owner } = createOwner();
++		const oldDetach = manager.observeWriteWork(owner);
++		manager.setTheme("dark");
++		oldDetach();
++		const detach = manager.observeWriteWork(owner);
++		expect(coordinator.snapshot().task).toBe(1);
++		oldDetach();
++		manager.setRetryEnabled(false);
++		expect(coordinator.snapshot().task).toBe(2);
++		await manager.flush();
++		expect(coordinator.snapshot().task).toBe(0);
++		detach();
++	});
++
++	it("adopts a currently executing write and the remaining queue during a storage callback", async () => {
++		const { manager, hooks } = createSettings();
++		manager.setTheme("dark");
++		manager.setRetryEnabled(false);
++		const { coordinator, owner } = createOwner();
++		const counts: number[] = [];
++		let first = true;
++		hooks.onLock = () => {
++			if (first) {
++				first = false;
++				const detach = manager.observeWriteWork(owner);
++				counts.push(coordinator.snapshot().task);
++				detach();
++			}
++			counts.push(coordinator.snapshot().task);
++		};
++		await manager.flush();
++		expect(counts).toEqual([2, 2, 1]);
++		expect(coordinator.snapshot().task).toBe(0);
++	});
++
++	it("retains ownership through the original error conversion and preserves flush and drainErrors semantics", async () => {
++		const { manager, hooks, writes } = createSettings();
++		const { coordinator, owner } = createOwner();
++		manager.observeWriteWork(owner);
++		const counts: number[] = [];
++		hooks.onLock = () => {
++			throw {
++				toString: () => {
++					counts.push(coordinator.snapshot().task);
++					return "storage failed";
++				},
++			};
++		};
++		manager.setTheme("dark");
++		await expect(manager.flush()).resolves.toBeUndefined();
++		expect(counts).toEqual([1]);
++		expect(writes).toEqual([]);
++		expect(coordinator.snapshot().task).toBe(0);
++		const errors = manager.drainErrors();
++		expect(errors).toHaveLength(1);
++		expect(errors[0]!.scope).toBe("global");
++		expect(errors[0]!.error.message).toBe("storage failed");
++		expect(manager.drainErrors()).toEqual([]);
++		hooks.onLock = () => {};
++		manager.setTheme("explicit retry");
++		await manager.flush();
++		expect(writes).toEqual(["global"]);
++	});
++
++	it("releases work even if the original error conversion itself throws", async () => {
++		const { manager, hooks } = createSettings();
++		const { coordinator, owner } = createOwner();
++		manager.observeWriteWork(owner);
++		const counts: number[] = [];
++		hooks.onLock = () => {
++			throw {
++				toString: () => {
++					counts.push(coordinator.snapshot().task);
++					throw new Error("conversion failed");
++				},
++			};
++		};
++		manager.setTheme("dark");
++		await expect(manager.flush()).rejects.toThrow("conversion failed");
++		expect(counts).toEqual([1]);
++		expect(coordinator.snapshot().task).toBe(0);
++	});
++
++	it("holds queued project work until a trust-revocation failure has been recorded", async () => {
++		const { manager, writes } = createSettings();
++		const { coordinator, owner } = createOwner();
++		manager.observeWriteWork(owner);
++		manager.setProjectExtensionPaths(["extension.ts"]);
++		manager.setProjectTrusted(false);
++		expect(coordinator.snapshot().task).toBe(1);
++		await manager.flush();
++		expect(writes).toEqual([]);
++		expect(manager.drainErrors()).toMatchObject([{ scope: "project", error: expect.any(Error) }]);
++		expect(coordinator.snapshot().task).toBe(0);
++	});
++
++	it("rejects writes before scheduling while frozen and keeps the credential valid", async () => {
++		const { manager, writes } = createSettings();
++		const { coordinator, owner } = createOwner();
++		manager.observeWriteWork(owner);
++		const credential = coordinator.freeze();
++		expect(() => manager.setTheme("memory only")).toThrow("Session work admission is closed");
++		expect(manager.getTheme()).toBe("memory only");
++		coordinator.validate(credential);
++		await manager.flush();
++		expect(writes).toEqual([]);
++		coordinator.release(credential);
++		manager.setTheme("retry after release");
++		await manager.flush();
++		expect(writes).toEqual(["global"]);
++	});
++
++	it("does not install a frozen owner after failed adoption", async () => {
++		const { manager, writes } = createSettings();
++		const { coordinator, owner } = createOwner();
++		const credential = coordinator.freeze();
++		manager.setTheme("legacy queue");
++		expect(() => manager.observeWriteWork(owner)).toThrow("Session work admission is closed");
++		manager.setRetryEnabled(false);
++		await manager.flush();
++		expect(writes).toHaveLength(2);
++		coordinator.validate(credential);
++		coordinator.release(credential);
++		manager.observeWriteWork(owner);
++		manager.setTheme("observed queue");
++		expect(coordinator.snapshot().task).toBe(1);
++		await manager.flush();
++		expect(coordinator.snapshot().task).toBe(0);
++	});
++
++	it("keeps reentrant later writes owned after an earlier flush snapshot resolves", async () => {
++		const { manager, hooks, writes } = createSettings();
++		const { coordinator, owner } = createOwner();
++		manager.observeWriteWork(owner);
++		const counts: number[] = [];
++		let first = true;
++		hooks.onLock = () => {
++			counts.push(coordinator.snapshot().task);
++			if (first) {
++				first = false;
++				manager.setRetryEnabled(false);
++				counts.push(coordinator.snapshot().task);
++			}
++		};
++		manager.setTheme("dark");
++		await manager.flush();
++		expect(coordinator.snapshot().task).toBe(1);
++		await manager.flush();
++		expect(counts).toEqual([1, 2, 1]);
++		expect(writes).toHaveLength(2);
++		expect(coordinator.snapshot().task).toBe(0);
++	});
++});
