@@ -1,0 +1,232 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 8e5f32c..8615f3a 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -136 +136,6 @@ import {
+-import { SessionWorkCoordinator, type SessionWorkKind, type SessionWorkOwner } from "./session-work.ts";
++import {
++	SessionWorkCoordinator,
++	type SessionWorkHandle,
++	type SessionWorkKind,
++	type SessionWorkOwner,
++} from "./session-work.ts";
+@@ -458,0 +464,2 @@ export class AgentSession {
++	/** Queue removal is not persistence; retain ownership through delivery and append failures. */
++	private readonly _pendingCustomMessageWork = new WeakMap<CustomMessage, SessionWorkHandle>();
+@@ -493,0 +501 @@ export class AgentSession {
++	private readonly _customMessageWork: SessionWorkOwner;
+@@ -569,0 +578 @@ export class AgentSession {
++		this._customMessageWork = this.sessionWork.registerOwner("agent-session-deferred-custom-messages", "managed");
+@@ -1270,0 +1280 @@ export class AgentSession {
++				if (entryId) this._finishPendingCustomMessage(event.message);
+@@ -2603,0 +2614 @@ export class AgentSession {
++			this._pendingCustomMessageWork.set(appMessage, this._customMessageWork.begin("notification"));
+@@ -2621,0 +2633 @@ export class AgentSession {
++			this._pendingCustomMessageWork.set(appMessage, this._customMessageWork.begin("notification"));
+@@ -2627,0 +2640,5 @@ export class AgentSession {
++	private _finishPendingCustomMessage(message: CustomMessage): void {
++		this._pendingCustomMessageWork.get(message)?.finish();
++		this._pendingCustomMessageWork.delete(message);
++	}
++
+@@ -2629 +2646 @@ export class AgentSession {
+-		this.sessionManager.appendCustomMessageEntry(
++		const entryId = this.sessionManager.appendCustomMessageEntry(
+@@ -2634,0 +2652 @@ export class AgentSession {
++		if (entryId) this._finishPendingCustomMessage(appMessage);
+diff --git a/packages/coding-agent/test/agent-session-work.test.ts b/packages/coding-agent/test/agent-session-work.test.ts
+index f5291d7..76a0869 100644
+--- a/packages/coding-agent/test/agent-session-work.test.ts
++++ b/packages/coding-agent/test/agent-session-work.test.ts
+@@ -24 +24 @@ function barrier() {
+-describe("AgentSession native input and run work", () => {
++describe("AgentSession native input, run and deferred custom-message work", () => {
+@@ -32 +32 @@ describe("AgentSession native input and run work", () => {
+-	async function createSession(extension?: ExtensionFactory) {
++	async function createSession(extension?: ExtensionFactory, persist = false) {
+@@ -61 +61 @@ describe("AgentSession native input and run work", () => {
+-			sessionManager: SessionManager.inMemory(cwd),
++			sessionManager: persist ? SessionManager.create(cwd, join(cwd, "sessions")) : SessionManager.inMemory(cwd),
+@@ -341,0 +342,182 @@ describe("AgentSession native input and run work", () => {
++	it("retains identical next-turn messages until native append and ordinary file reload", async () => {
++		const session = await createSession(undefined, true);
++		const message = { customType: "aside", content: "same payload", display: false };
++		await session.sendCustomMessage(message, { deliverAs: "nextTurn" });
++		await session.sendCustomMessage(message, { deliverAs: "nextTurn" });
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 2, backgroundKnown: false });
++		expect(session.sessionWork.snapshot().owners).toContainEqual({
++			id: "agent-session-deferred-custom-messages",
++			coverage: "managed",
++		});
++		session.clearQueue();
++		expect(session.sessionWork.snapshot().notification).toBe(2);
++		const append = session.sessionManager.appendCustomMessageEntry.bind(session.sessionManager);
++		let appends = 0;
++		vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementation((...args) => {
++			expect(session.sessionWork.snapshot().notification).toBe(2 - appends++);
++			return append(...args);
++		});
++		await session.prompt("deliver both");
++		expect(appends).toBe(2);
++		expectNoActiveWork(session);
++		const file = session.sessionFile;
++		if (!file) throw new Error("Expected native session file");
++		const entries = SessionManager.open(file)
++			.getBranch()
++			.filter((entry) => entry.type === "custom_message");
++		expect(entries).toHaveLength(2);
++		expect(entries.every((entry) => entry.content === "same payload")).toBe(true);
++	});
++
++	it("retains a newly queued identical message when the previous message finishes", async () => {
++		const session = await createSession();
++		const message = { customType: "aside", content: "same payload", display: false };
++		await session.sendCustomMessage(message, { deliverAs: "nextTurn" });
++		let queued: Promise<void> | undefined;
++		const unsubscribe = session.subscribe((event) => {
++			if (event.type === "message_end" && event.message.role === "custom" && !queued) {
++				queued = session.sendCustomMessage(message, { deliverAs: "nextTurn" });
++				expect(session.sessionWork.snapshot().notification).toBe(2);
++			}
++		});
++		await session.prompt("first");
++		await queued;
++		unsubscribe();
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, notification: 1 });
++		await session.prompt("second");
++		expectNoActiveWork(session);
++		expect(session.sessionManager.getBranch().filter((entry) => entry.type === "custom_message")).toHaveLength(2);
++	});
++
++	it("keeps a queued message across failed preparation before it is removed from its queue", async () => {
++		const session = await createSession();
++		await session.sendCustomMessage(
++			{ customType: "aside", content: "still queued", display: false },
++			{ deliverAs: "nextTurn" },
++		);
++		vi.spyOn(session.extensionRunner, "emitBeforeAgentStart").mockRejectedValueOnce(new Error("prepare failed"));
++		await expect(session.prompt("first")).rejects.toThrow("prepare failed");
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, notification: 1 });
++		await session.prompt("retry preparation");
++		expectNoActiveWork(session);
++	});
++
++	it("does not lose registration or automatically redeliver when delivery fails after queue removal", async () => {
++		const session = await createSession();
++		await session.sendCustomMessage(
++			{ customType: "aside", content: "not delivered", display: false },
++			{ deliverAs: "nextTurn" },
++		);
++		vi.spyOn(session.agent, "prompt").mockRejectedValueOnce(new Error("delivery failed"));
++		await expect(session.prompt("first")).rejects.toThrow("delivery failed");
++		session.clearQueue();
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, notification: 1 });
++		await session.prompt("unrelated request");
++		expect(session.sessionManager.getBranch().filter((entry) => entry.type === "custom_message")).toHaveLength(0);
++		expect(session.sessionWork.snapshot().notification).toBe(1);
++		expect(() => session.sessionWork.freeze()).toThrow("busy");
++	});
++
++	it("keeps context-only messages registered until native append before public message events", async () => {
++		const entered = barrier();
++		const release = barrier();
++		const session = await createSession((pi) => {
++			pi.on("before_agent_start", async () => {
++				entered.resolve();
++				await release.promise;
++			});
++		});
++		const input = session.prompt("first");
++		await entered.promise;
++		await session.sendCustomMessage(
++			{ customType: "context-only", content: "queued note", display: true },
++			{ triggerTurn: false },
++		);
++		session.clearQueue();
++		expect(session.sessionWork.snapshot().notification).toBe(1);
++		const append = session.sessionManager.appendCustomMessageEntry.bind(session.sessionManager);
++		vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementation((...args) => {
++			expect(session.sessionWork.snapshot().notification).toBe(1);
++			return append(...args);
++		});
++		let events = 0;
++		session.subscribe((event) => {
++			if ((event.type === "message_start" || event.type === "message_end") && event.message.role === "custom") {
++				events++;
++				expect(session.sessionWork.snapshot().notification).toBe(0);
++				expect(session.sessionManager.getBranch().some((entry) => entry.type === "custom_message")).toBe(true);
++			}
++		});
++		release.resolve();
++		await input;
++		expect(events).toBe(2);
++		expectNoActiveWork(session);
++	});
++
++	it.each([1, 2])("retains every unappended context-only notification when append %s fails", async (failAt) => {
++		const entered = barrier();
++		const release = barrier();
++		const session = await createSession((pi) => {
++			pi.on("before_agent_start", async () => {
++				entered.resolve();
++				await release.promise;
++			});
++		});
++		const input = session.prompt("first");
++		await entered.promise;
++		for (let index = 0; index < 3; index++) {
++			await session.sendCustomMessage(
++				{ customType: "context-only", content: `note ${index}`, display: false },
++				{ triggerTurn: false },
++			);
++		}
++		const append = session.sessionManager.appendCustomMessageEntry.bind(session.sessionManager);
++		let calls = 0;
++		vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementation((...args) => {
++			if (++calls === failAt) throw new Error("native append failed");
++			return append(...args);
++		});
++		const rejected = expect(input).rejects.toThrow("native append failed");
++		release.resolve();
++		await rejected;
++		expect(calls).toBe(failAt);
++		session.clearQueue();
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, notification: 4 - failAt });
++		expect(session.sessionManager.getBranch().filter((entry) => entry.type === "custom_message")).toHaveLength(
++			failAt - 1,
++		);
++		expect(() => session.sessionWork.freeze()).toThrow("busy");
++	});
++
++	it("keeps failed next-turn native appends registered after the original run finishes", async () => {
++		const session = await createSession();
++		await session.sendCustomMessage(
++			{ customType: "aside", content: "must persist", display: false },
++			{ deliverAs: "nextTurn" },
++		);
++		const append = vi.spyOn(session.sessionManager, "appendCustomMessageEntry").mockImplementation(() => {
++			expect(session.sessionWork.snapshot().notification).toBe(1);
++			throw new Error("native append failed");
++		});
++		await expect(session.prompt("first")).resolves.toBeUndefined();
++		expect(session.agent.state.errorMessage).toBe("native append failed");
++		expect(append).toHaveBeenCalledTimes(1);
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, notification: 1 });
++		expect(session.sessionManager.getBranch().filter((entry) => entry.type === "custom_message")).toHaveLength(0);
++		expect(() => session.sessionWork.freeze()).toThrow("busy");
++	});
++
++	it("closes admission without clearing accepted notifications or queuing later messages", async () => {
++		const session = await createSession();
++		await session.sendCustomMessage(
++			{ customType: "aside", content: "accepted", display: false },
++			{ deliverAs: "nextTurn" },
++		);
++		session.dispose();
++		session.clearQueue();
++		await expect(
++			session.sendCustomMessage({ customType: "aside", content: "late", display: false }, { deliverAs: "nextTurn" }),
++		).rejects.toThrow("admission is closed");
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1, closed: true });
++	});
++
