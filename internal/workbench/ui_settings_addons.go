@@ -84,7 +84,7 @@ func (a *app) settingsAddons() core.Node {
 				}
 				control = core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4}, Children: controls}
 			}
-			rows = append(rows, setRow(title, desc, control))
+			details := []core.Node{setRow(title, desc, control)}
 			var lines []core.Node
 			meta := pluginSummary(plug)
 			if plug.Author != "" {
@@ -126,8 +126,9 @@ func (a *app) settingsAddons() core.Node {
 					Style: core.Style{FontSize: 10.5}, StyleFunc: ui.Colored(colors.Muted)})
 			}
 			if len(lines) > 0 {
-				rows = append(rows, core.View{Style: core.Style{Padding: core.Edges{Left: 4, Bottom: 4}, Gap: 1}, Children: lines})
+				details = append(details, core.View{Style: core.Style{Padding: core.Edges{Left: 4, Bottom: 4}, Gap: 1}, Children: lines})
 			}
+			rows = append(rows, selectableDetails(core.View{TestID: "plugin-details-" + plug.ID, Style: core.Style{Gap: 2}, Children: details}))
 			if plug.Error == "" && len(plug.Contributes.Settings) > 0 {
 				var settingRows []core.Node
 				for _, st := range plug.Contributes.Settings {

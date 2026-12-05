@@ -74,7 +74,7 @@ func (a *app) settingsPiRuntime() core.Node {
 			if info.PiPath != "" && info.PiError == "" && !info.Probing {
 				rows = append(rows, a.piUpdateSetting(true))
 			}
-			return core.View{Style: core.Style{Gap: 6, MinWidth: core.Pt(0)}, Children: rows}
+			return selectableDetails(core.View{TestID: "pi-runtime-details", Style: core.Style{Gap: 6, MinWidth: core.Pt(0)}, Children: rows})
 		})
 		form := core.Show{When: editing.Get, Then: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Gap: 8, Padding: core.Symmetric(10, 0)}, Children: []core.Node{

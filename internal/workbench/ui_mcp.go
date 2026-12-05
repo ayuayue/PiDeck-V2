@@ -187,7 +187,9 @@ func (a *app) settingsMCP() core.Node {
 					ui.IconButton{Icon: lucide.LogOut, Label: apptext.T("登出"), TestID: "mcp-logout-" + srv.Name, OnPress: func() { a.mcpAuthorize(srv, "logout") }})
 			}
 			control := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: controls}
-			rows = append(rows, setRow(srv.Name+" · "+srv.Scope, help, control))
+			rows = append(rows, selectableDetails(core.View{TestID: "mcp-server-details-" + srv.Name, Children: []core.Node{
+				setRow(srv.Name+" · "+srv.Scope, help, control),
+			}}))
 			if i < len(list)-1 {
 				rows = append(rows, setDivider())
 			}
@@ -201,8 +203,9 @@ func (a *app) settingsMCP() core.Node {
 				core.Text{Content: apptext.T("列表来自 pi mcp list；服务器配置由 pi 保存在 mcp.json 里。"),
 					Style: core.Style{FontSize: 11, LineHeight: 17}, StyleFunc: ui.Colored(colors.Faint)},
 				core.Show{When: func() bool { return a.mcpErr.Get() != "" }, Then: func(cx *core.Scope) core.Node {
-					return core.Text{Content: a.mcpErr.Get(), MaxLines: 3, Style: core.Style{FontSize: 11, LineHeight: 16},
-						StyleFunc: ui.Colored(colors.Danger)}
+					return selectableDetails(core.View{TestID: "mcp-list-error", Children: []core.Node{
+						core.Text{Content: a.mcpErr.Get(), Style: core.Style{FontSize: 11, LineHeight: 16}, StyleFunc: ui.Colored(colors.Danger)},
+					}})
 				}},
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, Margin: core.Edges{Top: 4}}, Children: []core.Node{
 					viewkit.WrappingButton(ui.Button{Text: apptext.T("添加服务器"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "mcp-add",
@@ -283,9 +286,9 @@ func (a *app) mcpDialog() core.Node {
 						return core.Scroll{TestID: "mcp-error-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)},
 							StyleFunc: func() core.Style {
 								return core.Style{MaxHeight: core.Pt(3 * viewkit.PanelLineHeight * core.Points(max(1, cx.Env().FontScale())))}
-							}, Children: []core.Node{core.View{Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset}, MinWidth: core.Pt(0)}, Children: []core.Node{
+							}, Children: []core.Node{selectableDetails(core.View{TestID: "mcp-add-error", Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset}, MinWidth: core.Pt(0)}, Children: []core.Node{
 								core.Text{ContentFunc: a.mcpAddErr.Get, TestID: "mcp-error", Style: core.Style{FontSize: 11, LineHeight: 16}, StyleFunc: ui.Colored(colors.Danger)},
-							}}}}
+							}})}}
 					}},
 					core.View{Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Wrap: core.Wrap, Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
 						viewkit.WrappingButton(ui.Button{Text: apptext.T("取消"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "mcp-cancel",

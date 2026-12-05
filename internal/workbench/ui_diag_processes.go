@@ -196,8 +196,10 @@ func (b *diagProcessBrowser) row(cx *core.Scope, p func() procInfo) core.Node {
 		}},
 		core.Show{When: expanded.Get, Then: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Gap: 4, Padding: core.Edges{Left: 24, Bottom: 4}}, Children: []core.Node{
-				core.Text{ContentFunc: func() string { return diagProcessText(p()) },
-					Style: core.Style{FontSize: 11, LineHeight: 17}, StyleFunc: ui.Colored(colors.Muted)},
+				selectableDetails(core.View{TestID: "diag-process-text-" + id, Children: []core.Node{
+					core.Text{TestID: "diag-process-content-" + id, ContentFunc: func() string { return diagProcessText(p()) },
+						Style: core.Style{FontSize: 11, LineHeight: 17}, StyleFunc: ui.Colored(colors.Muted)},
+				}}),
 				ui.Button{Text: apptext.T("复制"), Variant: ui.ButtonGhost, Size: ui.SizeSmall,
 					Style:   core.Style{AlignSelf: core.AlignStart},
 					OnPress: func() { b.a.copyText(diagProcessText(p()), "进程") }},

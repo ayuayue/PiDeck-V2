@@ -177,32 +177,8 @@ func (a *app) askBody(s *session, ask *extensionAsk, state askUIState, batch boo
 }
 
 func askRequestText(body ...core.Node) core.Node {
-	return core.Func(func(cx *core.Scope) core.Node {
-		var selected string
-		var unbind func()
-		return core.View{Selectable: true, TestID: "ask-request-text",
-			OnTextSelection: func(selection core.TextSelection) {
-				if selected == selection.Text {
-					return
-				}
-				selected = selection.Text
-				if selected == "" {
-					if unbind != nil {
-						unbind()
-						unbind = nil
-					}
-					return
-				}
-				if unbind == nil {
-					unbind = cx.OnKeySequenceWith([]string{"mod+c"}, core.KeyOptions{When: core.KeyNotEditing}, func() { cx.SetClipboard(selected) })
-				}
-				// Windows routes copy shortcuts to a focused input before selected text.
-				if focused := core.FocusedRef(cx); focused != nil {
-					focused.Blur()
-				}
-			},
-			Style: core.Style{Gap: 7, MinWidth: core.Pt(0)}, Children: body}
-	})
+	return selectableDetails(core.View{TestID: "ask-request-text",
+		Style: core.Style{Gap: 7, MinWidth: core.Pt(0)}, Children: body})
 }
 
 func (a *app) askQuestionText(text string) core.Node {
