@@ -1,0 +1,246 @@
+diff --git a/packages/coding-agent/src/core/extensions/loader.ts b/packages/coding-agent/src/core/extensions/loader.ts
+index 34e8479c6d972b1ef94ddb6ed07aff4c6bf8f672..9637207e361045d09a6048cb27f3c817cd516a98 100644
+--- a/packages/coding-agent/src/core/extensions/loader.ts
++++ b/packages/coding-agent/src/core/extensions/loader.ts
+@@ -569,0 +570 @@ function createExtensionAPI(
++				let active = true;
+@@ -572,0 +574 @@ function createExtensionAPI(
++					if (!active || state === "failed") return;
+@@ -588 +590,5 @@ function createExtensionAPI(
+-				const unsubscribe = runtime.trackEventBusSubscription(eventBus.on(channel, reportingHandler));
++				const unsubscribeFromBus = eventBus.on(channel, reportingHandler);
++				const unsubscribe = runtime.trackEventBusSubscription(() => {
++					active = false;
++					unsubscribeFromBus();
++				});
+diff --git a/packages/coding-agent/test/extension-event-retirement-work.test.ts b/packages/coding-agent/test/extension-event-retirement-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f0fad767ef05b01cce5137f450e3f00691c1848
+--- /dev/null
++++ b/packages/coding-agent/test/extension-event-retirement-work.test.ts
+@@ -0,0 +1,184 @@
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { createEventBus, type EventBus } from "../src/core/event-bus.ts";
++import { observeExtensionEventWork } from "../src/core/extensions/event-work.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { SessionWorkCoordinator } from "../src/core/session-work.ts";
++
++function capture(action: () => void): { threw: boolean; error?: unknown } {
++	try {
++		action();
++		return { threw: false };
++	} catch (error) {
++		return { threw: true, error };
++	}
++}
++
++function deferred() {
++	let resolve!: () => void;
++	const promise = new Promise<void>((done) => {
++		resolve = done;
++	});
++	return { promise, resolve };
++}
++
++describe("retired extension event callbacks", () => {
++	const cleanups: Array<() => void> = [];
++	afterEach(() => {
++		for (const cleanup of cleanups.splice(0)) cleanup();
++		vi.restoreAllMocks();
++	});
++
++	function createFixture(failures = new Map<string, unknown>(), onUnsubscribe?: (channel: string) => void) {
++		const bus = createEventBus();
++		cleanups.push(() => bus.clear());
++		const runtime = createExtensionRuntime();
++		const work = new SessionWorkCoordinator(() => ({
++			sessionId: "events",
++			sessionFile: "events.jsonl",
++			generation: "events-generation",
++			foregroundIdle: true,
++		}));
++		work.registerOwner("unverified");
++		observeExtensionEventWork(runtime, work.registerOwner("events", "managed"));
++		const saved = new Map<string, (data: unknown) => void>();
++		const active = new Set<string>();
++		const extensionBus: EventBus = {
++			emit: bus.emit,
++			on(channel, handler) {
++				saved.set(channel, handler);
++				active.add(channel);
++				const unsubscribe = bus.on(channel, handler);
++				return () => {
++					onUnsubscribe?.(channel);
++					if (failures.has(channel)) throw failures.get(channel);
++					unsubscribe();
++					active.delete(channel);
++				};
++			},
++		};
++		const report = vi.fn();
++		runtime.reportError = report;
++		return {
++			bus,
++			runtime,
++			work,
++			active,
++			report,
++			load: (factory: ExtensionFactory) => loadExtensionFromFactory(factory, process.cwd(), extensionBus, runtime),
++			async invoke(channel: string, data: unknown = undefined) {
++				await saved.get(channel)!(data);
++			},
++		};
++	}
++
++	for (const failure of [null, { error: new Error("manual removal failed") }, { error: undefined }]) {
++		it(`ignores a saved callback after manual unsubscribe with ${String(failure?.error)}`, async () => {
++			const fixture = createFixture(failure ? new Map([["old", failure.error]]) : new Map());
++			const received: unknown[] = [];
++			let unsubscribe!: () => void;
++			await fixture.load((pi) => {
++				unsubscribe = pi.events.on("old", (data) => received.push(data));
++			});
++			await fixture.invoke("old", "accepted");
++			expect(received).toEqual(["accepted"]);
++			expect(capture(unsubscribe)).toEqual(failure ? { threw: true, error: failure.error } : { threw: false });
++			expect([...fixture.active]).toEqual(failure ? ["old"] : []);
++			fixture.work.close();
++			await fixture.invoke("old", "saved snapshot");
++			fixture.bus.emit("old", "physical listener");
++			await new Promise<void>((resolve) => setImmediate(resolve));
++			expect(received).toEqual(["accepted"]);
++			expect(fixture.report).not.toHaveBeenCalled();
++			expect(fixture.work.snapshot().task).toBe(0);
++		});
++	}
++
++	for (const error of [new Error("removal failed"), undefined]) {
++		it(`ignores a physically retained callback after runtime invalidation with ${String(error)}`, async () => {
++			const fixture = createFixture(new Map([["old", error]]));
++			const handler = vi.fn();
++			await fixture.load((pi) => {
++				pi.events.on("old", handler);
++			});
++			expect(capture(() => fixture.runtime.invalidate())).toEqual({ threw: true, error });
++			expect([...fixture.active]).toEqual(["old"]);
++			await fixture.invoke("old");
++			expect(handler).not.toHaveBeenCalled();
++			expect(fixture.report).not.toHaveBeenCalled();
++			expect(fixture.work.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++		});
++
++		it(`ignores a physically retained callback after failed loading with ${String(error)}`, async () => {
++			const fixture = createFixture(new Map([["old", error]]));
++			const handler = vi.fn();
++			await expect(
++				fixture.load((pi) => {
++					pi.events.on("old", handler);
++					throw new Error("factory failed");
++				}),
++			).rejects.toBe(error);
++			expect([...fixture.active]).toEqual(["old"]);
++			await fixture.invoke("old");
++			expect(handler).not.toHaveBeenCalled();
++			expect(fixture.report).not.toHaveBeenCalled();
++			expect(() => fixture.runtime.assertActive()).not.toThrow();
++		});
++	}
++
++	it("rejects failed-load callbacks reentered before their individual unsubscribe runs", async () => {
++		const handler = vi.fn();
++		let emit: (() => void) | undefined;
++		const fixture = createFixture(new Map(), (channel) => {
++			if (channel === "first") emit?.();
++		});
++		emit = () => fixture.bus.emit("last", "cleanup reentry");
++		await expect(
++			fixture.load((pi) => {
++				pi.events.on("first", () => {});
++				pi.events.on("last", handler);
++				throw new Error("factory failed");
++			}),
++		).rejects.toThrow("factory failed");
++		await new Promise<void>((resolve) => setImmediate(resolve));
++		expect(handler).not.toHaveBeenCalled();
++		expect(fixture.report).not.toHaveBeenCalled();
++		expect([...fixture.active]).toEqual([]);
++	});
++
++	for (const fails of [false, true]) {
++		it(`holds an accepted callback until its actual exit, including error reporting ${fails}`, async () => {
++			const fixture = createFixture();
++			const pending = deferred();
++			const counts: number[] = [];
++			let unsubscribe!: () => void;
++			await fixture.load((pi) => {
++				unsubscribe = pi.events.on("old", async () => {
++					counts.push(fixture.work.snapshot().task);
++					await pending.promise;
++					counts.push(fixture.work.snapshot().task);
++					if (fails) throw new Error("accepted callback failed");
++				});
++			});
++			fixture.report.mockImplementation(() => counts.push(fixture.work.snapshot().task));
++			const operation = fixture.invoke("old");
++			try {
++				expect(counts).toEqual([1]);
++				unsubscribe();
++				fixture.runtime.invalidate();
++				fixture.work.close();
++				await fixture.invoke("old");
++				expect(fixture.work.snapshot().task).toBe(1);
++				expect(fixture.report).not.toHaveBeenCalled();
++			} finally {
++				pending.resolve();
++				await operation;
++			}
++			expect(counts).toEqual(fails ? [1, 1, 1] : [1, 1]);
++			expect(fixture.report).toHaveBeenCalledTimes(fails ? 1 : 0);
++			if (fails)
++				expect(fixture.report).toHaveBeenCalledWith(expect.objectContaining({ error: "accepted callback failed" }));
++			expect(fixture.work.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++		});
++	}
++});
+diff --git a/packages/coding-agent/test/extension-event-work.test.ts b/packages/coding-agent/test/extension-event-work.test.ts
+index 86aec6bb98a3684ddc585434c5e2e7fafd5f37fb..324758e1dec9df431d70847fd2eeb3925034f5e2 100644
+--- a/packages/coding-agent/test/extension-event-work.test.ts
++++ b/packages/coding-agent/test/extension-event-work.test.ts
+@@ -329,2 +329 @@ describe("extension event callback work", () => {
+-	it("preserves event-emitter snapshot delivery when an earlier listener invalidates the runtime", async () => {
+-		const pending = deferred();
++	it("ignores an event-emitter snapshot after an earlier listener unsubscribes the runtime", async () => {
+@@ -332,6 +331,5 @@ describe("extension event callback work", () => {
+-		bus.on("work", () => runtimes[0].invalidate());
+-		const counts: number[] = [];
+-		apis[0].events.on("work", async () => {
+-			counts.push(session.sessionWork.snapshot().task);
+-			await pending.promise;
+-		});
++		const host = vi.fn(() => runtimes[0].invalidate());
++		bus.on("work", host);
++		const handler = vi.fn();
++		const report = vi.spyOn(runtimes[0], "reportError");
++		apis[0].events.on("work", handler);
+@@ -339,2 +336,0 @@ describe("extension event callback work", () => {
+-		expect(counts).toEqual([1]);
+-		pending.resolve();
+@@ -341,0 +338,3 @@ describe("extension event callback work", () => {
++		expect(handler).not.toHaveBeenCalled();
++		expect(host).toHaveBeenCalledOnce();
++		expect(report).not.toHaveBeenCalled();
+diff --git a/packages/coding-agent/test/extension-load-discard-cleanup.test.ts b/packages/coding-agent/test/extension-load-discard-cleanup.test.ts
+index d20b988f640c4fc469ad2b28925ee601c4d3e8b8..e48f935ec6defe6810418c8bb7f3a8375cb4de72 100644
+--- a/packages/coding-agent/test/extension-load-discard-cleanup.test.ts
++++ b/packages/coding-agent/test/extension-load-discard-cleanup.test.ts
+@@ -179 +179 @@ describe("failed extension load subscription cleanup", () => {
+-			expect(fixture.received).toEqual(["first"]);
++			expect(fixture.received).toEqual([]);
+diff --git a/packages/coding-agent/test/extension-runtime-invalidation-cleanup.test.ts b/packages/coding-agent/test/extension-runtime-invalidation-cleanup.test.ts
+index 49c69f9515ba2203b6dc82d15f36b6fd6fb0a482..15a69a760cb097278c64ec31d13fb1470d7d33d6 100644
+--- a/packages/coding-agent/test/extension-runtime-invalidation-cleanup.test.ts
++++ b/packages/coding-agent/test/extension-runtime-invalidation-cleanup.test.ts
+@@ -136 +136 @@ describe("extension runtime invalidation subscription cleanup", () => {
+-			expect(fixture.received).toEqual(["first"]);
++			expect(fixture.received).toEqual([]);
