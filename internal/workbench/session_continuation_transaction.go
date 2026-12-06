@@ -142,12 +142,16 @@ func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSw
 // Native delivery must enter sending through claimContinuationSend, which
 // checks its live writer lease and the source adapter's current idle evidence.
 // Only a positive native acknowledgement may resolve delivery_unknown.
+// Completing the handoff belongs to the target adapter's terminal projection.
 func (s *store) advanceContinuationSwitch(ctx context.Context, token continuationSwitchToken, phase continuationHandoffPhase, nativeTurnID string) (continuationSwitch, error) {
 	c, root, release, err := s.lockContinuationSwitch(ctx, token)
 	if err != nil {
 		return c, err
 	}
 	defer release()
+	if phase == continuationCompleted {
+		return c, errContinuationTerminalEvidence
+	}
 	if phase == continuationTargetReady || phase == continuationSending || c.Handoff.Phase == phase {
 		return c, errContinuationPhase
 	}

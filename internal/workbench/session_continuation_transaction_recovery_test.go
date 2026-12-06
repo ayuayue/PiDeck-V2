@@ -70,8 +70,8 @@ func TestSessionContinuationSwitchRecoveryDoesNotAssumeSenderStopped(t *testing.
 	}
 }
 
-func TestSessionContinuationSwitchRecoversEveryInterruptedMetadataCommit(t *testing.T) {
-	for _, phase := range []continuationHandoffPhase{continuationPrepared, continuationFailed, continuationCompleted} {
+func TestSessionContinuationSwitchRecoversInterruptedMetadataCommit(t *testing.T) {
+	for _, phase := range []continuationHandoffPhase{continuationPrepared, continuationFailed} {
 		t.Run(string(phase), func(t *testing.T) {
 			st, c, segment := continuationSwitchFixture(t)
 			var err error
@@ -83,11 +83,7 @@ func TestSessionContinuationSwitchRecoversEveryInterruptedMetadataCommit(t *test
 				c.Manifest, err = st.saveSessionContinuation(m)
 			} else {
 				c = mustBindContinuationSwitch(t, st, c, segment)
-				if phase == continuationCompleted {
-					c = mustAdvanceContinuationSwitch(t, st, c, continuationSending, "")
-					c = mustAdvanceContinuationSwitch(t, st, c, continuationAccepted, "ack")
-				}
-				// Crash after terminal handoff, before clearing pending/rollback.
+				// Crash after persisting failure, before clearing pending and restoring the source.
 				h := c.Handoff
 				h.Phase = phase
 				c.Handoff, err = st.saveSessionHandoff(h)
@@ -112,15 +108,39 @@ func TestSessionContinuationSwitchRecoversEveryInterruptedMetadataCommit(t *test
 				if got.Manifest.ActiveSegmentID != c.Handoff.SourceSegmentID || got.Manifest.PendingHandoffID != "" {
 					t.Fatalf("failed cleanup = %+v", got)
 				}
-			case continuationCompleted:
-				if got.Manifest.ActiveSegmentID != segment.ID || got.Manifest.PendingHandoffID != "" || got.Handoff.NativeTurnID != "ack" {
-					t.Fatalf("completed cleanup = %+v", got)
-				}
 			}
 			if len(got.Manifest.Segments) != 2 || !sameContinuationHandoffPayload(got.Handoff, c.Handoff) {
 				t.Fatal("recovery discarded a native binding or frozen request")
 			}
 		})
+	}
+}
+
+func TestSessionContinuationSwitchCompletedRecoveryRequiresNativeProjection(t *testing.T) {
+	st, c, segment := continuationSwitchFixture(t)
+	c = mustBindContinuationSwitch(t, st, c, segment)
+	c = mustAdvanceContinuationSwitch(t, st, c, continuationSending, "")
+	c = mustAdvanceContinuationSwitch(t, st, c, continuationAccepted, "ack")
+	// Simulate a completed record with a pending manifest but no terminal journal.
+	h := c.Handoff
+	h.Phase = continuationCompleted
+	var err error
+	c.Handoff, err = st.saveSessionHandoff(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reopened := &store{dir: st.dir}
+	if _, err := reopened.recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped); !errors.Is(err, errContinuationTerminalEvidence) {
+		t.Fatalf("recovery with sender exit alone = %v; want terminal evidence error", err)
+	}
+	m, err := reopened.readSessionContinuation(c.Manifest.SessionID)
+	if err != nil || !reflect.DeepEqual(m, c.Manifest) || m.PendingHandoffID != h.ID {
+		t.Fatalf("refused recovery changed manifest: %+v, %v", m, err)
+	}
+	got, err := reopened.readSessionHandoff(c.Manifest.SessionID, h.ID)
+	if err != nil || !reflect.DeepEqual(got, c.Handoff) {
+		t.Fatalf("refused recovery changed handoff: %+v, %v", got, err)
 	}
 }
 

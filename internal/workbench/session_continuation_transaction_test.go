@@ -76,14 +76,17 @@ func TestSessionContinuationSwitchPersistsBindingAndAcknowledgementAcrossRestart
 	if err != nil || c.Handoff.Phase != continuationAccepted || c.Handoff.NativeTurnID != "native-turn-ack" {
 		t.Fatalf("accepted restart = %+v, %v", c, err)
 	}
-	c = mustAdvanceContinuationSwitch(t, st, c, continuationCompleted, "native-turn-ack")
-	if c.Manifest.PendingHandoffID != "" || c.Manifest.ActiveSegmentID != segment.ID ||
-		!sameContinuationHandoffPayload(c.Handoff, prepared.Handoff) {
-		t.Fatalf("completion changed context or lost binding: %+v", c)
+	if _, err := st.advanceContinuationSwitch(context.Background(), c.token(), continuationCompleted, c.Handoff.NativeTurnID); !errors.Is(err, errContinuationTerminalEvidence) {
+		t.Fatalf("completion with acknowledgement alone = %v; want terminal evidence error", err)
+	}
+	manifest, err := st.readSessionContinuation(c.Manifest.SessionID)
+	if err != nil || !reflect.DeepEqual(manifest, c.Manifest) || manifest.PendingHandoffID != c.Handoff.ID ||
+		manifest.ActiveSegmentID != segment.ID {
+		t.Fatalf("refused completion changed the manifest: %+v, %v", manifest, err)
 	}
 	got, err := st.readSessionHandoff(c.Manifest.SessionID, c.Handoff.ID)
-	if err != nil || !reflect.DeepEqual(got, c.Handoff) {
-		t.Fatalf("completed handoff = %+v, %v", got, err)
+	if err != nil || !reflect.DeepEqual(got, c.Handoff) || !sameContinuationHandoffPayload(got, prepared.Handoff) {
+		t.Fatalf("refused completion changed the handoff: %+v, %v", got, err)
 	}
 	history, err := st.readContinuationHistory(context.Background(), c.Manifest)
 	if err != nil || len(history) != 1 || history[0].Prompt != "keep original files" {
@@ -117,10 +120,11 @@ func TestSessionContinuationSwitchUnknownNeverBecomesSendable(t *testing.T) {
 		t.Fatal("accepted without a native acknowledgement")
 	}
 	c = mustAdvanceContinuationSwitch(t, st, c, continuationAccepted, "reconciled-native-turn")
-	if _, err := st.advanceContinuationSwitch(context.Background(), c.token(), continuationCompleted, "other-turn"); err == nil {
-		t.Fatal("native acknowledgement changed")
+	h := c.Handoff
+	h.Phase, h.NativeTurnID = continuationCompleted, "other-turn"
+	if _, err := st.saveSessionHandoff(h); err == nil {
+		t.Fatal("storage allowed the native acknowledgement to change")
 	}
-	mustAdvanceContinuationSwitch(t, st, c, continuationCompleted, "reconciled-native-turn")
 }
 
 func TestSessionContinuationSwitchCancelUnsentPreservesNativeFiles(t *testing.T) {
@@ -181,14 +185,17 @@ func TestSessionContinuationSwitchOnlyOneConcurrentSenderClaimsToken(t *testing.
 }
 
 func TestSessionContinuationSwitchNewTransactionFencesPriorTargetCallbacks(t *testing.T) {
-	st, c, segment := continuationSwitchFixture(t)
-	c = mustBindContinuationSwitch(t, st, c, segment)
+	st, c, lease, snapshot := continuationCodexTerminalFixture(t)
 	old := c.token()
-	c = mustAdvanceContinuationSwitch(t, st, c, continuationSending, "")
-	c = mustAdvanceContinuationSwitch(t, st, c, continuationAccepted, "ack")
-	c = mustAdvanceContinuationSwitch(t, st, c, continuationCompleted, "ack")
+	lease.mu.Lock()
+	c, err := st.finishContinuationCodexProjection(context.Background(), c.token(), lease, snapshot)
+	lease.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease.Close()
 	draft := handoffFixture(c.Manifest.SessionID)
-	draft.ID, draft.SourceSegmentID, draft.TargetSegmentID = "h2", segment.ID, "s3"
+	draft.ID, draft.SourceSegmentID, draft.TargetSegmentID = "h2", c.Handoff.TargetSegmentID, "s3"
 	draft.Generation = 2
 	draft.Request.TurnID = "turn-5"
 	draft.Target = continuationBackendSelection{Driver: "pi", Profile: "default-profile", Cwd: c.Manifest.Workspace}

@@ -8,6 +8,8 @@ import (
 	"os"
 )
 
+var errContinuationTerminalEvidence = errors.New("continuation completion requires the target adapter's terminal proof")
+
 func validateContinuationSwitchContext(h continuationHandoff) error {
 	if h.HistoryHash == "" || h.PromptHash == "" || h.HistoryHash != continuationContentHash([]byte(h.History)) ||
 		h.BudgetBytes > continuationHistoryBudget || continuationEncodedBytes(h.History) > h.BudgetBytes {
@@ -74,8 +76,9 @@ func readContinuationSwitch(root *os.Root, sessionID string) (continuationSwitch
 }
 
 // Finalize metadata after the handoff phase is durable. On write failure the
-// pending pointer remains, so recovery repeats only metadata cleanup. No native
-// request or projection is rolled back, copied or resent here.
+// pending pointer remains. A completed handoff must return through the target
+// adapter's terminal projection; metadata recovery may only finalize failures.
+// No native request or projection is rolled back, copied or resent here.
 func finishContinuationSwitch(root *os.Root, c continuationSwitch) (continuationSwitch, error) {
 	h, m := c.Handoff, c.Manifest
 	switch h.Phase {
@@ -149,8 +152,12 @@ func (s *store) recoverInterruptedContinuationSwitch(ctx context.Context, token 
 		h.Phase = continuationTargetReady
 	case continuationSending:
 		h.Phase = continuationDeliveryUnknown
-	default:
+	case continuationFailed:
 		return finishContinuationSwitch(root, c)
+	case continuationCompleted:
+		return c, errContinuationTerminalEvidence
+	default:
+		return c, nil
 	}
 	c.Handoff, err = saveContinuationHandoff(root, h)
 	return c, err
