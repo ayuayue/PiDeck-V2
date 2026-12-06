@@ -21,6 +21,7 @@ type continuationCodeBuddyRuntime struct {
 	source     continuationSourceFiles
 	target     continuationNativeFile
 	stopReason string // protected by lease.mu; verified session/prompt response
+	readyToken continuationSwitchToken
 
 	activityMu sync.Mutex
 	active     int
@@ -119,6 +120,9 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 		defer client.mu.Unlock()
 		return client.checkContinuationACP(run.input)
 	})
+	if err == nil {
+		run.readyToken = c.token()
+	}
 	return run, c, err
 }
 

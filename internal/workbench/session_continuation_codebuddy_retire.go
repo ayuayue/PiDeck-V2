@@ -5,6 +5,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -36,11 +37,50 @@ func (run *continuationCodeBuddyRuntime) checkNotRetiring() error {
 	return nil
 }
 
+// Cancel only the target this runtime successfully bound. An admitted sender
+// wins; do not wait on its writer or interrupt its transport.
+func (run *continuationCodeBuddyRuntime) cancelUnsent(ctx context.Context, token continuationSwitchToken) (c continuationSwitch, err error) {
+	if run == nil || run.store == nil || run.lease == nil || run.readyToken.SessionID == "" || token != run.readyToken {
+		return c, errContinuationConflict
+	}
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
+	if !run.lease.mu.TryLock() {
+		return c, errContinuationSourceBusy
+	}
+	defer run.lease.mu.Unlock()
+	st := run.store
+	c, _, release, err := st.lockContinuationSwitch(ctx, token)
+	if err != nil {
+		return c, err
+	}
+	err = run.lease.validate(st, c)
+	release()
+	if err != nil {
+		return c, err
+	}
+	if c.Handoff.Phase != continuationTargetReady || !slices.ContainsFunc(c.Manifest.Segments, func(segment continuationSegment) bool {
+		return segment.ID == c.Handoff.TargetSegmentID && segment.HandoffID == c.Handoff.ID && segment.Binding == run.binding
+	}) {
+		return c, errContinuationConflict
+	}
+	if err := run.retireTarget(ctx, true); err != nil {
+		return c, err
+	}
+	return st.cancelContinuationSwitch(ctx, token, run.senderStopped)
+}
+
+func (run *continuationCodeBuddyRuntime) retire(ctx context.Context) error {
+	return run.retireTarget(ctx, false)
+}
+
 // Retire only this private runtime. Keep both writers and all pending evidence.
 // Closing its immutable stdin before stop takes client.mu interrupts a write
 // that holds that mutex. A timeout leaves admission permanently closed; it does
-// not prove that either the sender or the process has finished.
-func (run *continuationCodeBuddyRuntime) retire(ctx context.Context) error {
+// not prove that either the sender or the process has finished. A caller holding
+// the writer lease must require idle so no admitted sender waits on that lease.
+func (run *continuationCodeBuddyRuntime) retireTarget(ctx context.Context, idleOnly bool) error {
 	if run == nil || run.client == nil || run.client.in == nil || run.client.exited == nil {
 		return errors.New("CodeBuddy retirement requires its native process handle")
 	}
@@ -50,6 +90,10 @@ func (run *continuationCodeBuddyRuntime) retire(ctx context.Context) error {
 		return err
 	}
 	run.activityMu.Lock()
+	if idleOnly && run.active != 0 {
+		run.activityMu.Unlock()
+		return errContinuationSourceBusy
+	}
 	if !run.retiring {
 		run.retiring = true
 		if run.input != nil {

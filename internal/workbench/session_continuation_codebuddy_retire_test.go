@@ -172,3 +172,131 @@ func TestSessionContinuationCodeBuddyRetirementCancelledBeforeAdmission(t *testi
 		t.Fatal("nil runtime certified stopped")
 	}
 }
+
+func TestSessionContinuationCodeBuddyCancelUnsentRetiresExactTarget(t *testing.T) {
+	for _, alreadyRetired := range []bool{false, true} {
+		name := "live"
+		if alreadyRetired {
+			name = "already-retired"
+		}
+		t.Run(name, func(t *testing.T) {
+			st, c, run, packet, commands := continuationCodeBuddySendFixture(t, "receipt")
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			before, err := os.ReadFile(commands)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bindings := []continuationNativeBinding{c.Manifest.Segments[0].Binding, run.binding}
+			nativeBefore := make([][]byte, len(bindings))
+			for i, binding := range bindings {
+				nativeBefore[i], err = os.ReadFile(binding.NativePath)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := st.cancelContinuationSwitch(ctx, c.token(), run.senderStopped); !errors.Is(err, errContinuationSourceBusy) {
+				t.Fatalf("store cancellation with a live CodeBuddy target = %v", err)
+			}
+			assertContinuationSwitchUnchanged(t, st, c)
+			if alreadyRetired {
+				if err := run.retire(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := run.cancelUnsent(ctx, c.token())
+			if err != nil || got.Handoff.Phase != continuationFailed || got.Manifest.ActiveSegmentID != c.Handoff.SourceSegmentID ||
+				got.Manifest.PendingHandoffID != "" || len(got.Manifest.Segments) != len(c.Manifest.Segments) || !sameContinuationHandoffPayload(got.Handoff, c.Handoff) {
+				t.Fatalf("cancel CodeBuddy target = %+v, %v", got, err)
+			}
+			if err := run.senderStopped(ctx); err != nil {
+				t.Fatalf("cancel returned before process exit and drainage: %v", err)
+			}
+			assertContinuationSwitchUnchanged(t, st, got)
+			if _, err := run.send(ctx, c.token(), settledContinuationSource(c.Handoff.Generation)); !errors.Is(err, errContinuationSourceBusy) {
+				t.Fatalf("late send after cancel = %v", err)
+			}
+			if _, err := run.complete(ctx, c.token()); !errors.Is(err, errContinuationSourceBusy) {
+				t.Fatalf("late completion after cancel = %v", err)
+			}
+			if after, err := os.ReadFile(commands); err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("cancel sent a native command: %q, %v", after, err)
+			}
+			if _, err := os.Stat(packet); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("cancel delivered a prompt", err)
+			}
+			for i, binding := range bindings {
+				if after, err := os.ReadFile(binding.NativePath); err != nil || !bytes.Equal(nativeBefore[i], after) {
+					t.Fatal("cancel changed native history", err)
+				}
+				if other, err := st.acquireContinuationWriter(ctx, "other-owner", []continuationNativeBinding{binding}); err == nil {
+					other.Close()
+					t.Fatal("cancel released a writer")
+				}
+			}
+		})
+	}
+}
+
+func TestSessionContinuationCodeBuddyCancelUnsentRefusesBeforeStopping(t *testing.T) {
+	for _, mode := range []string{"foreign", "stale", "unbound", "binding", "lease-locked", "activity", "cancelled", "already-sent"} {
+		t.Run(mode, func(t *testing.T) {
+			st, ready, run, _, commands := continuationCodeBuddySendFixture(t, "receipt")
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			c, token, want := ready, ready.token(), errContinuationConflict
+			switch mode {
+			case "foreign":
+				token.HandoffID = "other-handoff"
+			case "stale":
+				token.ManifestRevision--
+			case "unbound":
+				run.readyToken = continuationSwitchToken{}
+			case "binding":
+				run.binding.NativeSessionID = "other-native-session"
+			case "lease-locked":
+				run.lease.mu.Lock()
+				defer run.lease.mu.Unlock()
+				want = errContinuationSourceBusy
+			case "activity":
+				end, err := run.beginActivity()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer end()
+				want = errContinuationSourceBusy
+			case "cancelled":
+				cancel()
+				want = context.Canceled
+			case "already-sent":
+				var err error
+				c, err = run.send(ctx, token, settledContinuationSource(c.Handoff.Generation))
+				if err != nil || c.Handoff.Phase != continuationAccepted {
+					t.Fatalf("send before cancel = %+v, %v", c.Handoff, err)
+				}
+				if _, err := run.cancelUnsent(ctx, c.token()); !errors.Is(err, want) {
+					t.Fatalf("cancel using current accepted token = %v, want %v", err, want)
+				}
+			}
+			before, err := os.ReadFile(commands)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := run.cancelUnsent(ctx, token); !errors.Is(err, want) {
+				t.Fatalf("cancel = %v, want %v", err, want)
+			}
+			assertContinuationSwitchUnchanged(t, st, c)
+			if err := run.checkNotRetiring(); err != nil || run.input.revoked.Load() {
+				t.Fatalf("refused cancellation fenced the target: %v", err)
+			}
+			select {
+			case <-run.client.exited:
+				t.Fatal("refused cancellation stopped the target")
+			default:
+			}
+			if after, err := os.ReadFile(commands); err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("refused cancellation sent a native command: %q, %v", after, err)
+			}
+		})
+	}
+}
