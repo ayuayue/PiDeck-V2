@@ -18,13 +18,15 @@ type continuationSourceFiles struct {
 	sessionID string
 	revision  uint64
 	segments  []continuationSegment
-	files     []continuationNativeFile // indexed by segment; zero for a verified unsent target
+	files     []continuationNativeFile // indexed by segment; no path for a verified unsent target
 }
 
 type continuationNativeFile struct {
-	path string
-	info os.FileInfo
-	tail string
+	path           string
+	info           os.FileInfo
+	tail           string
+	unsentRevision uint64
+	unsentSource   string
 }
 
 func captureContinuationSource(ctx context.Context, m sessionContinuation, root *os.Root) (continuationSourceFiles, error) {
@@ -51,10 +53,13 @@ func captureContinuationSource(ctx context.Context, m sessionContinuation, root 
 				return continuationSourceFiles{}, err
 			}
 			if h.Phase == continuationFailed {
-				if err := checkContinuationUnsentTarget(root, m, segment, h, seen); err != nil {
+				if !seen[h.SourceSegmentID] || (seen[m.ActiveSegmentID] && h.SourceSegmentID != m.ActiveSegmentID) {
+					return continuationSourceFiles{}, fmt.Errorf("%w: inconsistent source for cancelled target %s", errContinuationConflict, segment.ID)
+				}
+				if err := checkContinuationUnsentTarget(root, m, segment, h); err != nil {
 					return continuationSourceFiles{}, err
 				}
-				snapshot.files = append(snapshot.files, continuationNativeFile{})
+				snapshot.files = append(snapshot.files, continuationNativeFile{unsentRevision: h.Revision, unsentSource: h.SourceSegmentID})
 				continue
 			}
 		}
@@ -78,11 +83,11 @@ func captureContinuationSource(ctx context.Context, m sessionContinuation, root 
 // those bindings in the manifest, but require no journal or context reference
 // before omitting their native files from source history.
 func checkContinuationUnsentTarget(root *os.Root, m sessionContinuation, segment continuationSegment,
-	h continuationHandoff, seen map[string]bool) error {
+	h continuationHandoff) error {
 	b := segment.Binding
 	selection := continuationBackendSelection{Target: b.Target, Driver: b.Driver, Preset: b.Preset, Profile: b.Profile, Cwd: b.Cwd}
-	if segment.ID == m.ActiveSegmentID || h.TargetSegmentID != segment.ID || h.Target != selection || !seen[h.SourceSegmentID] ||
-		(seen[m.ActiveSegmentID] && h.SourceSegmentID != m.ActiveSegmentID) || segment.FirstTurn != "" || segment.LastTurn != "" ||
+	if h.Phase != continuationFailed || segment.ID == m.ActiveSegmentID || h.TargetSegmentID != segment.ID || h.Target != selection ||
+		segment.FirstTurn != "" || segment.LastTurn != "" ||
 		(m.ContextBoundary != nil && m.ContextBoundary.SegmentID == segment.ID) {
 		return fmt.Errorf("%w: inconsistent cancelled target %s", errContinuationConflict, segment.ID)
 	}
@@ -138,7 +143,29 @@ func readContinuationNativeFile(ctx context.Context, path string) (continuationN
 	return continuationNativeFile{path: path, info: info, tail: continuationContentHash(tail)}, nil
 }
 
+// Some adapter callbacks already hold the metadata lock. Open the data root
+// without taking another lock, and only when there is cancellation evidence.
+func (s *store) checkContinuationSource(ctx context.Context, snapshot continuationSourceFiles, m sessionContinuation) error {
+	for _, file := range snapshot.files {
+		if file.unsentRevision == 0 {
+			continue
+		}
+		root, err := s.continuationRoot(false)
+		if err != nil {
+			return errors.Join(errContinuationSourceChanged, err)
+		}
+		defer root.Close()
+		return snapshot.checkWithRoot(ctx, m, root)
+	}
+	return snapshot.check(ctx, m)
+}
+
+// Adoption has only a native source file and no earlier handoff records.
 func (snapshot continuationSourceFiles) check(ctx context.Context, m sessionContinuation) error {
+	return snapshot.checkWithRoot(ctx, m, nil)
+}
+
+func (snapshot continuationSourceFiles) checkWithRoot(ctx context.Context, m sessionContinuation, root *os.Root) error {
 	if snapshot.sessionID != m.SessionID || snapshot.revision == 0 || len(snapshot.files) == 0 ||
 		len(snapshot.files) != len(snapshot.segments) || len(m.Segments) < len(snapshot.segments) {
 		return errors.New("native source observation does not cover this continuation")
@@ -149,8 +176,22 @@ func (snapshot continuationSourceFiles) check(ctx context.Context, m sessionCont
 		}
 		before := snapshot.files[i]
 		if before.path == "" {
-			if current := m.Segments[i]; current.HandoffID != segment.HandoffID || current.FirstTurn != "" || current.LastTurn != "" {
+			current := m.Segments[i]
+			if root == nil || before.unsentRevision == 0 || current.HandoffID != segment.HandoffID {
 				return errContinuationSourceChanged
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			h, err := readContinuationHandoff(root, m.SessionID, current.HandoffID)
+			if err != nil {
+				return errors.Join(errContinuationSourceChanged, err)
+			}
+			if h.Revision != before.unsentRevision || h.SourceSegmentID != before.unsentSource {
+				return errContinuationSourceChanged
+			}
+			if err := checkContinuationUnsentTarget(root, m, current, h); err != nil {
+				return errors.Join(errContinuationSourceChanged, err)
 			}
 			continue
 		}

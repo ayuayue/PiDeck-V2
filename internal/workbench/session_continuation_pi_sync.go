@@ -77,7 +77,7 @@ func (st *store) syncContinuationPi(ctx context.Context, sessionID string, revis
 	if err != nil {
 		return m, source, err
 	}
-	if err := observed.check(ctx, m); err != nil {
+	if err := observed.checkWithRoot(ctx, m, root); err != nil {
 		return m, source, err
 	}
 	for _, t := range turns[count:] {
@@ -94,7 +94,7 @@ func (st *store) syncContinuationPi(ctx context.Context, sessionID string, revis
 	}
 	// A changing external CLI is not covered by our lease. Never publish this
 	// observation as a usable source if it changed while snapshots were saved.
-	if err := observed.check(ctx, m); err != nil {
+	if err := observed.checkWithRoot(ctx, m, root); err != nil {
 		return m, source, err
 	}
 	next := segment

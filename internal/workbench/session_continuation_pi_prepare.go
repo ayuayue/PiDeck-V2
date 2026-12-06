@@ -81,7 +81,7 @@ func (st *store) prepareContinuationPiSwitch(ctx context.Context, revision uint6
 		if err := check(); err != nil {
 			return err
 		}
-		return observed.check(ctx, m)
+		return st.checkContinuationSource(ctx, observed, m)
 	}
 	next, err := st.prepareContinuationSwitchWithCheck(ctx, m.Revision, h, verify)
 	if next.Manifest.SessionID == "" {

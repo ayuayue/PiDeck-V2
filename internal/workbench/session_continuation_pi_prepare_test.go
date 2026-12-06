@@ -197,8 +197,8 @@ func TestSessionContinuationPiPrepareAfterUnsentCancellation(t *testing.T) {
 			freshTarget.ID, freshTarget.HandoffID = "s3", "h2"
 			freshTarget.Binding.NativeSessionID = "fresh-pi"
 			freshTarget.Binding.NativePath = filepath.Join(t.TempDir(), "fresh.jsonl")
-			bound, err := f.st.bindContinuationSwitch(ctx, next.token(), freshTarget, func() error { return source.check(ctx, next.Manifest) })
-			if err != nil || source.check(ctx, bound.Manifest) != nil || len(bound.Manifest.Segments) != 3 || !reflect.DeepEqual(bound.Manifest.Segments[1], target) {
+			bound, err := f.st.bindContinuationSwitch(ctx, next.token(), freshTarget, func() error { return f.st.checkContinuationSource(ctx, source, next.Manifest) })
+			if err != nil || f.st.checkContinuationSource(ctx, source, bound.Manifest) != nil || len(bound.Manifest.Segments) != 3 || !reflect.DeepEqual(bound.Manifest.Segments[1], target) {
 				t.Fatalf("new target could not bind without disturbing the abandoned segment: %v", err)
 			}
 			old, err := f.st.readSessionHandoff(f.m.SessionID, cancelled.Handoff.ID)
@@ -268,6 +268,65 @@ func TestSessionContinuationPiPrepareRejectsUnprovenUnsentTarget(t *testing.T) {
 			}
 			if _, err := f.st.readSessionHandoff(f.m.SessionID, f.draft.ID); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("rejected preparation wrote a fresh handoff: %v", err)
+			}
+		})
+	}
+}
+
+func TestSessionContinuationPiPrepareRechecksUnsentTarget(t *testing.T) {
+	for _, evidence := range []string{"missing handoff", "new projection"} {
+		t.Run(evidence, func(t *testing.T) {
+			f := newContinuationPiPrepareFixture(t, nil)
+			c, _, err := f.prepare(settledContinuationSource(7))
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := continuationSegment{ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID,
+				Binding: continuationNativeBinding{Driver: c.Handoff.Target.Driver, Profile: c.Handoff.Target.Profile,
+					Cwd: c.Handoff.Target.Cwd, NativeSessionID: "abandoned", NativePath: filepath.Join(t.TempDir(), "target.jsonl")}}
+			c = mustBindContinuationSwitch(t, f.st, c, target)
+			f.m = mustAdvanceContinuationSwitch(t, f.st, c, continuationFailed, "").Manifest
+			f.draft.ID, f.draft.TargetSegmentID = "h2", "s3"
+			root, err := f.st.continuationRoot(false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			mutated := false
+			inspect := func(ctx context.Context) (continuationSourceState, error) {
+				if f.st.continuationMu.TryLock() {
+					f.st.continuationMu.Unlock()
+				} else if !mutated {
+					mutated = true
+					if evidence == "missing handoff" {
+						if err := root.Remove(filepath.Join(f.m.SessionID, "handoffs", target.HandoffID+".json")); err != nil {
+							return continuationSourceState{}, err
+						}
+					} else {
+						path := continuationProjectionPath(f.m.SessionID, target.ID)
+						if err := root.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+							return continuationSourceState{}, err
+						}
+						if err := root.WriteFile(path, []byte("unexpected projection\n"), 0o600); err != nil {
+							return continuationSourceState{}, err
+						}
+					}
+				}
+				return settledContinuationSource(7)(ctx)
+			}
+			_, _, err = f.prepare(inspect)
+			if !mutated {
+				t.Fatalf("fixture did not invalidate the captured evidence: %v", err)
+			}
+			if _, readErr := f.st.readSessionHandoff(f.m.SessionID, f.draft.ID); !errors.Is(readErr, os.ErrNotExist) {
+				t.Fatalf("wrote a new handoff after losing cancellation evidence: preparation %v, read %v", err, readErr)
+			}
+			if !errors.Is(err, errContinuationSourceChanged) {
+				t.Fatalf("preparation did not reject changed cancellation evidence: %v", err)
+			}
+			m, err := f.st.readSessionContinuation(f.m.SessionID)
+			if err != nil || !reflect.DeepEqual(f.m, m) {
+				t.Fatalf("rejected switch changed the manifest: %v", err)
 			}
 		})
 	}

@@ -111,7 +111,7 @@ func (run *continuationCodeBuddyRuntime) checkSendSource(ctx context.Context) er
 	if err := checkContinuationCodeBuddyFile(ctx, run.target); err != nil {
 		return err
 	}
-	return run.source.check(ctx, sessionContinuation{SessionID: run.source.sessionID, Segments: run.source.segments})
+	return run.store.checkContinuationSource(ctx, run.source, sessionContinuation{SessionID: run.source.sessionID, Segments: run.source.segments})
 }
 
 func (run *continuationCodeBuddyRuntime) checkReceiptScope() error {

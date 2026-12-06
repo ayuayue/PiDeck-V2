@@ -145,7 +145,7 @@ func validateContinuationCodeBuddyStart(ctx context.Context, st *store, lease *c
 	if err := plan.checkScope(); err != nil {
 		return err
 	}
-	if err := source.check(ctx, c.Manifest); err != nil {
+	if err := st.checkContinuationSource(ctx, source, c.Manifest); err != nil {
 		return err
 	}
 	state, err := inspect(ctx)
@@ -155,7 +155,7 @@ func validateContinuationCodeBuddyStart(ctx context.Context, st *store, lease *c
 	if err := state.check(c.Handoff.Generation); err != nil {
 		return err
 	}
-	return source.check(ctx, c.Manifest)
+	return st.checkContinuationSource(ctx, source, c.Manifest)
 }
 
 func (run *continuationCodeBuddyRuntime) stop(ctx context.Context) error {

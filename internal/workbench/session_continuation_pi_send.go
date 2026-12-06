@@ -125,5 +125,5 @@ func (run *continuationPiRuntime) checkSendSource(ctx context.Context) error {
 		return err
 	}
 	m := sessionContinuation{SessionID: run.source.sessionID, Segments: run.source.segments}
-	return run.source.check(ctx, m)
+	return run.store.checkContinuationSource(ctx, run.source, m)
 }

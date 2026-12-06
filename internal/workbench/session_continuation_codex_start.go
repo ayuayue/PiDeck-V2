@@ -113,7 +113,7 @@ func validateContinuationCodexStart(ctx context.Context, st *store, lease *conti
 	if err := plan.checkScope(); err != nil {
 		return err
 	}
-	if err := source.check(ctx, c.Manifest); err != nil {
+	if err := st.checkContinuationSource(ctx, source, c.Manifest); err != nil {
 		return err
 	}
 	state, err := inspect(ctx)
@@ -123,7 +123,7 @@ func validateContinuationCodexStart(ctx context.Context, st *store, lease *conti
 	if err := state.check(c.Handoff.Generation); err != nil {
 		return err
 	}
-	return source.check(ctx, c.Manifest)
+	return st.checkContinuationSource(ctx, source, c.Manifest)
 }
 
 func (run *continuationCodexRuntime) send(ctx context.Context, token continuationSwitchToken,
@@ -149,7 +149,7 @@ func (run *continuationCodexRuntime) send(ctx context.Context, token continuatio
 		// Read-only file validation avoids reentering the metadata lock held
 		// by claimContinuationSend. The switch token validates the manifest.
 		m := sessionContinuation{SessionID: run.source.sessionID, Segments: run.source.segments}
-		if err := run.source.check(ctx, m); err != nil {
+		if err := run.store.checkContinuationSource(ctx, run.source, m); err != nil {
 			return continuationSourceState{}, err
 		}
 		state, err := inspect(ctx)
@@ -159,7 +159,7 @@ func (run *continuationCodexRuntime) send(ctx context.Context, token continuatio
 		if err := run.checkNotRetiring(); err != nil {
 			return state, err
 		}
-		return state, run.source.check(ctx, m)
+		return state, run.store.checkContinuationSource(ctx, run.source, m)
 	}
 	return run.store.sendContinuationCodex(ctx, token, run.lease, run.client, run.binding, check)
 }

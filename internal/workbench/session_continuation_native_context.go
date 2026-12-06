@@ -119,7 +119,7 @@ func (st *store) buildNativeSessionHandoff(ctx context.Context, sessionID string
 	if err != nil {
 		return draft, empty, err
 	}
-	if err := source.check(ctx, m); err != nil {
+	if err := source.checkWithRoot(ctx, m, root); err != nil {
 		return draft, empty, err
 	}
 	current, err := st.readSessionContinuation(sessionID)
