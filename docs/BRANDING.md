@@ -5,16 +5,15 @@
 ## 名称与定位
 
 - **Pinica** 是产品名称，取代面向用户的 PiDeck / PiDeck V2 称呼。
-- 命名灵感是把“莫妮卡”（Monica）的“莫”替换为 pi，形成 **Monica→Pinica** 的自创品牌名。
-- 吉祥物称为 **Pinica 小猫**，用于品牌形象与图标；矢量源文件见 [assets/pinica.svg](../assets/pinica.svg)。
 - 产品以本地 pi 为底座，接入 pi RPC、ACP 与原生 Codex App Server，围绕多 Agent 会话管理、切换和桌面编排组织工作。
 
 当前支持通过关联会话准备可编辑的交接草稿，由用户检查后发送；这不保证同一逻辑会话跨 Agent 无损接管。
 桌面编排提供固定工作流和步骤结果；可持久恢复、动态拆解与调度的 durable 编排仍在规划中，不能作为当前已交付能力宣传。
 
-新文案使用 Pinica；旧版本对照、历史验收记录和协议字面值保留其原名。已有截图可以继续用于说明布局，但须标注为旧品牌截图，不代表新品牌界面验收。
+新文案使用 Pinica；旧版本对照、历史验收记录和协议字面值保留其原名。
+文档中的当前界面截图应从隔离的开发实例采集，使用演示内容，不包含真实会话、凭据或连接令牌。
 
-## Pinica 小猫与品牌资产
+## 图标资产
 
 Pinica 小猫标识采用向右迈步、尾巴向上卷起的无五官猫剪影。`assets/pinica.svg` 是可编辑的矢量母版，不使用概念图的位图裁切作为正式图标。
 
@@ -26,7 +25,7 @@ Pinica 小猫标识采用向右迈步、尾巴向上卷起的无五官猫剪影�
 
 ## 版本与发布状态
 
-**1.0.0 是新品牌 Pinica 的首个版本，安装包尚未发布。** 文档与源码中的名称、版本变更不等于已经发布、签名或完成平台安装验收。
+**当前源码版本为 `1.0.0`，安装包尚未发布。** 文档与源码中的名称、版本变更不等于已经发布、签名或完成平台安装验收。
 
 旧原生版安装可能使用 `2.0.0`；重置为 `1.0.0` 是新品牌的产品版本起点，不代表回退用户数据格式，也不修改插件或协议的版本字段。
 后续发布、标签和分发需单独执行；本次品牌文档变更不创建标签或发布产物。
@@ -43,7 +42,7 @@ Pinica 小猫标识采用向右迈步、尾巴向上卷起的无五官猫剪影�
 | 稳定版 | `https://github.com/ayuayue/PiDeck/releases/download/nsgo-stable/` | [nsgo-stable](https://github.com/ayuayue/PiDeck/releases/tag/nsgo-stable) |
 | Dev 版 | `https://github.com/ayuayue/PiDeck/releases/download/nsgo-dev/` | [nsgo-dev](https://github.com/ayuayue/PiDeck/releases/tag/nsgo-dev) |
 
-各平台的 `appcast-<目标>.xml` 与安装附件位于对应通道。品牌变更不把这些 URL 改到 `PiDeck-V2`，也不保证通道中已存在 Pinica 包。
+各平台的 `appcast-<目标>.xml` 与安装附件位于对应通道。这些 URL 不随源码仓库改名而自动改变，也不保证通道中已存在 Pinica 包。
 
 ## 本次保留的兼容标识
 

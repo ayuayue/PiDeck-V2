@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [使用指南](USER-GUIDE.md) · [公网与自托管](remote-self-host.md)
 
-Android、iOS 与 Web 是 Pinica 桌面端的远程客户端：Agent、项目文件、Git 和会话都由电脑提供，电脑需要保持运行。吉祥物为 Pinica 小猫，新品牌首版为 `1.0.0`；当前安装包尚未发布，应用 ID、连接记录和协议保持兼容，详见[品牌说明](BRANDING.md)。
+Android、iOS 与 Web 是 Pinica 桌面端的远程客户端：Agent、项目文件、Git 和会话都由电脑提供，电脑需要保持运行。
 
 ## 建立连接
 
@@ -71,13 +71,6 @@ Android 内置转发、固定身份和配对协议的边界见[移动端 Tailcat
 连接后先进入新建会话页，可选择电脑上的项目并写第一句话。窄屏使用侧边抽屉，宽屏（至少 820 pt）将抽屉固定为左栏。支持与桌面相同的七种界面语言，可单独记住客户端语言与主题。
 
 桌面的原生 Codex 选择、关联会话 Agent 交接和固定工作流启动入口不等于手机端已有相同控制能力；客户端首条消息前的后端选择目前为 pi / ACP。Android 可选本机环境另有独立的安装与设备限制，见 [Android 运行环境](ANDROID-RUNTIME.md)。
-
-<p align="center">
-  <img src="../assets/mobile-home.png" width="280" alt="手机端新建会话页">
-  <img src="../assets/mobile-drawer.png" width="280" alt="手机端项目与会话抽屉">
-</p>
-
-以上为旧品牌 PiDeck 截图，用于说明客户端布局，并非 Pinica 新品牌界面验收截图。
 
 | 区域 | 操作 |
 | --- | --- |

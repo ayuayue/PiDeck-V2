@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [贡献指南](../CONTRIBUTING.md) · [架构说明](../ARCHITECTURE.md)
 
-本文面向从源码运行、调试或打包 Pinica 的开发者。日常使用和安装入口见[首页](../README.md#下载)，远程连接见[手机与 Web](REMOTE.md)。吉祥物为 Pinica 小猫，`1.0.0` 为新品牌首版，安装包尚未发布；标识保留与旧安装注意事项见[品牌与兼容策略](BRANDING.md)。
+本文面向从源码运行、调试或打包 Pinica 的开发者。日常使用和安装入口见[首页](../README.md#下载)，远程连接见[手机与 Web](REMOTE.md)，发布标识与旧安装兼容要求见[兼容策略](BRANDING.md)。
 
 ## 仓库与源码上手
 
@@ -19,7 +19,7 @@ go run ./scripts dev
 ## 环境准备
 
 - 使用 [go.mod](../go.mod) 声明的 Go 工具链和 NSGo 版本。
-- 使用 pi 后端时，运行目标上的 `PATH` 需要能找到 `pi`。应用以 `pi --mode rpc` 启动后端，默认会话目录为 `~/.pi/agent/sessions`，遵循 `PI_CODING_AGENT_SESSION_DIR`；应用配置保留既有数据位置。
+- 使用 pi 后端时，运行目标上的 `PATH` 需要能找到 `pi`。应用以 `pi --mode rpc` 启动后端，默认会话目录为 `~/.pi/agent/sessions`，遵循 `PI_CODING_AGENT_SESSION_DIR`；应用业务数据目录与覆盖变量见[业务数据目录](BRANDING.md#安装目录与业务数据目录)。
 - 原生 Codex 通过本机 Codex CLI 的 App Server 接入，需要先安装 CLI 并完成登录；它与 Codex ACP 预设是不同的接入方式。
 - ACP 使用对应外部 CLI；基于 `npx` 的预设需要 Node.js 和首次下载依赖的网络。DSH 使用外部 `dsh --profile acp`（npm 包 `@deepseek-ai/dsh`），不内嵌 host。
 - Android、iOS 与桌面原生依赖可先用 `go tool nsgo doctor` 检查。iOS 开发需要 macOS 与 Xcode。
