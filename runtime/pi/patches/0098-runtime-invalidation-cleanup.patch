@@ -1,0 +1,216 @@
+diff --git a/packages/coding-agent/src/core/extensions/loader.ts b/packages/coding-agent/src/core/extensions/loader.ts
+index 599e8c2c96998ddbfeadf2d9364fa6b4a0a5e4c6..7dcd2352f808d977a6c6d18b989056cd106038de 100644
+--- a/packages/coding-agent/src/core/extensions/loader.ts
++++ b/packages/coding-agent/src/core/extensions/loader.ts
+@@ -211 +211,12 @@ export function createExtensionRuntime(): ExtensionRuntime {
+-			for (const unsubscribe of eventBusUnsubscribers) unsubscribe();
++			let failed = false;
++			let firstError: unknown;
++			for (const unsubscribe of eventBusUnsubscribers) {
++				try {
++					unsubscribe();
++				} catch (error) {
++					if (!failed) {
++						failed = true;
++						firstError = error;
++					}
++				}
++			}
+@@ -212,0 +224 @@ export function createExtensionRuntime(): ExtensionRuntime {
++			if (failed) throw firstError;
+diff --git a/packages/coding-agent/test/extension-runtime-invalidation-cleanup.test.ts b/packages/coding-agent/test/extension-runtime-invalidation-cleanup.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..49c69f9515ba2203b6dc82d15f36b6fd6fb0a482
+--- /dev/null
++++ b/packages/coding-agent/test/extension-runtime-invalidation-cleanup.test.ts
+@@ -0,0 +1,190 @@
++import { describe, expect, it } from "vitest";
++import { createEventBus, type EventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI } from "../src/core/extensions/types.ts";
++
++function capture(action: () => void): { threw: boolean; error?: unknown } {
++	try {
++		action();
++		return { threw: false };
++	} catch (error) {
++		return { threw: true, error };
++	}
++}
++
++async function createFixture(failures = new Map<string, unknown>(), failBeforeRemoval = false) {
++	const bus = createEventBus();
++	const runtime = createExtensionRuntime();
++	const channels = ["first", "middle", "last"];
++	const active = new Set<string>();
++	const removals: string[] = [];
++	const received: string[] = [];
++	const unsubscribers: Array<() => void> = [];
++	let api: ExtensionAPI | undefined;
++	let onUnsubscribe: (() => void) | undefined;
++	let hostCalls = 0;
++	const stopHost = bus.on("host", () => hostCalls++);
++	const extensionBus: EventBus = {
++		emit: bus.emit,
++		on(channel, handler) {
++			const unsubscribe = bus.on(channel, handler);
++			active.add(channel);
++			return () => {
++				removals.push(channel);
++				onUnsubscribe?.();
++				if (failBeforeRemoval && failures.has(channel)) throw failures.get(channel);
++				unsubscribe();
++				active.delete(channel);
++				if (failures.has(channel)) throw failures.get(channel);
++			};
++		},
++	};
++	await loadExtensionFromFactory(
++		(pi) => {
++			api = pi;
++			for (const channel of channels) {
++				unsubscribers.push(pi.events.on(channel, () => received.push(channel)));
++			}
++		},
++		process.cwd(),
++		extensionBus,
++		runtime,
++	);
++	const emit = async () => {
++		for (const channel of channels) bus.emit(channel, undefined);
++		bus.emit("host", undefined);
++		await new Promise<void>((resolve) => setImmediate(resolve));
++	};
++	return {
++		runtime,
++		active,
++		removals,
++		received,
++		unsubscribers,
++		emit,
++		get api() {
++			return api!;
++		},
++		get hostCalls() {
++			return hostCalls;
++		},
++		set onUnsubscribe(callback: (() => void) | undefined) {
++			onUnsubscribe = callback;
++		},
++		cleanup() {
++			stopHost();
++			bus.clear();
++		},
++	};
++}
++
++describe("extension runtime invalidation subscription cleanup", () => {
++	for (const channel of ["first", "middle", "last"]) {
++		for (const error of [new Error("unsubscribe failed"), undefined]) {
++			it(`cleans all subscriptions when ${channel} throws ${String(error)}`, async () => {
++				const fixture = await createFixture(new Map([[channel, error]]));
++				try {
++					await fixture.emit();
++					expect(fixture.received).toEqual(["first", "middle", "last"]);
++					expect(capture(() => fixture.runtime.invalidate("retired runtime"))).toEqual({ threw: true, error });
++					expect(fixture.removals).toEqual(["first", "middle", "last"]);
++					expect([...fixture.active]).toEqual([]);
++					expect(() => fixture.api.events.on("late", () => {})).toThrow("retired runtime");
++					await fixture.emit();
++					expect(fixture.received).toEqual(["first", "middle", "last"]);
++					expect(fixture.hostCalls).toBe(2);
++					expect(() => fixture.runtime.invalidate("replacement message")).not.toThrow();
++					for (const unsubscribe of fixture.unsubscribers) unsubscribe();
++					expect(fixture.removals).toEqual(["first", "middle", "last"]);
++					expect(() => fixture.runtime.assertActive()).toThrow("retired runtime");
++				} finally {
++					fixture.cleanup();
++				}
++			});
++		}
++	}
++
++	for (const firstError of [new Error("first cleanup failure"), undefined]) {
++		it(`preserves the first error ${String(firstError)} after multiple failures`, async () => {
++			const fixture = await createFixture(
++				new Map([
++					["first", firstError],
++					["middle", new Error("later failure")],
++					["last", new Error("last failure")],
++				]),
++			);
++			try {
++				const result = capture(() => fixture.runtime.invalidate());
++				expect(result.threw).toBe(true);
++				expect(result.error).toBe(firstError);
++				expect(fixture.removals).toEqual(["first", "middle", "last"]);
++				expect([...fixture.active]).toEqual([]);
++			} finally {
++				fixture.cleanup();
++			}
++		});
++	}
++
++	it("continues after a failure before native removal without retrying the failed cleanup", async () => {
++		const error = new Error("removal did not complete");
++		const fixture = await createFixture(new Map([["first", error]]), true);
++		try {
++			expect(capture(() => fixture.runtime.invalidate())).toEqual({ threw: true, error });
++			expect(fixture.removals).toEqual(["first", "middle", "last"]);
++			expect([...fixture.active]).toEqual(["first"]);
++			await fixture.emit();
++			expect(fixture.received).toEqual(["first"]);
++			expect(fixture.hostCalls).toBe(1);
++			fixture.runtime.invalidate();
++			for (const unsubscribe of fixture.unsubscribers) unsubscribe();
++			expect(fixture.removals).toEqual(["first", "middle", "last"]);
++		} finally {
++			fixture.cleanup();
++		}
++	});
++
++	it("does not replay cleanup during reentrant invalidation", async () => {
++		const error = new Error("reentrant failure");
++		const fixture = await createFixture(new Map([["first", error]]));
++		try {
++			fixture.onUnsubscribe = () => {
++				expect(() => fixture.runtime.assertActive()).toThrow("retired runtime");
++				fixture.runtime.invalidate("nested message");
++			};
++			expect(capture(() => fixture.runtime.invalidate("retired runtime"))).toEqual({ threw: true, error });
++			expect(fixture.removals).toEqual(["first", "middle", "last"]);
++			expect([...fixture.active]).toEqual([]);
++		} finally {
++			fixture.cleanup();
++		}
++	});
++
++	it("does not replay a manually unsubscribed failure and cleans the remaining subscriptions", async () => {
++		const error = new Error("manual unsubscribe failure");
++		const fixture = await createFixture(new Map([["first", error]]));
++		try {
++			expect(capture(fixture.unsubscribers[0])).toEqual({ threw: true, error });
++			expect(() => fixture.runtime.invalidate()).not.toThrow();
++			expect(fixture.removals).toEqual(["first", "middle", "last"]);
++			expect([...fixture.active]).toEqual([]);
++		} finally {
++			fixture.cleanup();
++		}
++	});
++
++	it("keeps normal cleanup idempotent and preserves host listeners", async () => {
++		const fixture = await createFixture();
++		try {
++			fixture.runtime.invalidate();
++			fixture.runtime.invalidate();
++			for (const unsubscribe of fixture.unsubscribers) unsubscribe();
++			expect(fixture.removals).toEqual(["first", "middle", "last"]);
++			expect([...fixture.active]).toEqual([]);
++			await fixture.emit();
++			expect(fixture.received).toEqual([]);
++			expect(fixture.hostCalls).toBe(1);
++		} finally {
++			fixture.cleanup();
++		}
++	});
++});
