@@ -294,7 +294,11 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 				a.send()
 			}
 		}
-		suggest, listed := core.NewSuggest(cx, core.SuggestOptions{}), core.NewSignal(cx, false)
+		suggest, listed := core.NewSuggest(cx, core.SuggestOptions{Triggers: []core.SuggestTrigger{
+			{Text: "@"},
+			{Text: "/", AtStart: true},
+			{Text: "$", AtStart: true},
+		}}), core.NewSignal(cx, false)
 		var shown []composerSuggestion
 		change := func(text string) {
 			// A long paste is a chip, not field text: undo the edit that
@@ -401,9 +405,18 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 			StyleFunc: func() core.Style {
 				return core.Style{MinHeight: core.Pt(line*core.Points(max(1, cx.Env().FontScale())) + 4)}
 			}, Children: layers})
-		body = append(body, ui.SuggestList{Suggest: suggest, Placement: core.PlaceTop, Label: apptext.T("文件"), TestID: "composer-suggestions",
+		body = append(body, ui.SuggestList{Suggest: suggest, Placement: core.PlaceTop, LabelFunc: func() string {
+			switch suggest.Trigger() {
+			case "/":
+				return apptext.T("命令")
+			case "$":
+				return apptext.T("技能")
+			default:
+				return apptext.T("文件")
+			}
+		}, TestID: "composer-suggestions",
 			Items: func(query string) []base.SuggestItem {
-				shown = a.composerSuggestions(s, query)
+				shown = a.composerSuggestions(s, suggest.Trigger(), query, commandNames())
 				out := make([]base.SuggestItem, len(shown))
 				for i, row := range shown {
 					out[i] = row.SuggestItem
@@ -571,18 +584,4 @@ func (a *app) composerPlaceholder(s *session) func() string {
 		}
 		return apptext.T("给 pi 发消息…")
 	}
-}
-
-// composerSuggestions is the @ list for the query at the caret.
-func (a *app) composerSuggestions(s *session, query string) []composerSuggestion {
-	files := mentionMatches(a.workspaceFiles(s.WS), query, 8)
-	rows := make([]composerSuggestion, 0, len(files))
-	for _, rel := range files {
-		insert := "@" + rel + " "
-		if strings.ContainsAny(rel, " \t") {
-			insert = "@\"" + rel + "\" "
-		}
-		rows = append(rows, composerSuggestion{SuggestItem: base.SuggestItem{ID: rel, Label: rel, Insert: insert}, Icon: lucide.File})
-	}
-	return rows
 }

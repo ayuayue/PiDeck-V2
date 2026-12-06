@@ -158,6 +158,7 @@ func (a *app) editorBody() core.Node {
 					}},
 				}}
 		}
+		inlays := editorInlays(cx, f)
 		return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: colors.Background()},
 			Children: []core.Node{editor.Editor{
 				Ref:      f.ref,
@@ -170,15 +171,16 @@ func (a *app) editorBody() core.Node {
 					head := sels[0].Head
 					f.caret.Set(fmt.Sprintf("%d:%d", head.Line+1, head.Column+1))
 				},
-				Language:   f.Lang,
-				AutoFocus:  true,
-				FontFamily: viewkit.MonoFont(),
-				FontSize:   core.Points(a.editorFont.Get()),
-				LineHeight: core.Points(a.editorFont.Get() * 1.62),
-				SoftWrap:   a.editorWrap.Get(),
-				StylesFunc: editorStyles(cx),
-				TestID:     "editor",
-				Style:      core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+				Language:    f.Lang,
+				AutoFocus:   true,
+				FontFamily:  viewkit.MonoFont(),
+				FontSize:    core.Points(a.editorFont.Get()),
+				LineHeight:  core.Points(a.editorFont.Get() * 1.62),
+				SoftWrap:    a.editorWrap.Get(),
+				StylesFunc:  editorStyles(cx),
+				Decorations: inlays,
+				TestID:      "editor",
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			}}}
 	})
 }
@@ -328,6 +330,7 @@ func editorStyles(cx *core.Scope) func() editor.Styles {
 			DefinitionLink:   core.Style{Background: colors.Accent},
 			IndentGuide:      core.Style{Background: colors.Border},
 			InlineCompletion: core.Style{Color: colors.Faint, Background: colors.Surface},
+			Inlay:            core.Style{Color: colors.Muted, Background: ui.Alpha(colors.Text, 0.04), Padding: core.Symmetric(0, 2)},
 		}
 	})
 }

@@ -91,6 +91,23 @@ The app's own tools ride along: `pideck_state` reads the open session, the page 
 
 Two cautions. It drives the app with real data: a real `~/.pi`, real projects, and a real pi process that spends tokens if a step sends a prompt — drive UI-only flows, or point `PIDECK_V2_HOME` at a scratch folder. And saving a Go file reloads the app, which invalidates every `view:` reference the snapshot printed.
 
+### Record a UI regression
+
+NSGo v0.5.0 already supplies the `record` and `export` MCP tools; no application recorder is needed. Start an isolated development session from a PowerShell terminal in this repository:
+
+```powershell
+$env:PIDECK_V2_HOME = Join-Path ([IO.Path]::GetTempPath()) ("pideck-record-" + [guid]::NewGuid().ToString("N"))
+$env:PIDECK_V2_PI_CONFIG = Join-Path $env:PIDECK_V2_HOME "pi"
+$env:PI_CODING_AGENT_SESSION_DIR = Join-Path $env:PIDECK_V2_HOME "sessions"
+go tool nsgo dev -automation -devtools
+```
+
+Connect the MCP client with `go tool nsgo mcp` in the same directory. From the first screen, call `record {}`, perform a short UI-only flow with the MCP press/type/key tools, and use `wait` or `find` to add assertions. `record` captures automation steps, not an arbitrary manual interaction with the window. Prefer stable `id:` selectors; input completion uses `id:composer` and `id:composer-suggestions`, and the file editor uses `id:editor`.
+
+Call `export {"name":"TestRecordedComposer","file":"recorded_composer_test.go","root":"Root"}` to write a native Go test beside the main package. The explicit `root` binds the test to this application's `Root` view; the existing root-package `TestMain` already calls `nsgotest.Main`. Keep `overwrite` omitted so an existing test is not replaced. Review the generated file, add the same temporary-directory environment setup inside the test (including `PI_CODING_AGENT_SESSION_DIR`), and make its initial state reproducible before running it. The exported test has fresh NSGo storage, but that does not isolate PiDeck's own files or CLI processes. Do not send a model prompt merely to record a UI flow.
+
+Replay only the generated test with `go tool nsgo test -run '^TestRecordedComposer$' .`, or add `-target windows` before `-run` for native verification. NSGo build/check/test commands in this checkout remain serial. Export includes window size, reported locale and timing advances; saving Go source can reload the development app, so export once at the end and inspect any restart or unsupported-step warnings.
+
 ## Commits
 
 Use the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format `<type>(<scope>): <中文一句话>`.
