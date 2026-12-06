@@ -1,0 +1,303 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index f4f46522cc9deb547daf7221e70969ad6550b4b5..07a22413d1e4ac1385a5e5f27727dee25f0ba574 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -494 +494,4 @@ export class AgentSessionRuntime {
+-			this._disposePromise = this._teardownPromise.then(() => services.modelRuntime.settleCredentialWrites());
++			this._disposePromise = this._teardownPromise.then(async () => {
++				await services.modelRuntime.settleModelRefreshes();
++				await services.modelRuntime.settleCredentialWrites();
++			});
+@@ -516,0 +520 @@ export class AgentSessionRuntime {
++			await services.modelRuntime.settleModelRefreshes();
+diff --git a/packages/coding-agent/src/core/model-runtime.ts b/packages/coding-agent/src/core/model-runtime.ts
+index 48699c3bfd5d5eb24aac5828da382d736e4a3223..4819732993950f55eb604f0d403384971da8e29a 100644
+--- a/packages/coding-agent/src/core/model-runtime.ts
++++ b/packages/coding-agent/src/core/model-runtime.ts
+@@ -198,0 +199 @@ export class ModelRuntime implements Models {
++	private readonly modelRefreshes = new Set<Promise<void>>();
+@@ -642,0 +644,5 @@ export class ModelRuntime implements Models {
++	/** Wait for model refreshes already started; later refreshes are not included. */
++	async settleModelRefreshes(): Promise<void> {
++		await Promise.all(this.modelRefreshes);
++	}
++
+@@ -891,0 +898,11 @@ export class ModelRuntime implements Models {
++		const pending = Promise.withResolvers<void>();
++		this.modelRefreshes.add(pending.promise);
++		try {
++			return await this.runRefresh(options);
++		} finally {
++			this.modelRefreshes.delete(pending.promise);
++			pending.resolve();
++		}
++	}
++
++	private async runRefresh(options: ModelsRefreshOptions): Promise<ModelsRefreshResult> {
+diff --git a/packages/coding-agent/test/model-runtime-refresh-settlement.test.ts b/packages/coding-agent/test/model-runtime-refresh-settlement.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..948baa9e6872093c20f173cc3bbeb69d4314abbe
+--- /dev/null
++++ b/packages/coding-agent/test/model-runtime-refresh-settlement.test.ts
+@@ -0,0 +1,261 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { ModelConfig } from "../src/core/model-config.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("ModelRuntime refresh exit settlement", () => {
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	const cleanups: Array<() => void> = [];
++
++	function gate() {
++		const deferred = Promise.withResolvers<void>();
++		gates.push(deferred);
++		return deferred;
++	}
++
++	afterEach(async () => {
++		for (const deferred of gates.splice(0)) deferred.resolve();
++		await Promise.allSettled(operations.splice(0));
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createRuntime(credentials = AuthStorage.inMemory()) {
++		return ModelRuntime.create({
++			credentials,
++			modelsPath: null,
++			modelsStore: new InMemoryModelsStore(),
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++	}
++
++	function settling(runtime: ModelRuntime) {
++		let finished = false;
++		const promise = runtime
++			.settleModelRefreshes()
++			.then(() => runtime.settleCredentialWrites())
++			.then(() => {
++				finished = true;
++			});
++		operations.push(promise);
++		return { promise, finished: () => finished };
++	}
++
++	it("waits for a refresh started by provider registration before local availability is published", async () => {
++		const runtime = await createRuntime();
++		const entered = gate();
++		const release = gate();
++		const provider = fauxProvider({ models: [{ id: "test" }] }).provider;
++		runtime.registerNativeProvider({
++			...provider,
++			refreshModels: async () => {
++				entered.resolve();
++				await release.promise;
++			},
++		});
++		await entered.promise;
++		const exit = settling(runtime);
++		await new Promise<void>((resolve) => setImmediate(resolve));
++		expect(exit.finished()).toBe(false);
++		release.resolve();
++		await exit.promise;
++		expect(runtime.getAvailableSnapshot().some((model) => model.provider === "faux")).toBe(true);
++	});
++
++	it("captures refresh work before its first configuration read can reenter settlement", async () => {
++		const runtime = await createRuntime();
++		const release = gate();
++		const load = ModelConfig.load.bind(ModelConfig);
++		let exit: ReturnType<typeof settling> | undefined;
++		vi.spyOn(ModelConfig, "load").mockImplementationOnce(async (path) => {
++			exit = settling(runtime);
++			await release.promise;
++			return load(path);
++		});
++		const refresh = runtime.refresh({ allowNetwork: false });
++		operations.push(refresh);
++		await new Promise<void>((resolve) => setImmediate(resolve));
++		expect(exit?.finished()).toBe(false);
++		release.resolve();
++		await refresh;
++		await exit?.promise;
++	});
++
++	it("waits for all captured refreshes while preserving an original configuration error", async () => {
++		const runtime = await createRuntime();
++		const first = gate();
++		const second = gate();
++		const failure = new Error("refresh configuration failed");
++		const load = ModelConfig.load.bind(ModelConfig);
++		vi.spyOn(ModelConfig, "load")
++			.mockImplementationOnce(async () => {
++				await first.promise;
++				throw failure;
++			})
++			.mockImplementationOnce(async (path) => {
++				await second.promise;
++				return load(path);
++			});
++		const failed = runtime.refresh({ allowNetwork: false }).catch((error: unknown) => error);
++		const successful = runtime.refresh({ allowNetwork: false });
++		operations.push(failed, successful);
++		const exit = settling(runtime);
++		first.resolve();
++		expect(await failed).toBe(failure);
++		await new Promise<void>((resolve) => setImmediate(resolve));
++		expect(exit.finished()).toBe(false);
++		second.resolve();
++		await successful;
++		await exit.promise;
++		await runtime.settleCredentialWrites();
++	});
++
++	it("does not extend the refresh snapshot to a refresh started later", async () => {
++		const runtime = await createRuntime();
++		const first = gate();
++		const second = gate();
++		const load = ModelConfig.load.bind(ModelConfig);
++		vi.spyOn(ModelConfig, "load")
++			.mockImplementationOnce(async (path) => {
++				await first.promise;
++				return load(path);
++			})
++			.mockImplementationOnce(async (path) => {
++				await second.promise;
++				return load(path);
++			});
++		const before = runtime.refresh({ allowNetwork: false });
++		operations.push(before);
++		const exit = settling(runtime);
++		let laterFinished = false;
++		const later = runtime.refresh({ allowNetwork: false }).then(() => {
++			laterFinished = true;
++		});
++		operations.push(later);
++		first.resolve();
++		await before;
++		await exit.promise;
++		expect(laterFinished).toBe(false);
++		second.resolve();
++		await later;
++		await runtime.settleCredentialWrites();
++	});
++
++	it("waits for a credential write started after the initial snapshot by a captured refresh", async () => {
++		const storage = AuthStorage.inMemory({ faux: { type: "api_key", key: "test-key" } });
++		const runtime = await createRuntime(storage);
++		runtime.registerNativeProvider(fauxProvider({ models: [{ id: "test" }] }).provider);
++		await runtime.refresh({ allowNetwork: false });
++		await runtime.settleCredentialWrites();
++		const releaseRefresh = gate();
++		const writeEntered = gate();
++		const releaseWrite = gate();
++		const remove = storage.delete.bind(storage);
++		vi.spyOn(storage, "delete").mockImplementationOnce(async (providerId, options) => {
++			writeEntered.resolve();
++			await releaseWrite.promise;
++			await remove(providerId, options);
++		});
++		const load = ModelConfig.load.bind(ModelConfig);
++		vi.spyOn(ModelConfig, "load").mockImplementationOnce(async (path) => {
++			await releaseRefresh.promise;
++			operations.push(runtime.logout("faux"));
++			await writeEntered.promise;
++			return load(path);
++		});
++		const refresh = runtime.refresh({ allowNetwork: false, providers: ["faux"] });
++		operations.push(refresh);
++		const exit = settling(runtime);
++		releaseRefresh.resolve();
++		await refresh;
++		await new Promise<void>((resolve) => setImmediate(resolve));
++		expect(exit.finished()).toBe(false);
++		releaseWrite.resolve();
++		await exit.promise;
++		expect(await storage.read("faux")).toBeUndefined();
++	});
++
++	it.each([false, true])(
++		"waits for registration refreshes during disposal with failedReplacement=%s",
++		async (failedReplacement) => {
++			const runtime = await createRuntime();
++			runtime.registerNativeProvider(fauxProvider({ models: [{ id: "test" }] }).provider);
++			await runtime.refresh({ allowNetwork: false });
++			await runtime.settleCredentialWrites();
++			const cwd = mkdtempSync(join(tmpdir(), "pi-refresh-exit-"));
++			cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++			const model = runtime.getModel("faux", "test")!;
++			const settingsManager = SettingsManager.inMemory();
++			const resourceLoader = createTestResourceLoader();
++			const session = new AgentSession({
++				agent: new Agent({
++					initialState: { model, tools: [] },
++					streamFn: () => {
++						throw new Error("Unexpected model request");
++					},
++				}),
++				cwd,
++				modelRuntime: runtime,
++				settingsManager,
++				resourceLoader,
++				sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			});
++			cleanups.push(() => session.dispose());
++			session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++			session.sessionManager.appendMessage({
++				...fauxAssistantMessage("seed"),
++				api: model.api,
++				provider: model.provider,
++				model: model.id,
++			});
++			const source = readFileSync(session.sessionFile!, "utf8");
++			const host = new AgentSessionRuntime(
++				session,
++				{ cwd, agentDir: cwd, modelRuntime: runtime, settingsManager, resourceLoader, diagnostics: [] },
++				async () => {
++					throw new Error("Unexpected session replacement");
++				},
++			);
++			const entered = gate();
++			const release = gate();
++			runtime.registerNativeProvider({
++				...fauxProvider({ models: [{ id: "test" }] }).provider,
++				refreshModels: async () => {
++					entered.resolve();
++					await release.promise;
++				},
++			});
++			await entered.promise;
++			if (failedReplacement) await expect(host.newSession()).rejects.toThrow("Unexpected session replacement");
++			let disposed = false;
++			const closing = host.dispose().then(() => {
++				disposed = true;
++			});
++			operations.push(closing);
++			await new Promise<void>((resolve) => setImmediate(resolve));
++			expect(disposed).toBe(false);
++			expect(host.sessionWork.snapshot()).toMatchObject({
++				closed: true,
++				continuation: failedReplacement ? 0 : 1,
++				backgroundKnown: false,
++			});
++			expect(host.dispose()).toBe(host.dispose());
++			release.resolve();
++			await closing;
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, backgroundKnown: false });
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(source);
++		},
++	);
++});
