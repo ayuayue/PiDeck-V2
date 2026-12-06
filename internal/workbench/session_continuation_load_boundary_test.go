@@ -71,7 +71,7 @@ func TestSessionContinuationRestorationPreservesLiveWorker(t *testing.T) {
 		m := continuationFixture("logical")
 		m.Workspace, m.Segments[0].Binding.Cwd = project, project
 		m.Segments[0].Aliases = []string{worker.ID}
-		a.restoreSessionContinuations([]sessionContinuation{m}, nil, nil)
+		a.restoreSessionContinuations([]sessionContinuation{m}, nil, nil, nil)
 		if a.byID[worker.ID] != worker || worker.orchestrationID != "workflow-1" || worker.draft.GetUntracked() != "worker draft" {
 			t.Fatal("logical restoration retired or changed a host-managed worker")
 		}

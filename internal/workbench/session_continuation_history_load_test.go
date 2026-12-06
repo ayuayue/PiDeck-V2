@@ -17,10 +17,15 @@ const continuationLoadTestTimeout = 3 * time.Second
 func continuationLoadSwitchFixture(t *testing.T, phase string) (*store, continuationSwitch) {
 	t.Helper()
 	st, c, segment := continuationSwitchFixture(t)
+	return st, continuationLoadSwitchInPhase(t, st, c, segment, phase)
+}
+
+func continuationLoadSwitchInPhase(t *testing.T, st *store, c continuationSwitch, segment continuationSegment, phase string) continuationSwitch {
+	t.Helper()
 	var err error
 	switch phase {
 	case "prepared":
-		return st, c
+		return c
 	case "bound-prepared":
 		m := c.Manifest
 		m.Segments = append(m.Segments, segment)
@@ -45,7 +50,7 @@ func continuationLoadSwitchFixture(t *testing.T, phase string) (*store, continua
 	if err != nil {
 		t.Fatal(err)
 	}
-	return st, c
+	return c
 }
 
 // Snapshot only owned session data, not coordination lock files.

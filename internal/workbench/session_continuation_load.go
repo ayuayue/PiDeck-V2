@@ -53,7 +53,7 @@ func continuationClaimErrors(manifests []sessionContinuation) map[string]error {
 
 // This is the publication half only; all disk reads precede it. A logical
 // session owns its list entry, while each provider keeps its original files.
-func (a *app) restoreSessionContinuations(manifests []sessionContinuation, failed map[string]error, metas []sessionMeta) map[string]string {
+func (a *app) restoreSessionContinuations(manifests []sessionContinuation, failed map[string]error, metas []sessionMeta, pendingDisplaySegments map[string]string) map[string]string {
 	if failed == nil {
 		failed = map[string]error{}
 	}
@@ -85,12 +85,18 @@ func (a *app) restoreSessionContinuations(manifests []sessionContinuation, faile
 				break
 			}
 		}
+		displayID := m.ActiveSegmentID
+		if m.PendingHandoffID != "" {
+			displayID = pendingDisplaySegments[m.SessionID]
+		}
+		var display continuationSegment
 		for _, segment := range m.Segments {
-			if segment.ID == m.ActiveSegmentID && meta.Title == "" {
-				meta.Title = segment.Title
+			if segment.ID == displayID {
+				display = segment
+				break
 			}
 		}
-		meta.Title = firstNonEmpty(a.cfg.Titles[m.SessionID], meta.Title, m.SessionID)
+		meta.Title = firstNonEmpty(a.cfg.Titles[m.SessionID], meta.Title, display.Title, m.SessionID)
 		s := a.byID[m.SessionID]
 		if s != nil && (s.deleting || s.hasAgent() || s.busyNow() || s.orchestrationID != "" || s.Target != ws.Target || !samePath(s.WS, ws.Path)) {
 			failed[m.SessionID] = errors.New("continuation identity is occupied by an active or different session")
@@ -109,15 +115,10 @@ func (a *app) restoreSessionContinuations(manifests []sessionContinuation, faile
 		s.agentClosed = true
 		s.File, s.External, s.nativeRef = "", false, nil
 		s.Parent = firstNonEmpty(s.Parent, meta.Parent)
-		for _, segment := range m.Segments {
-			if segment.ID != m.ActiveSegmentID {
-				continue
-			}
-			if segment.Binding.Driver != "pi" {
-				s.backend, s.acpPreset, s.acpSID = "acp", segment.Binding.Preset, segment.Binding.NativeSessionID
-			} else {
-				s.backend, s.acpPreset, s.acpSID = "", "", ""
-			}
+		if display.ID != "" && display.Binding.Driver != "pi" {
+			s.backend, s.acpPreset, s.acpSID = "acp", display.Binding.Preset, display.Binding.NativeSessionID
+		} else {
+			s.backend, s.acpPreset, s.acpSID = "", "", ""
 		}
 		ws.Pi.Update(func(ss []*session) []*session {
 			return slices.DeleteFunc(slices.Clone(ss), func(candidate *session) bool { return candidate == s })

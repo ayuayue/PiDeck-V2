@@ -57,39 +57,46 @@ func (s *store) readContinuationHistory(ctx context.Context, m sessionContinuati
 // is claimed, and no phase, binding or pending pointer is changed.
 func (s *store) readContinuationHistoryForLoad(ctx context.Context, m sessionContinuation) ([]turn, error) {
 	history, historyErr := s.readContinuationHistory(ctx, m)
-	return history, errors.Join(historyErr, s.checkContinuationHistorySwitch(ctx, m))
+	_, switchErr := s.readContinuationDisplaySegment(ctx, m)
+	return history, errors.Join(historyErr, switchErr)
 }
 
-func (s *store) checkContinuationHistorySwitch(ctx context.Context, m sessionContinuation) error {
+// The result is for display only: publishing a native binding is not evidence
+// of delivery and must not decide who can send or recover the switch.
+func (s *store) readContinuationDisplaySegment(ctx context.Context, m sessionContinuation) (string, error) {
 	s.continuationMu.Lock()
 	defer s.continuationMu.Unlock()
 	if err := ctx.Err(); err != nil {
-		return err
+		return "", err
 	}
 	lease, err := s.lockContinuationMetadata(ctx, m.SessionID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer lease.Close()
 	root, err := s.continuationRoot(false)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer root.Close()
 	current, err := readContinuationManifest(root, m.SessionID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if current.Revision != m.Revision {
-		return errContinuationConflict
+		return "", errContinuationConflict
 	}
 	if current.PendingHandoffID == "" {
-		return nil
+		return current.ActiveSegmentID, nil
 	}
-	if _, err := readContinuationSwitch(root, m.SessionID); err != nil {
-		return fmt.Errorf("read pending continuation switch: %w", err)
+	c, err := readContinuationSwitch(root, m.SessionID)
+	if err != nil {
+		return "", fmt.Errorf("read pending continuation switch: %w", err)
 	}
-	return nil
+	if c.Handoff.Phase == continuationAccepted || c.Handoff.Phase == continuationCompleted {
+		return c.Handoff.TargetSegmentID, nil
+	}
+	return c.Handoff.SourceSegmentID, nil
 }
 
 func (a *app) loadContinuationHistory(s *session) {

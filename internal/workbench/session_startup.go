@@ -20,6 +20,14 @@ func (a *app) loadStartupSessions() {
 	go func() {
 		// Apply the current custom titles on publication, including removals.
 		continuations, continuationFailures := st.readSessionContinuationEntries()
+		pendingDisplaySegments := map[string]string{}
+		for _, m := range continuations {
+			if m.PendingHandoffID != "" {
+				// Failed verification leaves the display binding unset. History
+				// loading reports the error when the session is opened.
+				pendingDisplaySegments[m.SessionID], _ = st.readContinuationDisplaySegment(cx.Context(), m)
+			}
+		}
 		metas := st.scanSessions(nil)
 		archives := readACPArchives(filepath.Join(st.dir, "acp-sessions"))
 		drafts := readSessionDrafts(st.dir)
@@ -50,7 +58,7 @@ func (a *app) loadStartupSessions() {
 				}
 			}
 			a.continuationFailures = continuationFailures
-			for from, to := range a.restoreSessionContinuations(continuations, continuationFailures, metas) {
+			for from, to := range a.restoreSessionContinuations(continuations, continuationFailures, metas, pendingDisplaySegments) {
 				savedTabs = replaceSessionReference(savedTabs, from, to)
 				initialTabs = replaceSessionReference(initialTabs, from, to)
 				if pendingActive == from {
