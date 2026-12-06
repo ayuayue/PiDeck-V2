@@ -1,0 +1,161 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index d6af66d9b09645f4a9172b25cb7478bdce9d26c6..c8e21ddeba539e211a2e50c26cf9922751347ba5 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -308 +308 @@ export class AgentSessionRuntime {
+-				if (this.session !== session) throw new Error("Session replacement source is no longer current");
++				this.assertIncomingReplacementActive(session);
+@@ -309,0 +310 @@ export class AgentSessionRuntime {
++				this.assertIncomingReplacementActive(session);
+@@ -313 +314 @@ export class AgentSessionRuntime {
+-				if (this.session !== session) throw new Error("Session replacement source is no longer current");
++				this.assertIncomingReplacementActive(session);
+@@ -317 +318 @@ export class AgentSessionRuntime {
+-				if (this.session !== session) throw new Error("Session replacement source is no longer current");
++				this.assertIncomingReplacementActive(session);
+@@ -323,0 +325,6 @@ export class AgentSessionRuntime {
++	private assertIncomingReplacementActive(session: AgentSession): void {
++		if (this.session !== session) throw new Error("Session replacement source is no longer current");
++		// Accepted work can finish after admission closes, but host disposal stops the replacement sequence.
++		if (this._disposePromise) throw new Error("Session work admission is closed");
++	}
++
+diff --git a/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts b/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts
+index 3cf04b1b68386253fc3e08aec96270740b7300d6..1a84d968cab2c67a6b0dfea3ae00f98f5fa7510a 100644
+--- a/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts
+@@ -183,0 +184,134 @@ describe("AgentSessionRuntime incoming replacement work", () => {
++	const disposedIncomingStages = (["setup", "rebind", "withSession"] as const).flatMap((stage) =>
++		(["success", "error", "undefined"] as const).map((outcome) => ({ stage, outcome })),
++	);
++	it.each(disposedIncomingStages)(
++		"stops after disposed incoming $stage exits with $outcome, preserving callback failures",
++		async ({ stage, outcome }) => {
++			const { host, factory } = await createHost();
++			const outgoing = host.session;
++			const outgoingWork = host.sessionWork;
++			const source = readFileSync(outgoing.sessionFile!, "utf8");
++			const entered = Promise.withResolvers<void>();
++			const release = Promise.withResolvers<void>();
++			gates.push(release);
++			const phases: string[] = [];
++			const failure = outcome === "error" ? new Error("original incoming callback failed") : undefined;
++			const run = async (phase: typeof stage) => {
++				phases.push(phase);
++				if (phase !== stage) return;
++				entered.resolve();
++				await release.promise;
++				expect(host.sessionWork.snapshot().continuation).toBe(1);
++				if (outcome !== "success") throw failure;
++			};
++			host.setRebindSession(() => run("rebind"));
++			const observed = host.newSession({ setup: () => run("setup"), withSession: () => run("withSession") }).then(
++				() => ({ kind: "success" }) as const,
++				(error: unknown) => ({ kind: "failure", error }) as const,
++			);
++			operations.push(observed);
++			const state = await Promise.race([entered.promise.then(() => "entered"), observed.then(() => "finished")]);
++			expect(state).toBe("entered");
++			const incoming = host.session;
++			const incomingWork = host.sessionWork;
++			const native = readFileSync(incoming.sessionFile!, "utf8");
++			const refresh = vi.spyOn(incoming, "refreshContext");
++			const dispose = vi.spyOn(incoming, "dispose");
++			const closing = host.dispose();
++			operations.push(closing);
++			await closing;
++			expect(host.dispose()).toBe(closing);
++			expect(incomingWork.snapshot()).toMatchObject({ closed: true, continuation: 1, backgroundKnown: false });
++			expect(outgoingWork.snapshot().continuation).toBe(1);
++			release.resolve();
++			const result = await observed;
++			if (result.kind !== "failure") throw new Error("Disposed replacement unexpectedly succeeded");
++			if (outcome === "success") expect(result.error).toEqual(new Error("Session work admission is closed"));
++			else expect(result.error).toBe(failure);
++			expect(phases).toEqual(
++				stage === "setup"
++					? ["setup"]
++					: stage === "rebind"
++						? ["setup", "rebind"]
++						: ["setup", "rebind", "withSession"],
++			);
++			expect(refresh).not.toHaveBeenCalled();
++			expect(dispose).toHaveBeenCalledTimes(1);
++			expect(host.session).toBe(incoming);
++			expect(incomingWork.snapshot().continuation).toBe(0);
++			expect(outgoingWork.snapshot().continuation).toBe(0);
++			expect(readFileSync(outgoing.sessionFile!, "utf8")).toBe(source);
++			expect(readFileSync(incoming.sessionFile!, "utf8")).toBe(native);
++			expect(factory).toHaveBeenCalledTimes(2);
++		},
++	);
++
++	it.each(["new", "resume", "fork", "import"] as const)(
++		"does not report success after the incoming %s rebind closes its own host",
++		async (operation) => {
++			const { host, factory } = await createHost();
++			const outgoing = host.session;
++			const source = readFileSync(outgoing.sessionFile!, "utf8");
++			const assistant = outgoing.sessionManager
++				.getEntries()
++				.find((entry) => entry.type === "message" && entry.message.role === "assistant")!;
++			const withSession = vi.fn(async () => {});
++			host.setRebindSession(async () => {
++				await host.dispose();
++			});
++			let replacing: Promise<{ cancelled: boolean }>;
++			switch (operation) {
++				case "new":
++					replacing = host.newSession({ withSession });
++					break;
++				case "resume":
++					replacing = host.switchSession(outgoing.sessionFile!, { withSession });
++					break;
++				case "fork":
++					replacing = host.fork(assistant.id, { position: "at", withSession });
++					break;
++				case "import":
++					replacing = host.importFromJsonl(outgoing.sessionFile!);
++					break;
++			}
++			await expect(replacing).rejects.toThrow("Session work admission is closed");
++			expect(withSession).not.toHaveBeenCalled();
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, backgroundKnown: false });
++			expect(outgoing.sessionWork.snapshot().continuation).toBe(0);
++			expect(readFileSync(outgoing.sessionFile!, "utf8")).toBe(source);
++			expect(factory).toHaveBeenCalledTimes(2);
++		},
++	);
++
++	it("does not rebind after context refresh synchronously requests host disposal", async () => {
++		const { host } = await createHost();
++		const rebind = vi.fn(async () => {});
++		const withSession = vi.fn(async () => {});
++		host.setRebindSession(rebind);
++		let closing: Promise<void> | undefined;
++		const observed = host
++			.newSession({
++				setup: async () => {
++					const refresh = host.session.refreshContext.bind(host.session);
++					vi.spyOn(host.session, "refreshContext").mockImplementation(() => {
++						refresh();
++						closing = host.dispose();
++						operations.push(closing);
++					});
++				},
++				withSession,
++			})
++			.then(
++				() => ({ kind: "success" }) as const,
++				(error: unknown) => ({ kind: "failure", error }) as const,
++			);
++		operations.push(observed);
++		const result = await observed;
++		await closing;
++		if (result.kind !== "failure") throw new Error("Disposed context refresh unexpectedly succeeded");
++		expect(result.error).toEqual(new Error("Session work admission is closed"));
++		expect(rebind).not.toHaveBeenCalled();
++		expect(withSession).not.toHaveBeenCalled();
++		expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, backgroundKnown: false });
++	});
++
