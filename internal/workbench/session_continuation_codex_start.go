@@ -51,7 +51,7 @@ func (st *store) startContinuationCodex(ctx context.Context, token continuationS
 	}
 	lease.unstarted = continuationSwitchToken{}
 	plan.used = true
-	client, err := startExternalAgentCommand(plan.command, &codexSession{settings: plan.settings}, plan.hooks)
+	client, err := startExternalAgentCommand(plan.command, &codexSession{settings: plan.settings}, plan.hooks, nil)
 	if err != nil {
 		return nil, c, err
 	}

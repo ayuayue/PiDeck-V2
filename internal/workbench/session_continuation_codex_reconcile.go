@@ -75,7 +75,7 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 		return run, c, err
 	}
 	plan.used = true
-	client, err := startExternalAgentCommand(plan.command, &codexSession{}, acpHooks{})
+	client, err := startExternalAgentCommand(plan.command, &codexSession{}, acpHooks{}, nil)
 	if err != nil {
 		return run, c, err
 	}

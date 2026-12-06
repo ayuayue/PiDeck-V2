@@ -38,12 +38,12 @@ func startExternalAgent(dir, command string, args, env []string, codex *codexSes
 	if err != nil {
 		return nil, err
 	}
-	return startExternalAgentCommand(cmd, codex, hooks)
+	return startExternalAgentCommand(cmd, codex, hooks, nil)
 }
 
 // The prepared command freezes the executable and child environment. Native
 // continuations derive their profile from this same command before starting it.
-func startExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHooks) (*acpClient, error) {
+func startExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHooks, beforeStart func()) (*acpClient, error) {
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -54,6 +54,11 @@ func startExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHook
 	}
 	stderr := &ringBuffer{limit: 64 << 10}
 	cmd.Stderr = stderr
+	// Continuations consume their unstarted receipt only after transport setup,
+	// while their caller still holds the writer lock through process creation.
+	if beforeStart != nil {
+		beforeStart()
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

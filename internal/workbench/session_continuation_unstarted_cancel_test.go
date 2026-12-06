@@ -181,7 +181,7 @@ func TestSessionContinuationCancelUnstartedLaunchAdmissionGuardsReceipt(t *testi
 					t.Fatalf("startup boundary: used=%v runtime=%v err=%v", used(), hasRun, err)
 				}
 				_, err = f.st.cancelUnstartedContinuationSwitch(ctx, c.token(), f.lease)
-				if stage == "preflight" || driver == "pi" {
+				if stage == "preflight" || driver != "codex" {
 					if err != nil {
 						t.Fatalf("failure before launch admission consumed receipt: %v", err)
 					}
