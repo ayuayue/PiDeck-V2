@@ -45,7 +45,7 @@ func providerModelCapabilities(cx *core.Scope, m modelConfig) core.Node {
 		return core.Text{TestID: "provider-model-" + id + "-" + modelTestToken(m.ID), Content: value, Style: core.Style{FontSize: viewkit.PanelMicroSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}
 	}
 	return core.View{Style: core.Style{Gap: 4, MinWidth: core.Pt(0)}, Children: []core.Node{
-		text("identity", m.ID),
+		selectableDetails(core.View{TestID: "provider-model-identity-text-" + modelTestToken(m.ID), Style: core.Style{MinWidth: core.Pt(0)}, Children: []core.Node{text("identity", m.ID)}}),
 		core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8}, Children: []core.Node{
 			text("context", apptext.T("上下文")+" · "+tokens(m.ContextWindow)),
 			text("output", apptext.T("最大输出")+" · "+tokens(m.MaxTokens)),

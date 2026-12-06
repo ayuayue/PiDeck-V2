@@ -100,9 +100,9 @@ func (a *app) providerManagerContent(cx *core.Scope) core.Node {
 		return core.Scroll{TestID: "provider-error-scroll", Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0)}, StyleFunc: func() core.Style {
 			line := viewkit.PanelLineHeight * core.Points(max(1, cx.Env().FontScale()))
 			return core.Style{MinHeight: core.Pt(line), MaxHeight: core.Pt(3 * line)}
-		}, Children: []core.Node{core.View{Style: core.Style{MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
+		}, Children: []core.Node{selectableDetails(core.View{TestID: "provider-error-text", Style: core.Style{MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
 			core.Text{ContentFunc: h.problem.Get, TestID: "provider-error", Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Danger)},
-		}}}}
+		}})}}
 	}})
 	return core.View{Style: ui.FillRest.Merge(core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(0), Gap: 8}), Children: children}
 }
@@ -166,7 +166,9 @@ func (a *app) providerConnectionPanel(cx *core.Scope) core.Node {
 		providerFormField("API Key", "可填密钥、环境变量名，或以 ! 开头的命令；留空时沿用 pi 的登录凭据。", input("API Key", "provider-key", a.providerKeySig, true)),
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 			ui.Button{Text: apptext.T("测试连接"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "provider-test", OnPress: a.testProvider, Disabled: h.loading.Get, Busy: h.testBusy.Get},
-			core.Text{ContentFunc: a.providerTest.Get, TestID: "provider-test-result", Style: core.Style{FontSize: 11, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+			selectableDetails(core.View{TestID: "provider-connection-test-text", Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.Text{ContentFunc: a.providerTest.Get, TestID: "provider-test-result", Style: core.Style{FontSize: 11, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
+			}}),
 		}},
 		ui.Checkbox{Text: apptext.T("显示高级连接选项"), TestID: "provider-advanced", Checked: h.advanced.Get, OnChange: h.advanced.Set},
 		core.Show{When: h.advanced.Get, Then: func(cx *core.Scope) core.Node {

@@ -81,36 +81,38 @@ func (a *app) providerUsagePanel(cx *core.Scope) core.Node {
 					return f.busy.Get() || (useSavedResult() && q.view.Get().Busy)
 				}, Disabled: func() bool { return h.loading.Get() || f.readErr != nil }, OnPress: a.testProviderUsage}),
 			}},
-			core.Text{ContentFunc: func() string {
-				if f.busy.Get() {
-					return apptext.T("正在查询…")
-				}
-				if useSavedResult() {
-					v := q.view.Get()
-					if v.Busy {
+			selectableDetails(core.View{TestID: "provider-usage-result-text", Style: core.Style{Gap: 8, MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.Text{ContentFunc: func() string {
+					if f.busy.Get() {
 						return apptext.T("正在查询…")
 					}
-					if v.Result.Summary != "" {
-						return formatProviderUsageResult(v.Result, v.Updated)
+					if useSavedResult() {
+						v := q.view.Get()
+						if v.Busy {
+							return apptext.T("正在查询…")
+						}
+						if v.Result.Summary != "" {
+							return formatProviderUsageResult(v.Result, v.Updated)
+						}
+					} else if result := f.result.Get(); result != "" {
+						return result
 					}
-				} else if result := f.result.Get(); result != "" {
-					return result
-				}
-				return apptext.T("点击“测试查询”查看余额、套餐额度或订阅窗口。")
-			}, TestID: "provider-usage-result", Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
-			core.Text{ContentFunc: func() string {
-				if problem := f.problem.Get(); problem != "" {
-					return problem
-				}
-				if useSavedResult() {
-					v := q.view.Get()
-					if v.Problem != "" && !v.Updated.IsZero() {
-						return v.Problem + "\n" + apptext.T("显示上次成功结果（已过期）")
+					return apptext.T("点击“测试查询”查看余额、套餐额度或订阅窗口。")
+				}, TestID: "provider-usage-result", Style: core.Style{FontSize: viewkit.PanelTextSize, LineHeight: viewkit.PanelLineHeight, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{ContentFunc: func() string {
+					if problem := f.problem.Get(); problem != "" {
+						return problem
 					}
-					return v.Problem
-				}
-				return ""
-			}, TestID: "provider-usage-error", Style: core.Style{FontSize: viewkit.PanelCaptionSize}, StyleFunc: ui.Colored(colors.Danger)},
+					if useSavedResult() {
+						v := q.view.Get()
+						if v.Problem != "" && !v.Updated.IsZero() {
+							return v.Problem + "\n" + apptext.T("显示上次成功结果（已过期）")
+						}
+						return v.Problem
+					}
+					return ""
+				}, TestID: "provider-usage-error", Style: core.Style{FontSize: viewkit.PanelCaptionSize}, StyleFunc: ui.Colored(colors.Danger)},
+			}}),
 		}},
 		core.Text{Content: apptext.T("余额、套餐额度和订阅窗口由供应商接口提供。这里的配置不会改变聊天使用的密钥。"), Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)},
 		ui.Checkbox{Text: apptext.T("启用用量查询"), TestID: "provider-usage-enabled", Disabled: func() bool { return h.busy.Get() || f.busy.Get() }, Checked: f.enabled.Get, OnChange: func(v bool) { f.enabled.Set(v); f.dirty.Set(true) }},

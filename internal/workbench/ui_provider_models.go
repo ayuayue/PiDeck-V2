@@ -59,7 +59,7 @@ func (a *app) providerModelsPanel(cx *core.Scope) core.Node {
 						if len(status) == 0 {
 							return nil
 						}
-						return core.View{Style: core.Style{Gap: 8, Margin: core.Edges{Bottom: 8}}, Children: status}
+						return selectableDetails(core.View{TestID: "provider-model-results-text", Style: core.Style{Gap: 8, Margin: core.Edges{Bottom: 8}, MinWidth: core.Pt(0)}, Children: status})
 					}),
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						if fetched := a.providerFetchedModels.Get(); len(fetched) > 0 {
