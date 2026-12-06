@@ -144,6 +144,12 @@ func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSw
 // Only a positive native acknowledgement may resolve delivery_unknown.
 // Completing the handoff belongs to the target adapter's terminal projection.
 func (s *store) advanceContinuationSwitch(ctx context.Context, token continuationSwitchToken, phase continuationHandoffPhase, nativeTurnID string) (continuationSwitch, error) {
+	return s.advanceContinuationSwitchWithCheck(ctx, token, phase, nativeTurnID, ctx.Err)
+}
+
+// Offline reconcilers recheck evidence under the metadata lock, after token
+// validation and before publishing the phase. check must not reenter store or lease.
+func (s *store) advanceContinuationSwitchWithCheck(ctx context.Context, token continuationSwitchToken, phase continuationHandoffPhase, nativeTurnID string, check func() error) (continuationSwitch, error) {
 	c, root, release, err := s.lockContinuationSwitch(ctx, token)
 	if err != nil {
 		return c, err
@@ -154,6 +160,12 @@ func (s *store) advanceContinuationSwitch(ctx context.Context, token continuatio
 	}
 	if phase == continuationTargetReady || phase == continuationSending || c.Handoff.Phase == phase {
 		return c, errContinuationPhase
+	}
+	if err := check(); err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
+		return c, err
 	}
 	h := c.Handoff
 	h.Phase, h.NativeTurnID = phase, nativeTurnID

@@ -61,14 +61,13 @@ func (st *store) reconcileContinuationPi(ctx context.Context, token continuation
 		}
 		return senderStopped(ctx)
 	}
-	if err := checkScope(); err != nil {
-		return c, err
-	}
 	if c.Handoff.Phase == continuationSending {
-		c, err = st.advanceContinuationSwitch(ctx, c.token(), continuationDeliveryUnknown, "")
+		c, err = st.advanceContinuationSwitchWithCheck(ctx, c.token(), continuationDeliveryUnknown, "", checkScope)
 		if err != nil {
 			return c, err
 		}
+	} else if err := checkScope(); err != nil {
+		return c, err
 	}
 	branch, before, err := readContinuationPiBranch(ctx, binding)
 	if err != nil {
@@ -87,14 +86,13 @@ func (st *store) reconcileContinuationPi(ctx context.Context, token continuation
 		}
 		return checkContinuationPiFile(ctx, binding.NativePath, before)
 	}
-	if err := verify(); err != nil {
-		return c, err
-	}
 	if c.Handoff.Phase == continuationDeliveryUnknown {
-		c, err = st.advanceContinuationSwitch(ctx, c.token(), continuationAccepted, id)
+		c, err = st.advanceContinuationSwitchWithCheck(ctx, c.token(), continuationAccepted, id, verify)
 		if err != nil {
 			return c, err
 		}
+	} else if err := verify(); err != nil {
+		return c, err
 	}
 	// A receipt survives even if the interrupted transcript has no complete,
 	// interpretable terminal reply. In that case return accepted plus an error,

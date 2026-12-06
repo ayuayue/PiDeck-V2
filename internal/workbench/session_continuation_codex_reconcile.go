@@ -63,14 +63,13 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 		}
 		return senderStopped(ctx)
 	}
-	if err := check(); err != nil {
-		return run, c, err
-	}
 	if c.Handoff.Phase == continuationSending {
-		c, err = st.advanceContinuationSwitch(ctx, c.token(), continuationDeliveryUnknown, "")
+		c, err = st.advanceContinuationSwitchWithCheck(ctx, c.token(), continuationDeliveryUnknown, "", check)
 		if err != nil {
 			return run, c, err
 		}
+	} else if err := check(); err != nil {
+		return run, c, err
 	}
 	if err := check(); err != nil {
 		return run, c, err
@@ -101,14 +100,13 @@ func (st *store) reconcileContinuationCodex(ctx context.Context, token continuat
 	default:
 		return run, c, errors.New("Codex recovery returned an unsupported turn status")
 	}
-	if err := check(); err != nil {
-		return run, c, err
-	}
 	if c.Handoff.Phase == continuationDeliveryUnknown {
-		c, err = st.advanceContinuationSwitch(ctx, c.token(), continuationAccepted, native.ID)
+		c, err = st.advanceContinuationSwitchWithCheck(ctx, c.token(), continuationAccepted, native.ID, check)
 		if err != nil {
 			return run, c, err
 		}
+	} else if err := check(); err != nil {
+		return run, c, err
 	}
 	if native.Status == "inProgress" {
 		if c.Handoff.Phase == continuationCompleted {

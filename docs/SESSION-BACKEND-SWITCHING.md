@@ -253,6 +253,7 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 - `bindContinuationSwitch` 接收适配层已经创建并核实作用域的真实 native 绑定。先提交目标分段与活动 manifest，再标记 `target_ready`；两步之间中断时，恢复只补齐就绪状态，不重复创建目标。取消尚未发送的事务会回到源段并保留原始请求、未使用的目标段与所有原生文件。
 - `advanceContinuationSwitch` 要求逻辑 ID、handoff ID、generation、manifest 修订与 handoff 修订组成的 token 全部匹配；进入 `sending` 必须通过 `claimContinuationSend`，同时持有覆盖源/目标原生绑定的 writer 租约并取得当前源运行检查结果。存储层同时拒绝阶段跳跃、终态重开、修改已确认 native turn ID，以及通过清空 pending 或切回源绑定遗忘未解决的投递。
 - `recoverInterruptedContinuationSwitch` 是显式元数据恢复入口，必须传入当前事务的完整 token 和核验该事务原发送者及其原生进程已退出的被动检查。在逻辑运行锁及元数据锁内重读并核对 token，再核验退出；缺少证据、检查失败或取消均不写入交接状态，检查不得重入 store 或租约。能取得锁不等于旧进程已退出；普通历史打开和 UI 刷新仍不调用恢复。持久状态若停在 `sending`，只转为 `delivery_unknown`；未知态需要目标适配层提供正向 native turn 确认后才能进入 `accepted`，没有自动重发或回滚发送路径。`accepted` 与 `completed` 必须保留同一个非空 native turn 确认。
+- 三后端显式离线核对在同一元数据锁内重验完整 token 后，才检查原发送者退出及目标作用域并写入 `delivery_unknown`；写 `accepted` 时也在锁内做最后一次检查，pi 和 CodeBuddy 同时重验本轮的原生文件观察，Codex 保留分页原生历史核对。检查失败或检查期间取消保留写入前的阶段，不写入原生记录，也不重发。
 - 通用推进不能写入 `completed`，通用元数据恢复也不能仅凭 `completed` 记录与发送者退出证明清除 pending；两种情形都须由目标后端核对原生终态，持久化或复核历史投影后收尾，不重复发送。发送前取消或失败仍可持久化 `failed`，再清除 pending 并恢复活动源段；中断后可通过通用元数据恢复补齐此步。发送后的“明确未消费”不能凭普通错误字符串推断。
 
 元数据写入以同一数据根目录下 `session-continuation-locks/<key-hash>.lock` 的内核文件锁协调多个 store 与进程，锁忙立即拒绝；不根据 PID、时间戳或超时偷锁，也不删除锁文件。Windows 使用 `LockFileEx`，Unix 使用 `flock`，关闭句柄或进程退出释放。锁键保守忽略大小写，防止大小写别名绕过同一目录的互斥；这可能让大小写敏感文件系统上的不同身份也相互等待。读取旧会话不创建锁目录，成功的元数据写入保持原有 CAS 与原子替换。
@@ -1296,6 +1297,8 @@ pi 原生 custom 动态 overlayOptions 新增验证：十三份直接相关定�
 第 157 单元验证（PiDeck）：修复前复现了仅凭原生发送确认写入 `completed`，以及仅凭发送者退出证明清除已标 `completed` 事务的 pending。修复后 workbench 的 84 项定向测试通过；两条通用入口拒绝后 manifest 和 handoff 保持不变，准备态与发送前失败仍可恢复，pi、Codex 和 CodeBuddy 的本地终态投影仍可提交或补齐中断的写入。未开启普通会话切换，未执行真实 CLI 或供应商验收。
 
 第 158 单元验证（PiDeck）：旧实现中，模型缺失、null、类型错误、ID 缺失或 provider 为空的纯文本交接，在两次启动查询和发送前查询分别复现（15 个失败子用例）；修复后 workbench 的 218 项定向测试通过。拒绝时确认未写 prompt，启动侧不绑定目标且确认进程已退出，发送侧保持 `target_ready` 和写入围栏，冻结事务不变；身份有效的纯文本不要求图片能力，带图检查保持。使用本地 RPC 测试进程，未验证供应商认证、上下文容量、真实 CLI 或普通切换入口。
+
+第 159 单元验证（PiDeck）：三后端分别在准备写 `delivery_unknown` 和 `accepted` 时模拟退出证明不再成立、以及检查返回成功前取消，共 12 个回归子用例，修复前均错误推进至 `completed`。修复后 workbench 的 323 项定向测试通过；拒绝后事务修订、pending、原生文件均不变，不写显示投影，Codex 在拒绝写 `delivery_unknown` 时不启动只读进程。使用本地协议夹具，未接入普通恢复或验证应用重启后的孤立进程退出。
 
 ## 9. 最终验收
 

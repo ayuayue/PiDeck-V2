@@ -57,14 +57,13 @@ func (st *store) reconcileContinuationCodeBuddy(ctx context.Context, token conti
 		}
 		return senderStopped(ctx)
 	}
-	if err := check(); err != nil {
-		return c, err
-	}
 	if c.Handoff.Phase == continuationSending {
-		c, err = st.advanceContinuationSwitch(ctx, c.token(), continuationDeliveryUnknown, "")
+		c, err = st.advanceContinuationSwitchWithCheck(ctx, c.token(), continuationDeliveryUnknown, "", check)
 		if err != nil {
 			return c, err
 		}
+	} else if err := check(); err != nil {
+		return c, err
 	}
 	id, before, err := readContinuationCodeBuddyReceipt(ctx, binding, c.Handoff)
 	if err != nil {
@@ -79,14 +78,13 @@ func (st *store) reconcileContinuationCodeBuddy(ctx context.Context, token conti
 		}
 		return checkContinuationCodeBuddyFile(ctx, before)
 	}
-	if err := verify(); err != nil {
-		return c, err
-	}
 	if c.Handoff.Phase == continuationDeliveryUnknown {
-		c, err = st.advanceContinuationSwitch(ctx, c.token(), continuationAccepted, id)
+		c, err = st.advanceContinuationSwitchWithCheck(ctx, c.token(), continuationAccepted, id, verify)
 		if err != nil {
 			return c, err
 		}
+	} else if err := verify(); err != nil {
+		return c, err
 	}
 	// A verified user receipt survives a missing or uninterpretable native end.
 	// Only the complete, attributed terminal chain may publish a finished turn.
