@@ -1,0 +1,232 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 3924b00cedbc558b77581925eb51f5fb82aea7de..deb272e1e42ca904950387ec345013b3e0e62ce1 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -34 +34 @@ import {
+-import type { ExtensionHandlerInvoker } from "./handler-work.ts";
++import { type ExtensionHandlerInvoker, withExtensionHandlerWork } from "./handler-work.ts";
+@@ -635,0 +636,8 @@ export class ExtensionRunner {
++		const runner = this;
++		const onTerminalInput: ExtensionUIContext["onTerminalInput"] = function (this: unknown, handler) {
++			runner.assertActive();
++			return ui.onTerminalInput.call(this, function (this: unknown, data) {
++				if (runner.staleMessage) return undefined;
++				return withExtensionHandlerWork(runner.runtime, () => handler.call(this, data));
++			});
++		};
+@@ -639 +647 @@ export class ExtensionRunner {
+-			onTerminalInput: guard(ui.onTerminalInput),
++			onTerminalInput,
+diff --git a/packages/coding-agent/test/agent-session-terminal-input-work.test.ts b/packages/coding-agent/test/agent-session-terminal-input-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..647ee76f739b1dc2ee4980169bf7e74ba1cb3f18
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-terminal-input-work.test.ts
+@@ -0,0 +1,200 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ExtensionUIContext } from "../src/core/extensions/index.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("registered terminal input callback lifetime", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-terminal-input-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	type InputHandler = Parameters<ExtensionUIContext["onTerminalInput"]>[0];
++
++	async function register(session: AgentSession, handler: InputHandler) {
++		const unsubscribe = vi.fn();
++		const host = vi.fn<ExtensionUIContext["onTerminalInput"]>().mockReturnValue(unsubscribe);
++		await session.bindExtensions({
++			uiContext: { ...session.extensionRunner.getUIContext(), onTerminalInput: host },
++			mode: "tui",
++		});
++		const ui = session.createReplacedSessionContext().ui;
++		expect(ui.onTerminalInput(handler)).toBe(unsubscribe);
++		const registered = host.mock.calls[0][0];
++		return { registered, unsubscribe, host, ui };
++	}
++
++	it.each(["reload", "failed reload", "dispose"] as const)(
++		"ignores a captured listener after %s without consuming or rewriting input",
++		async (transition) => {
++			const { session, loader } = await createSession();
++			const handler = vi.fn<InputHandler>().mockReturnValue({ consume: true, data: "rewritten" });
++			const { registered, unsubscribe } = await register(session, handler);
++			const before = readFileSync(session.sessionFile!);
++			const coordinator = session.sessionWork;
++			if (transition === "failed reload") {
++				const failure = new Error("resource reload failed");
++				vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++				await expect(session.reload()).rejects.toBe(failure);
++			} else if (transition === "reload") {
++				await session.reload();
++			} else {
++				session.dispose();
++			}
++			expect(registered("original")).toBeUndefined();
++			expect(handler).not.toHaveBeenCalled();
++			unsubscribe();
++			expect(unsubscribe).toHaveBeenCalledOnce();
++			expect(session.sessionWork).toBe(coordinator);
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++			expect(coordinator.snapshot()).toMatchObject({
++				task: 0,
++				continuation: 0,
++				notification: 0,
++				backgroundKnown: false,
++			});
++		},
++	);
++
++	it.each([{ consume: true }, { data: "transformed" }, undefined])(
++		"holds a synchronous callback and preserves its receiver and result %s",
++		async (result) => {
++			const { session } = await createSession();
++			const coordinator = session.sessionWork;
++			const receiver = { terminal: "host" };
++			const handler = vi.fn(function (this: unknown, data: string) {
++				expect(this).toBe(receiver);
++				expect(data).toBe("original");
++				expect(coordinator.snapshot().task).toBe(1);
++				return result;
++			});
++			const { registered, host, ui } = await register(session, handler);
++			const before = readFileSync(session.sessionFile!);
++			expect(host.mock.contexts[0]).toBe(ui);
++			expect(registered.call(receiver, "original")).toBe(result);
++			expect(handler).toHaveBeenCalledOnce();
++			expect(coordinator.snapshot().task).toBe(0);
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++		},
++	);
++
++	it.each([new Error("terminal listener failed"), undefined])(
++		"releases its work and preserves failure %s",
++		async (failure) => {
++			const { session } = await createSession();
++			const handler = vi.fn<InputHandler>(() => {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				throw failure;
++			});
++			const { registered } = await register(session, handler);
++			let failed = false;
++			let actual: unknown;
++			try {
++				registered("original");
++			} catch (error) {
++				failed = true;
++				actual = error;
++			}
++			expect(failed).toBe(true);
++			expect(actual).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it("rejects a new callback at closed admission without borrowing unrelated work", async () => {
++		const { session } = await createSession();
++		const handler = vi.fn<InputHandler>();
++		const { registered } = await register(session, handler);
++		const other = session.sessionWork.registerOwner("other-terminal-work", "managed").begin("notification");
++		session.sessionWork.close();
++		expect(() => registered("original")).toThrow("admission is closed");
++		expect(handler).not.toHaveBeenCalled();
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		other.finish();
++	});
++
++	it("finishes an accepted callback after reentrant invalidation and leaves a later snapshot inert", async () => {
++		const { session } = await createSession();
++		const coordinator = session.sessionWork;
++		const runner = session.extensionRunner;
++		const other = coordinator.registerOwner("other-terminal-work", "managed").begin("notification");
++		const result = { data: "accepted" };
++		const handler = vi.fn<InputHandler>(() => {
++			expect(coordinator.snapshot().task).toBe(1);
++			runner.invalidate();
++			coordinator.close();
++			expect(coordinator.snapshot()).toMatchObject({ task: 1, notification: 1, closed: true });
++			return result;
++		});
++		const { registered } = await register(session, handler);
++		const before = readFileSync(session.sessionFile!);
++		expect(registered("first")).toBe(result);
++		expect(coordinator.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		expect(registered("later")).toBeUndefined();
++		expect(handler).toHaveBeenCalledOnce();
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++		other.finish();
++	});
++});
+diff --git a/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts b/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
+index 00b15da5506b103b807d546a216c32748b5982c3..7d147072e52e77fd40962aa3ceaaca3495a462aa 100644
+--- a/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
++++ b/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
+@@ -83 +83 @@ describe("captured synchronous UI context lifetime", () => {
+-		{ name: "onTerminalInput", run: (ui) => ui.onTerminalInput(terminalHandler), args: [terminalHandler] },
++		{ name: "onTerminalInput", run: (ui) => ui.onTerminalInput(terminalHandler), args: [expect.any(Function)] },
