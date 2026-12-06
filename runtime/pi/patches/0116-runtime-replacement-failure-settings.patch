@@ -1,0 +1,130 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index c8e21ddeba539e211a2e50c26cf9922751347ba5..5c8ca412923e2c353501b730b37d24067ba2c646 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -212 +212,11 @@ export class AgentSessionRuntime {
+-			.then(() => settingsManager.flush())
++			.then(
++				() => settingsManager.flush(),
++				async (error: unknown) => {
++					try {
++						await settingsManager.flush();
++					} catch {
++						// Preserve the earlier teardown failure after settings have settled.
++					}
++					throw error;
++				},
++			)
+diff --git a/packages/coding-agent/test/agent-session-runtime-replacement-settings.test.ts b/packages/coding-agent/test/agent-session-runtime-replacement-settings.test.ts
+index f6dc307a91b007baee047a38be66d1f4b1f73b53..abec970a4c13312d773114ca98a8f6cb2be64fe1 100644
+--- a/packages/coding-agent/test/agent-session-runtime-replacement-settings.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-replacement-settings.test.ts
+@@ -119,0 +120,108 @@ describe("AgentSessionRuntime replacement settings settlement", () => {
++	const failedTeardowns = [
++		["new", "abort", "error", "success"],
++		["new", "abort", "undefined", "success"],
++		["new", "invalidate", "error", "success"],
++		["new", "invalidate", "undefined", "success"],
++		["new", "dispose", "error", "success"],
++		["new", "dispose", "undefined", "success"],
++		["resume", "invalidate", "error", "success"],
++		["fork", "invalidate", "error", "success"],
++		["import", "invalidate", "error", "success"],
++		["new", "invalidate", "error", "error"],
++		["new", "invalidate", "error", "undefined"],
++		["new", "invalidate", "undefined", "error"],
++		["new", "invalidate", "undefined", "undefined"],
++	] as const;
++	it.each(failedTeardowns)(
++		"drains %s settings after %s throws %s, preserving it through a %s flush",
++		async (operation, stage, rejection, flushOutcome) => {
++			const { host, session, settingsManager, createRuntime, assistant } = await createHost();
++			const source = readFileSync(session.sessionFile!, "utf8");
++			const failure = rejection === "error" ? new Error("replacement teardown failed") : undefined;
++			const flushFailure = flushOutcome === "error" ? new Error("later settings flush failed") : undefined;
++			const unrelated = host.sessionWork.registerOwner("unrelated-notification", "managed").begin("notification");
++			cleanups.push(() => unrelated.finish());
++			for (let i = 0; i < 100; i++) settingsManager.setLastChangelogVersion(String(i));
++			if (stage === "abort") {
++				vi.spyOn(session, "abortRetry").mockImplementationOnce(() => {
++					throw failure;
++				});
++			}
++			const invalidate = vi.fn(() => {
++				if (stage === "invalidate") throw failure;
++			});
++			host.setBeforeSessionInvalidate(invalidate);
++			const disposeSession = session.dispose.bind(session);
++			const dispose = vi.spyOn(session, "dispose").mockImplementationOnce(() => {
++				disposeSession();
++				if (stage === "dispose") throw failure;
++			});
++			const entered = Promise.withResolvers<void>();
++			const release = Promise.withResolvers<void>();
++			gates.push(release);
++			const flush = settingsManager.flush.bind(settingsManager);
++			const settle = vi.spyOn(settingsManager, "flush").mockImplementationOnce(async () => {
++				entered.resolve();
++				await release.promise;
++				await flush();
++				if (flushOutcome !== "success") throw flushFailure;
++			});
++			let replacing: Promise<{ cancelled: boolean }>;
++			switch (operation) {
++				case "new":
++					replacing = host.newSession();
++					break;
++				case "resume":
++					replacing = host.switchSession(session.sessionFile!);
++					break;
++				case "fork":
++					replacing = host.fork(assistant, { position: "at" });
++					break;
++				case "import":
++					replacing = host.importFromJsonl(session.sessionFile!);
++					break;
++			}
++			let finished = false;
++			const observed = replacing.then(
++				() => {
++					finished = true;
++					return { kind: "success" } as const;
++				},
++				(error: unknown) => {
++					finished = true;
++					return { kind: "failure", error } as const;
++				},
++			);
++			operations.push(observed);
++			const state = await Promise.race([entered.promise.then(() => "flush"), observed.then(() => "finished")]);
++			expect(state).toBe("flush");
++			expect(finished).toBe(false);
++			expect(createRuntime).not.toHaveBeenCalled();
++			expect(invalidate).toHaveBeenCalledTimes(1);
++			expect(dispose).toHaveBeenCalledTimes(1);
++			expect(host.sessionWork.snapshot()).toMatchObject({
++				closed: true,
++				continuation: 2,
++				notification: 1,
++				backgroundKnown: false,
++			});
++			release.resolve();
++			const result = await observed;
++			if (result.kind !== "failure") throw new Error("Replacement unexpectedly succeeded");
++			expect(result.error).toBe(failure);
++			expect(settle).toHaveBeenCalledTimes(1);
++			expect(SettingsManager.create(host.cwd, host.services.agentDir).getLastChangelogVersion()).toBe("99");
++			expect(host.session).toBe(session);
++			expect(host.sessionWork.snapshot()).toMatchObject({
++				continuation: 0,
++				notification: 1,
++				backgroundKnown: false,
++			});
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(source);
++			await expect(host.dispose()).rejects.toBe(failure);
++			expect(invalidate).toHaveBeenCalledTimes(1);
++			expect(dispose).toHaveBeenCalledTimes(1);
++			expect(createRuntime).not.toHaveBeenCalled();
++		},
++	);
++
