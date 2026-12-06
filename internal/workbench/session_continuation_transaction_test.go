@@ -57,9 +57,12 @@ func mustBindContinuationSwitch(t *testing.T, st *store, c continuationSwitch, s
 	return c
 }
 
+// Metadata-only fixtures never start a native sender.
+func continuationFixtureSenderStopped(ctx context.Context) error { return ctx.Err() }
+
 func TestSessionContinuationSwitchPersistsBindingAndAcknowledgementAcrossRestart(t *testing.T) {
 	st, prepared, segment := continuationSwitchFixture(t)
-	c, err := (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), prepared.Manifest.SessionID)
+	c, err := (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), prepared.token(), continuationFixtureSenderStopped)
 	if err != nil || c.Handoff.Phase != continuationPrepared || c.Manifest.ActiveSegmentID != "s1" {
 		t.Fatalf("prepared restart = %+v, %v", c, err)
 	}
@@ -69,7 +72,7 @@ func TestSessionContinuationSwitchPersistsBindingAndAcknowledgementAcrossRestart
 	}
 	c = mustAdvanceContinuationSwitch(t, st, c, continuationSending, "")
 	c = mustAdvanceContinuationSwitch(t, st, c, continuationAccepted, "native-turn-ack")
-	c, err = (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID)
+	c, err = (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped)
 	if err != nil || c.Handoff.Phase != continuationAccepted || c.Handoff.NativeTurnID != "native-turn-ack" {
 		t.Fatalf("accepted restart = %+v, %v", c, err)
 	}
@@ -94,7 +97,7 @@ func TestSessionContinuationSwitchUnknownNeverBecomesSendable(t *testing.T) {
 	c = mustAdvanceContinuationSwitch(t, st, c, continuationSending, "")
 	old := c.token()
 	var err error
-	c, err = (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID)
+	c, err = (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped)
 	if err != nil || c.Handoff.Phase != continuationDeliveryUnknown || c.Manifest.ActiveSegmentID != segment.ID {
 		t.Fatalf("sending restart = %+v, %v", c, err)
 	}
@@ -106,7 +109,7 @@ func TestSessionContinuationSwitchUnknownNeverBecomesSendable(t *testing.T) {
 	if _, err := st.advanceContinuationSwitch(context.Background(), old, continuationAccepted, "ack"); !errors.Is(err, errContinuationConflict) {
 		t.Fatalf("late callback = %v; want stale token", err)
 	}
-	again, err := st.recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID)
+	again, err := st.recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped)
 	if err != nil || again.token() != c.token() {
 		t.Fatalf("unknown recovery was not stable: %+v, %v", again, err)
 	}

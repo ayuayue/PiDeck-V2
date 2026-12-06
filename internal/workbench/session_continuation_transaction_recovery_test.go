@@ -11,6 +11,65 @@ import (
 	"testing"
 )
 
+func TestSessionContinuationSwitchRecoveryDoesNotAssumeSenderStopped(t *testing.T) {
+	rejected := errors.New("sender exit not established")
+	for _, scenario := range []struct {
+		name  string
+		want  error
+		calls int
+	}{
+		{name: "missing proof", want: errContinuationSourceBusy},
+		{name: "unproven exit", want: rejected, calls: 1},
+		{name: "cancelled during proof", want: context.Canceled, calls: 1},
+		{name: "stale handoff revision", want: errContinuationConflict},
+		{name: "stale manifest revision", want: errContinuationConflict},
+		{name: "other handoff", want: errContinuationConflict},
+		{name: "other generation", want: errContinuationConflict},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			st, c, segment := continuationSwitchFixture(t)
+			c = mustBindContinuationSwitch(t, st, c, segment)
+			c = mustAdvanceContinuationSwitch(t, st, c, continuationSending, "")
+			token := c.token()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			calls := 0
+			proveExit := func(context.Context) error {
+				calls++
+				if scenario.name == "cancelled during proof" {
+					cancel()
+					return nil
+				}
+				return rejected
+			}
+			switch scenario.name {
+			case "missing proof":
+				proveExit = nil
+			case "stale handoff revision":
+				token.HandoffRevision--
+			case "stale manifest revision":
+				token.ManifestRevision--
+			case "other handoff":
+				token.HandoffID = "older-handoff"
+			case "other generation":
+				token.Generation++
+			}
+			_, err := (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(ctx, token, proveExit)
+			if !errors.Is(err, scenario.want) || calls != scenario.calls {
+				t.Fatalf("recovery = %v, proof called %d times; want %v, %d calls", err, calls, scenario.want, scenario.calls)
+			}
+			m, err := st.readSessionContinuation(c.Manifest.SessionID)
+			if err != nil || !reflect.DeepEqual(m, c.Manifest) {
+				t.Fatalf("refused recovery changed manifest: %+v, %v", m, err)
+			}
+			h, err := st.readSessionHandoff(c.Manifest.SessionID, c.Handoff.ID)
+			if err != nil || !reflect.DeepEqual(h, c.Handoff) {
+				t.Fatalf("refused recovery changed handoff: %+v, %v", h, err)
+			}
+		})
+	}
+}
+
 func TestSessionContinuationSwitchRecoversEveryInterruptedMetadataCommit(t *testing.T) {
 	for _, phase := range []continuationHandoffPhase{continuationPrepared, continuationFailed, continuationCompleted} {
 		t.Run(string(phase), func(t *testing.T) {
@@ -36,7 +95,7 @@ func TestSessionContinuationSwitchRecoversEveryInterruptedMetadataCommit(t *test
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID)
+			got, err := (&store{dir: st.dir}).recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -123,7 +182,7 @@ func TestSessionContinuationSwitchCancellationDoesNotMutateDurableState(t *testi
 	if _, err := st.advanceContinuationSwitch(ctx, c.token(), continuationFailed, ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled advance = %v", err)
 	}
-	if _, err := st.recoverInterruptedContinuationSwitch(ctx, c.Manifest.SessionID); !errors.Is(err, context.Canceled) {
+	if _, err := st.recoverInterruptedContinuationSwitch(ctx, c.token(), continuationFixtureSenderStopped); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled recovery = %v", err)
 	}
 	fresh := c.Handoff
@@ -159,7 +218,7 @@ func TestSessionContinuationSwitchRecoveryRejectsCorruptFrozenRequest(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID); err == nil {
+	if _, err := st.recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped); err == nil {
 		t.Fatal("recovery accepted altered frozen request")
 	}
 	after, err := os.ReadFile(path)

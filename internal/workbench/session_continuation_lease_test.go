@@ -147,7 +147,7 @@ func TestSessionContinuationLeaseMetadataFenceCoversAllWrites(t *testing.T) {
 			return err
 		},
 		"recover": func() error {
-			_, err := other.recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID)
+			_, err := other.recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped)
 			return err
 		},
 		"prepare": func() error {

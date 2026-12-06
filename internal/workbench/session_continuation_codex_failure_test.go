@@ -44,7 +44,7 @@ func TestSessionContinuationCodexAcknowledgementStorageFailureRetiresTransport(t
 	}})
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	_, result, err := st.sendContinuationCodex(ctx, c.token(), lease, client, binding, settledContinuationSource(c.Handoff.Generation))
+	got, result, err := st.sendContinuationCodex(ctx, c.token(), lease, client, binding, settledContinuationSource(c.Handoff.Generation))
 	if held != nil {
 		held.Close()
 	}
@@ -64,8 +64,18 @@ func TestSessionContinuationCodexAcknowledgementStorageFailureRetiresTransport(t
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	lease.Close()
-	recovered, err := st.recoverInterruptedContinuationSwitch(ctx, c.Manifest.SessionID)
+	if err := lease.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The synchronous send returned, and this checks that its process was reaped.
+	recovered, err := st.recoverInterruptedContinuationSwitch(ctx, got.token(), func(ctx context.Context) error {
+		select {
+		case <-client.exited:
+			return ctx.Err()
+		default:
+			return errContinuationSourceBusy
+		}
+	})
 	if err != nil || recovered.Handoff.Phase != continuationDeliveryUnknown {
 		t.Fatalf("unconfirmed durable acknowledgement recovery: %+v, %v", recovered.Handoff, err)
 	}

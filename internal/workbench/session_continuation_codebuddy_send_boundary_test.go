@@ -88,13 +88,13 @@ func TestSessionContinuationCodeBuddySendAcknowledgementSaveFailureNeverReplays(
 	if _, err := run.send(ctx, got.token(), settledContinuationSource(c.Handoff.Generation)); err == nil {
 		t.Fatal("failed acknowledgement allowed replay")
 	}
-	if err := run.stop(ctx); err != nil {
+	if err := run.retire(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := run.lease.Close(); err != nil {
 		t.Fatal(err)
 	}
-	recovered, err := st.recoverInterruptedContinuationSwitch(ctx, c.Manifest.SessionID)
+	recovered, err := st.recoverInterruptedContinuationSwitch(ctx, got.token(), run.senderStopped)
 	if err != nil || recovered.Handoff.Phase != continuationDeliveryUnknown {
 		t.Fatalf("stopped sender not recovered conservatively: %+v, %v", recovered.Handoff, err)
 	}

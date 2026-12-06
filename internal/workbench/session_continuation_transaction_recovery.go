@@ -92,17 +92,22 @@ func finishContinuationSwitch(root *os.Root, c continuationSwitch) (continuation
 	return c, err
 }
 
-// Call only after the runtime owner has proved no sender from this host is
-// still active. Merely opening history or refreshing UI must not call recovery.
-// A persisted sending marker is ambiguous even if no acknowledgement exists.
-func (s *store) recoverInterruptedContinuationSwitch(ctx context.Context, sessionID string) (continuationSwitch, error) {
+// Recovery only repairs metadata. senderStopped must passively prove that
+// the original sender for token and its process have stopped, without
+// reentering store or lease. The runtime lock alone cannot prove process exit.
+// Ordinary history reads must not call recovery.
+func (s *store) recoverInterruptedContinuationSwitch(ctx context.Context, token continuationSwitchToken, senderStopped func(context.Context) error) (continuationSwitch, error) {
 	s.continuationMu.Lock()
 	defer s.continuationMu.Unlock()
+	sessionID := token.SessionID
 	if !validContinuationID(sessionID) {
 		return continuationSwitch{}, errors.New("invalid switch session identity")
 	}
 	if err := ctx.Err(); err != nil {
 		return continuationSwitch{}, err
+	}
+	if senderStopped == nil {
+		return continuationSwitch{}, errContinuationSourceBusy
 	}
 	owner, err := s.lockContinuationResource(ctx, "runtime\x00"+sessionID)
 	if err != nil {
@@ -121,6 +126,18 @@ func (s *store) recoverInterruptedContinuationSwitch(ctx context.Context, sessio
 	defer root.Close()
 	c, err := readContinuationSwitch(root, sessionID)
 	if err != nil {
+		return c, err
+	}
+	if c.token() != token {
+		return c, errContinuationConflict
+	}
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
+	if err := senderStopped(ctx); err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
 		return c, err
 	}
 	h := c.Handoff

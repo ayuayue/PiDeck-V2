@@ -136,13 +136,17 @@ func TestSessionContinuationWriterRecoveryCannotInterruptLiveOwner(t *testing.T)
 		t.Fatal(err)
 	}
 	other := &store{dir: st.dir}
-	if _, err := other.recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID); !errors.Is(err, errContinuationLeaseBusy) {
+	proveExit := func(context.Context) error {
+		t.Fatal("exit proof requested while the runtime lock was held")
+		return nil
+	}
+	if _, err := other.recoverInterruptedContinuationSwitch(context.Background(), c.token(), proveExit); !errors.Is(err, errContinuationLeaseBusy) {
 		t.Fatalf("recovery interfered with live sender: %v", err)
 	}
 	if err := lease.Close(); err != nil {
 		t.Fatal(err)
 	}
-	recovered, err := other.recoverInterruptedContinuationSwitch(context.Background(), c.Manifest.SessionID)
+	recovered, err := other.recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped)
 	if err != nil || recovered.Handoff.Phase != continuationDeliveryUnknown {
 		t.Fatalf("released sender recovery = %+v, %v", recovered, err)
 	}
