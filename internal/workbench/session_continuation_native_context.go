@@ -27,7 +27,12 @@ func (st *store) buildNativeSessionHandoff(ctx context.Context, sessionID string
 	if m.Revision != revision || draft.SessionID != sessionID {
 		return draft, empty, errContinuationConflict
 	}
-	source, err := captureContinuationSource(ctx, m)
+	root, err := st.continuationRoot(false)
+	if err != nil {
+		return draft, empty, err
+	}
+	defer root.Close()
+	source, err := captureContinuationSource(ctx, m, root)
 	if err != nil {
 		return draft, empty, err
 	}
@@ -52,9 +57,12 @@ func (st *store) buildNativeSessionHandoff(ctx context.Context, sessionID string
 	var contextTurns []turn
 	items := map[continuationTurnRef]continuationContextTurn{}
 	active := false
-	for _, segment := range m.Segments {
+	for i, segment := range m.Segments {
 		if active {
 			break
+		}
+		if source.files[i].path == "" {
+			continue
 		}
 		active = segment.ID == m.ActiveSegmentID
 		var saved []turn

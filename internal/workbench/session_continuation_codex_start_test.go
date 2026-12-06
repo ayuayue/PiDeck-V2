@@ -32,7 +32,7 @@ func continuationCodexStartFixture(t *testing.T, mode string, hooks acpHooks) (*
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := captureContinuationSource(context.Background(), m)
+	source, err := captureContinuationSource(context.Background(), m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

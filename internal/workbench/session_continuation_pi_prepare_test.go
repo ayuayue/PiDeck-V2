@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -147,6 +148,128 @@ func TestSessionContinuationPiPrepareFreezesAttachmentsBeforeInspection(t *testi
 	c, _, err := f.prepare(inspect)
 	if err != nil || c.Handoff.Request.Images[0].Name != "original.png" || !bytes.Equal(c.Handoff.Request.Images[0].Data, []byte{0, 1, 2}) {
 		t.Fatalf("caller changed frozen request during inspection: %v", err)
+	}
+}
+
+func TestSessionContinuationPiPrepareAfterUnsentCancellation(t *testing.T) {
+	for _, hasFile := range []bool{false, true} {
+		t.Run(map[bool]string{false: "missing native file", true: "preserved native file"}[hasFile], func(t *testing.T) {
+			ctx := context.Background()
+			f := newContinuationPiPrepareFixture(t, nil)
+			f.draft.Target.Driver = "pi"
+			f.draft.Request.Text = "old unsent request"
+			c, _, err := f.prepare(settledContinuationSource(7))
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := continuationSegment{ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID,
+				Binding: continuationNativeBinding{Driver: "pi", Profile: c.Handoff.Target.Profile, Cwd: c.Handoff.Target.Cwd,
+					NativeSessionID: "abandoned-pi", NativePath: filepath.Join(t.TempDir(), "abandoned.jsonl")}}
+			const abandonedNative = "abandoned native content\n"
+			if hasFile {
+				if err := os.WriteFile(target.Binding.NativePath, []byte(abandonedNative), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c = mustBindContinuationSwitch(t, f.st, c, target)
+			cancelled := mustAdvanceContinuationSwitch(t, f.st, c, continuationFailed, "")
+			f.m = cancelled.Manifest
+			f.draft.ID, f.draft.TargetSegmentID = "h2", "s3"
+			f.draft.Request.TurnID, f.draft.Request.Text = "next-turn", "explicit new request"
+			appendContinuationNativeRows(t, f.binding.NativePath,
+				continuationPiTestEntry("u2", "a1", continuationPiTestMessage("user", "post-cancel question")),
+				continuationPiTestEntry("a2", "u2", continuationPiTestMessage("assistant", "post-cancel answer")))
+			nativeBefore, err := os.ReadFile(f.binding.NativePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next, source, err := f.prepare(settledContinuationSource(7))
+			if err != nil {
+				t.Fatalf("fresh preparation after bound unsent cancellation: %v", err)
+			}
+			if next.Manifest.ActiveSegmentID != "s1" || next.Manifest.PendingHandoffID != "h2" ||
+				len(next.Manifest.Segments) != 2 || !reflect.DeepEqual(next.Manifest.Segments[1], target) || next.Manifest.Segments[0].LastTurn != "u2" ||
+				next.Handoff.Request.Text != f.draft.Request.Text || !strings.Contains(next.Handoff.History, "post-cancel answer") ||
+				strings.Contains(next.Handoff.History, "old unsent request") || strings.Contains(next.Handoff.History, "abandoned native content") {
+				t.Fatalf("new handoff lost source history or reused cancelled data: %+v", next)
+			}
+			freshTarget := target
+			freshTarget.ID, freshTarget.HandoffID = "s3", "h2"
+			freshTarget.Binding.NativeSessionID = "fresh-pi"
+			freshTarget.Binding.NativePath = filepath.Join(t.TempDir(), "fresh.jsonl")
+			bound, err := f.st.bindContinuationSwitch(ctx, next.token(), freshTarget, func() error { return source.check(ctx, next.Manifest) })
+			if err != nil || source.check(ctx, bound.Manifest) != nil || len(bound.Manifest.Segments) != 3 || !reflect.DeepEqual(bound.Manifest.Segments[1], target) {
+				t.Fatalf("new target could not bind without disturbing the abandoned segment: %v", err)
+			}
+			old, err := f.st.readSessionHandoff(f.m.SessionID, cancelled.Handoff.ID)
+			if err != nil || !reflect.DeepEqual(old, cancelled.Handoff) {
+				t.Fatalf("cancelled handoff changed: %v", err)
+			}
+			abandoned, err := os.ReadFile(target.Binding.NativePath)
+			if (hasFile && (err != nil || string(abandoned) != abandonedNative)) || (!hasFile && !errors.Is(err, os.ErrNotExist)) {
+				t.Fatalf("abandoned target file changed: %q, %v", abandoned, err)
+			}
+			if after, err := os.ReadFile(f.binding.NativePath); err != nil || !bytes.Equal(after, nativeBefore) {
+				t.Fatalf("source transcript changed: %v", err)
+			}
+		})
+	}
+}
+
+func TestSessionContinuationPiPrepareRejectsUnprovenUnsentTarget(t *testing.T) {
+	for _, evidence := range []string{"no handoff", "projection exists"} {
+		t.Run(evidence, func(t *testing.T) {
+			ctx := context.Background()
+			f := newContinuationPiPrepareFixture(t, nil)
+			c, _, err := f.prepare(settledContinuationSource(7))
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := continuationSegment{ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID,
+				Binding: continuationNativeBinding{Driver: c.Handoff.Target.Driver, Profile: c.Handoff.Target.Profile,
+					Cwd: c.Handoff.Target.Cwd, NativeSessionID: "abandoned", NativePath: filepath.Join(t.TempDir(), "target.jsonl")}}
+			if err := os.WriteFile(target.Binding.NativePath, []byte("{}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c = mustBindContinuationSwitch(t, f.st, c, target)
+			f.m = mustAdvanceContinuationSwitch(t, f.st, c, continuationFailed, "").Manifest
+			switch evidence {
+			case "no handoff":
+				f.m.Segments[1].HandoffID = ""
+				f.m, err = f.st.saveSessionContinuation(f.m)
+			case "projection exists":
+				root, openErr := f.st.continuationRoot(false)
+				if openErr != nil {
+					t.Fatal(openErr)
+				}
+				defer root.Close()
+				path := continuationProjectionPath(f.m.SessionID, target.ID)
+				if err := root.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				err = root.WriteFile(path, []byte("projection evidence\n"), 0o600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.draft.ID, f.draft.TargetSegmentID = "h2", "s3"
+			appendContinuationNativeRows(t, f.binding.NativePath,
+				continuationPiTestEntry("u2", "a1", continuationPiTestMessage("user", "still not synchronized")))
+			journal := continuationPiJournalBytes(t, f.st, f.m)
+			if _, _, err := f.st.syncContinuationPi(ctx, f.m.SessionID, f.m.Revision, f.lease); !errors.Is(err, errContinuationConflict) {
+				t.Fatalf("source synchronization skipped contradictory target metadata: %v", err)
+			}
+			if _, _, err := f.prepare(settledContinuationSource(7)); !errors.Is(err, errContinuationConflict) {
+				t.Fatalf("preparation skipped contradictory target metadata: %v", err)
+			}
+			m, err := f.st.readSessionContinuation(f.m.SessionID)
+			if err != nil || !reflect.DeepEqual(m, f.m) || !bytes.Equal(continuationPiJournalBytes(t, f.st, m), journal) {
+				t.Fatalf("rejected preparation changed source metadata or journal: %v", err)
+			}
+			if _, err := f.st.readSessionHandoff(f.m.SessionID, f.draft.ID); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("rejected preparation wrote a fresh handoff: %v", err)
+			}
+		})
 	}
 }
 

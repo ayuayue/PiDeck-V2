@@ -194,7 +194,7 @@ func continuationCodeBuddyStartFixture(t *testing.T, mode string, change ...func
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := captureContinuationSource(context.Background(), m)
+	source, err := captureContinuationSource(context.Background(), m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

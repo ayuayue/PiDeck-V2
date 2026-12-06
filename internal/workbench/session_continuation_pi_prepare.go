@@ -36,9 +36,10 @@ func (st *store) prepareContinuationPiSwitch(ctx context.Context, revision uint6
 	if m.Revision != revision || m.PendingHandoffID != "" || len(m.Segments) == 0 {
 		return c, source, errContinuationConflict
 	}
-	segment := m.Segments[len(m.Segments)-1]
+	i := slices.IndexFunc(m.Segments, func(segment continuationSegment) bool { return segment.ID == m.ActiveSegmentID })
+	segment := m.Segments[i] // The stored manifest validates the active ID.
 	binding := segment.Binding
-	if segment.ID != m.ActiveSegmentID || draft.SourceSegmentID != segment.ID || binding.Driver != "pi" ||
+	if draft.SourceSegmentID != segment.ID || binding.Driver != "pi" ||
 		binding.Target != "" || binding.Preset != "" || input.generation != draft.Generation ||
 		input.sessionID != binding.NativeSessionID || !samePath(input.sessionFile, binding.NativePath) {
 		return c, source, errContinuationConflict

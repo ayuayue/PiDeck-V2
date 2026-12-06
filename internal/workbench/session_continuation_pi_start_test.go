@@ -113,7 +113,7 @@ func continuationPiStartFixture(t *testing.T, mode string, change ...func(*conti
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := captureContinuationSource(context.Background(), m)
+	source, err := captureContinuationSource(context.Background(), m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

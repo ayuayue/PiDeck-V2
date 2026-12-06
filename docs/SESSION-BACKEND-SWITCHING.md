@@ -252,7 +252,7 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 持久化状态机已在 `session_continuation_transaction.go`、`session_continuation_transaction_recovery.go` 与 `session_continuation_phase.go` 落地，当前仅供后续运行入口接入，不会自行启动原生进程或发送请求：
 
 - `prepareContinuationSwitch` 重验 manifest 修订、待处理事务、来源活动分段、预算与历史/请求哈希，先保存冻结 handoff，再发布 manifest 的 pending 引用。每次证据检查返回后、写入之前都复查取消：第一次检查期间取消不保存 handoff；第二次检查期间取消保留已保存的 handoff，但不发布 pending 引用。同一 ID 的孤立 handoff 不自动复用；准备写入失败不能成为发送许可。
-- `bindContinuationSwitch` 接收适配层已经创建并核实作用域的真实 native 绑定。三后端都在元数据锁内核对完整 token 后、首次写 manifest 前，重新检查源文件、实时源会话能否切换及目标作用域；检查失败或取消时不发布目标分段。检查通过后先提交目标分段与活动 manifest，再标记 `target_ready`；两步之间中断时，恢复只补齐就绪状态，不重复创建目标。取消尚未发送的事务会回到源段并保留原始请求、未使用的目标段与所有原生文件。
+- `bindContinuationSwitch` 接收适配层已经创建并核实作用域的真实 native 绑定。三后端都在元数据锁内核对完整 token 后、首次写 manifest 前，重新检查源文件、实时源会话能否切换及目标作用域；检查失败或取消时不发布目标分段。检查通过后先提交目标分段与活动 manifest，再标记 `target_ready`；两步之间中断时，恢复只补齐就绪状态，不重复创建目标。取消尚未发送的事务会回到源段并保留原始请求、未使用的目标段与所有原生文件。之后可从仍活动的 pi 源段明确发起新的交接；只有持久化 `failed` 能证明绑定目标未发送，且该目标没有投影或上下文引用时，才从新交接的历史和原生文件检查中排除该目标。不会删除旧绑定、复用旧请求或重发。
 - `advanceContinuationSwitch` 要求逻辑 ID、handoff ID、generation、manifest 修订与 handoff 修订组成的 token 全部匹配；进入 `sending` 必须通过 `claimContinuationSend`，同时持有覆盖源/目标原生绑定的 writer 租约并取得当前源运行检查结果。存储层同时拒绝阶段跳跃、终态重开、修改已确认 native turn ID，以及通过清空 pending 或切回源绑定遗忘未解决的投递。
 - `recoverInterruptedContinuationSwitch` 是显式元数据恢复入口，必须传入当前事务的完整 token 和核验该事务原发送者及其原生进程已退出的被动检查。在逻辑运行锁及元数据锁内重读并核对 token，再核验退出；缺少证据、检查失败或取消均不写入交接状态，检查不得重入 store 或租约。能取得锁不等于旧进程已退出；普通历史打开和 UI 刷新仍不调用恢复。持久状态若停在 `sending`，只转为 `delivery_unknown`；未知态需要目标适配层提供正向 native turn 确认后才能进入 `accepted`，没有自动重发或回滚发送路径。`accepted` 与 `completed` 必须保留同一个非空 native turn 确认。
 - 三后端显式离线核对在同一元数据锁内重验完整 token 后，才检查原发送者退出及目标作用域并写入 `delivery_unknown`；写 `accepted` 时也在锁内做最后一次检查，pi 和 CodeBuddy 同时重验本轮的原生文件观察，Codex 保留分页原生历史核对。检查失败或检查期间取消保留写入前的阶段，不写入原生记录，也不重发。
@@ -1317,6 +1317,8 @@ pi 原生 custom 动态 overlayOptions 新增验证：十三份直接相关定�
 第 164 单元验证（PiDeck）：3 个普通启动场景覆盖同工作区的不同 pi 文件、不同工作区和已登记且有本地编辑的独立会话。旧实现的前两个场景会把独立会话的草稿转给逻辑会话；修复后原标签页、固定项和草稿没有被转移，逻辑会话仍作为独立只读项保留。启动、归档及相关身份测试同组复验 53 项通过；前一次同组运行有两个既有 ACP 测试遇到 Windows 临时目录清理错误，复验未重现。未启动真实 CLI 或开放普通切换。
 
 第 165 单元验证（PiDeck）：两个回归分别在准备阶段的两次证据检查期间取消，且让检查返回成功。旧实现均误报准备成功；修复后第一次取消不保存 handoff，第二次仅保留未引用的 `prepared` handoff，两种情形的 manifest 均不变。事务与 pi 源准备定向测试共 152 项通过；未启动真实 CLI 或开放普通切换。
+
+第 166 单元验证（PiDeck）：目标绑定后、首次发送前取消，旧实现因活动 pi 不是最后一个分段而无法再次准备。新增 4 个场景验证目标文件已存在或尚未创建时都能同步源历史并绑定新目标，保留旧事务和原生文件；无有效取消证据或目标已有投影时拒绝，且不写新交接。相关 workbench 定向测试共 362 项通过，未启动真实 CLI 或开放普通切换。
 
 ## 9. 最终验收
 

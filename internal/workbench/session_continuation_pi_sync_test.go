@@ -43,7 +43,7 @@ func continuationPiJournalBytes(t *testing.T, st *store, m sessionContinuation) 
 func TestSessionContinuationPiSyncAppendedHistoryAndNativeContext(t *testing.T) {
 	st, m, binding, lease := continuationPiSyncFixture(t)
 	prefix := continuationPiJournalBytes(t, st, m)
-	oldSource, err := captureContinuationSource(context.Background(), m)
+	oldSource, err := captureContinuationSource(context.Background(), m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

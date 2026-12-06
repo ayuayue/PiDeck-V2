@@ -20,7 +20,7 @@ func continuationNativeSourceFixture(t *testing.T) (sessionContinuation, continu
 			t.Fatal(err)
 		}
 	}
-	source, err := captureContinuationSource(context.Background(), m)
+	source, err := captureContinuationSource(context.Background(), m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestSessionContinuationSourceFilesCheckArchivedSegmentsAndRejectIncompleteO
 		t.Fatal(err)
 	}
 	m.Segments = append([]continuationSegment{other}, m.Segments...)
-	source, err := captureContinuationSource(context.Background(), m)
+	source, err := captureContinuationSource(context.Background(), m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestSessionContinuationSourceFilesCheckArchivedSegmentsAndRejectIncompleteO
 				}
 				return
 			}
-			if _, err := captureContinuationSource(ctx, m); err == nil {
+			if _, err := captureContinuationSource(ctx, m, nil); err == nil {
 				t.Fatal("accepted an unusable native source")
 			}
 		})

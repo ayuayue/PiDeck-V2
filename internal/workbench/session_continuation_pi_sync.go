@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 )
 
 // Like adoption, synchronization does not prove native idleness. The runtime
@@ -43,15 +44,15 @@ func (st *store) syncContinuationPi(ctx context.Context, sessionID string, revis
 	if m.Revision != revision || m.PendingHandoffID != "" {
 		return m, source, errContinuationConflict
 	}
-	i := len(m.Segments) - 1
-	segment := m.Segments[i]
-	if segment.ID != m.ActiveSegmentID || segment.Binding.Driver != "pi" {
-		return m, source, errors.New("pi synchronization requires the latest active pi segment")
+	i := slices.IndexFunc(m.Segments, func(segment continuationSegment) bool { return segment.ID == m.ActiveSegmentID })
+	segment := m.Segments[i] // The stored manifest validates the active ID.
+	if segment.Binding.Driver != "pi" {
+		return m, source, errors.New("pi synchronization requires an active pi segment")
 	}
 	if err := lease.validateBindings(st, sessionID, []continuationNativeBinding{segment.Binding}); err != nil {
 		return m, source, err
 	}
-	observed, err := captureContinuationSource(ctx, m)
+	observed, err := captureContinuationSource(ctx, m, root)
 	if err != nil {
 		return m, source, err
 	}
