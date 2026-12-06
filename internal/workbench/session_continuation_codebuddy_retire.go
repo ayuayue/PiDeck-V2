@@ -37,14 +37,34 @@ func (run *continuationCodeBuddyRuntime) checkNotRetiring() error {
 	return nil
 }
 
-// Cancel only the target this runtime successfully bound. An admitted sender
-// wins; do not wait on its writer or interrupt its transport.
+// Cancel only this runtime's bound target or its failed, still-unbound startup.
+// An admitted sender wins; don't wait on its writer or interrupt its transport.
 func (run *continuationCodeBuddyRuntime) cancelUnsent(ctx context.Context, token continuationSwitchToken) (c continuationSwitch, err error) {
-	if run == nil || run.store == nil || run.lease == nil || run.readyToken.SessionID == "" || token != run.readyToken {
+	if run == nil || run.store == nil || run.lease == nil {
+		return c, errContinuationConflict
+	}
+	unbound := run.readyToken.SessionID == ""
+	expected := run.readyToken
+	if unbound {
+		expected = run.startToken
+	}
+	if expected.SessionID == "" || token != expected {
 		return c, errContinuationConflict
 	}
 	if err := ctx.Err(); err != nil {
 		return c, err
+	}
+	if unbound {
+		if run.plan == nil {
+			return c, errContinuationConflict
+		}
+		if !run.plan.mu.TryLock() {
+			return c, errContinuationSourceBusy
+		}
+		defer run.plan.mu.Unlock()
+		if !run.plan.used {
+			return c, errContinuationConflict
+		}
 	}
 	if !run.lease.mu.TryLock() {
 		return c, errContinuationSourceBusy
@@ -55,14 +75,32 @@ func (run *continuationCodeBuddyRuntime) cancelUnsent(ctx context.Context, token
 	if err != nil {
 		return c, err
 	}
-	err = run.lease.validate(st, c)
+	if unbound {
+		var source []continuationNativeBinding
+		for _, segment := range c.Manifest.Segments {
+			if segment.ID == c.Handoff.TargetSegmentID {
+				err = errContinuationConflict
+			}
+			if segment.ID == c.Handoff.SourceSegmentID {
+				source = append(source, segment.Binding)
+			}
+		}
+		if c.Handoff.Phase != continuationPrepared || c.Handoff.Target != run.plan.selection || len(source) != 1 {
+			err = errContinuationConflict
+		}
+		if err == nil {
+			err = run.lease.validateBindings(st, c.Manifest.SessionID, source)
+		}
+	} else {
+		err = run.lease.validate(st, c)
+	}
 	release()
 	if err != nil {
 		return c, err
 	}
-	if c.Handoff.Phase != continuationTargetReady || !slices.ContainsFunc(c.Manifest.Segments, func(segment continuationSegment) bool {
+	if !unbound && (c.Handoff.Phase != continuationTargetReady || !slices.ContainsFunc(c.Manifest.Segments, func(segment continuationSegment) bool {
 		return segment.ID == c.Handoff.TargetSegmentID && segment.HandoffID == c.Handoff.ID && segment.Binding == run.binding
-	}) {
+	})) {
 		return c, errContinuationConflict
 	}
 	if err := run.retireTarget(ctx, true); err != nil {

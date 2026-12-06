@@ -21,6 +21,7 @@ type continuationCodeBuddyRuntime struct {
 	source     continuationSourceFiles
 	target     continuationNativeFile
 	stopReason string // protected by lease.mu; verified session/prompt response
+	startToken continuationSwitchToken
 	readyToken continuationSwitchToken
 
 	activityMu sync.Mutex
@@ -62,7 +63,7 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 	if err != nil {
 		return nil, c, err
 	}
-	run = &continuationCodeBuddyRuntime{client: client, store: st, lease: lease, plan: plan, source: source}
+	run = &continuationCodeBuddyRuntime{client: client, store: st, lease: lease, plan: plan, source: source, startToken: token}
 	defer func() {
 		if err != nil {
 			stopCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
