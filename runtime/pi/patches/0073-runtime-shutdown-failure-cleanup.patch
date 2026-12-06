@@ -1,0 +1,261 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index a30898cd4c75c2f841cf8b803e2144ffbd559bfc..49805cec17ddcaa562338d062d0acbb1fdf610d8 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -236,9 +235,0 @@ export class AgentSessionRuntime {
+-		await emitSessionShutdownEvent(
+-			runner,
+-			{
+-				type: "session_shutdown",
+-				reason,
+-				targetSessionFile,
+-			},
+-			runner.getDispatchSource(work),
+-		);
+@@ -247 +238,15 @@ export class AgentSessionRuntime {
+-		// A host cleanup failure must not leave the retired session's extensions active.
++		try {
++			await emitSessionShutdownEvent(
++				runner,
++				{
++					type: "session_shutdown",
++					reason,
++					targetSessionFile,
++				},
++				runner.getDispatchSource(work),
++			);
++		} catch (error) {
++			failed = true;
++			failure = error;
++		}
++		// A settled shutdown or host cleanup failure must not leave retired extensions active.
+diff --git a/packages/coding-agent/test/agent-session-runtime-shutdown-failure-cleanup.test.ts b/packages/coding-agent/test/agent-session-runtime-shutdown-failure-cleanup.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba85b2975a4960d8c9f513b35f60af5c36f698c9
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-runtime-shutdown-failure-cleanup.test.ts
+@@ -0,0 +1,224 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("AgentSessionRuntime cleanup after shutdown dispatch failure", () => {
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	const cleanups: Array<() => void> = [];
++
++	function gate() {
++		const deferred = Promise.withResolvers<void>();
++		gates.push(deferred);
++		return deferred;
++	}
++
++	afterEach(async () => {
++		for (const deferred of gates.splice(0)) deferred.resolve();
++		await Promise.allSettled(operations.splice(0));
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createHost(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-shutdown-cleanup-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const storage = AuthStorage.inMemory({ faux: { type: "api_key", key: "test-key" } });
++		const modelRuntime = await ModelRuntime.create({
++			credentials: storage,
++			modelsPath: null,
++			modelsStore: new InMemoryModelsStore(),
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(fauxProvider({ models: [{ id: "test" }] }).provider);
++		await modelRuntime.refresh({ allowNetwork: false });
++		await modelRuntime.settleCredentialWrites();
++		const model = modelRuntime.getModel("faux", "test")!;
++		const settingsManager = SettingsManager.inMemory();
++		const resourceLoader = createTestResourceLoader();
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		resourceLoader.getExtensions = () => ({ extensions: [extension], errors: [], runtime });
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			settingsManager,
++			resourceLoader,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		const createRuntime = vi.fn(async () => {
++			throw new Error("Unexpected replacement factory call");
++		});
++		const host = new AgentSessionRuntime(
++			session,
++			{ cwd, agentDir: cwd, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
++			createRuntime,
++		);
++		return { host, session, modelRuntime, storage, createRuntime };
++	}
++
++	for (const failedReplacement of [false, true]) {
++		it.each(["error", "undefined"] as const)(
++			`cleans up after %s shutdown reporting failure with failedReplacement=${failedReplacement}`,
++			async (outcome) => {
++				const entered = gate();
++				const releaseShutdown = gate();
++				const failure = outcome === "error" ? new Error("shutdown reporting failed") : undefined;
++				const handler = vi.fn(async () => {
++					entered.resolve();
++					await releaseShutdown.promise;
++					throw new Error("extension shutdown failed");
++				});
++				const { host, session, createRuntime } = await createHost((pi) => {
++					pi.on("session_shutdown", handler);
++				});
++				const native = readFileSync(session.sessionFile!, "utf8");
++				const context = session.extensionRunner.createContext();
++				const report = vi.fn(() => {
++					throw failure;
++				});
++				await session.bindExtensions({ onError: report });
++				const unrelated = host.sessionWork.registerOwner("unrelated", "managed").begin("notification");
++				cleanups.push(() => unrelated.finish());
++				const order: string[] = [];
++				const invalidate = vi.fn(() => {
++					order.push("host");
++				});
++				host.setBeforeSessionInvalidate(invalidate);
++				const disposeSession = session.dispose.bind(session);
++				const dispose = vi.spyOn(session, "dispose").mockImplementation(() => {
++					order.push("session");
++					disposeSession();
++				});
++				const pending = failedReplacement ? host.newSession() : host.dispose();
++				const settled = pending.then(
++					() => ({ kind: "success" }) as const,
++					(error: unknown) => ({ kind: "failure", error }) as const,
++				);
++				operations.push(settled);
++				await entered.promise;
++				expect(context.cwd).toBe(host.cwd);
++				expect(invalidate).not.toHaveBeenCalled();
++				expect(dispose).not.toHaveBeenCalled();
++				expect(host.sessionWork.snapshot()).toMatchObject({
++					closed: true,
++					task: 2,
++					continuation: failedReplacement ? 2 : 1,
++					notification: 1,
++				});
++				releaseShutdown.resolve();
++				const result = await settled;
++				if (result.kind !== "failure") throw new Error("Shutdown unexpectedly succeeded");
++				expect(result.error).toBe(failure);
++				expect(() => context.cwd).toThrow("This extension ctx is stale");
++				expect(order).toEqual(["host", "session"]);
++				expect(report).toHaveBeenCalledTimes(1);
++				const closing = host.dispose();
++				await expect(closing).rejects.toBe(failure);
++				expect(host.dispose()).toBe(closing);
++				expect(handler).toHaveBeenCalledTimes(1);
++				expect(invalidate).toHaveBeenCalledTimes(1);
++				expect(dispose).toHaveBeenCalledTimes(1);
++				expect(createRuntime).not.toHaveBeenCalled();
++				expect(host.sessionWork.snapshot()).toMatchObject({
++					task: 0,
++					continuation: 0,
++					notification: 1,
++					backgroundKnown: false,
++				});
++				expect(readFileSync(session.sessionFile!, "utf8")).toBe(native);
++			},
++		);
++	}
++
++	it.each(["error", "undefined"] as const)(
++		"preserves the first %s shutdown failure through both cleanup failures",
++		async (outcome) => {
++			const { host, session } = await createHost((pi) => {
++				pi.on("session_shutdown", () => {
++					throw new Error("handler failed");
++				});
++			});
++			const failure = outcome === "error" ? new Error("report failed") : undefined;
++			await session.bindExtensions({
++				onError: () => {
++					throw failure;
++				},
++			});
++			const context = session.extensionRunner.createContext();
++			const invalidate = vi.fn(() => {
++				throw new Error("host cleanup failed");
++			});
++			host.setBeforeSessionInvalidate(invalidate);
++			const disposeSession = session.dispose.bind(session);
++			const dispose = vi.spyOn(session, "dispose").mockImplementationOnce(() => {
++				disposeSession();
++				throw new Error("session cleanup failed");
++			});
++			const closing = host.dispose();
++			await expect(closing).rejects.toBe(failure);
++			expect(() => context.cwd).toThrow("This extension ctx is stale");
++			expect(invalidate).toHaveBeenCalledTimes(1);
++			expect(dispose).toHaveBeenCalledTimes(1);
++			expect(host.dispose()).toBe(closing);
++			expect(host.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, backgroundKnown: false });
++		},
++	);
++
++	it("retains successful shutdown when the error listener handles a handler failure", async () => {
++		const { host, session } = await createHost((pi) => {
++			pi.on("session_shutdown", () => {
++				throw new Error("handled shutdown failure");
++			});
++		});
++		const report = vi.fn();
++		await session.bindExtensions({ onError: report });
++		const context = session.extensionRunner.createContext();
++		await host.dispose();
++		expect(report).toHaveBeenCalledTimes(1);
++		expect(() => context.cwd).toThrow("This extension ctx is stale");
++	});
++
++	it("does not advance to shutdown or cleanup after an abort failure", async () => {
++		const handler = vi.fn();
++		const { host, session } = await createHost((pi) => {
++			pi.on("session_shutdown", handler);
++		});
++		const failure = new Error("abort failed");
++		vi.spyOn(session, "abort").mockRejectedValueOnce(failure);
++		const context = session.extensionRunner.createContext();
++		const dispose = vi.spyOn(session, "dispose");
++		await expect(host.dispose()).rejects.toBe(failure);
++		expect(handler).not.toHaveBeenCalled();
++		expect(dispose).not.toHaveBeenCalled();
++		expect(context.cwd).toBe(host.cwd);
++	});
++});
