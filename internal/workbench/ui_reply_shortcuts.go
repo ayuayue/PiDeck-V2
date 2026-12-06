@@ -210,7 +210,8 @@ func (a *app) replyRuleEditor(cx *core.Scope, f *replyShortcutForm, r *replyRule
 						f.editing.Set("")
 					}
 				}}),
-		}}, base.CollapsiblePanel{TestID: id + "-fields", Style: core.Style{Gap: 12, Padding: core.Edges{Left: 6, Right: 6, Bottom: 16, Top: 4}}, Children: []core.Node{
+		}},
+		}, Content: core.View{TestID: id + "-fields", Style: core.Style{Gap: 12, Padding: core.Edges{Left: 6, Right: 6, Bottom: 16, Top: 4}}, Children: []core.Node{
 			core.View{Style: core.Style{Gap: 6}, Children: []core.Node{
 				ui.Text(apptext.T("按钮与发送文本"), 12, ui.Regular, colors.Muted),
 				core.Input{Ref: r.textRef, Value: r.text.Get, OnChange: r.text.Set, Disabled: f.busy.Get, Label: apptext.T("按钮与发送文本"), TestID: id + "-text",
@@ -234,6 +235,6 @@ func (a *app) replyRuleEditor(cx *core.Scope, f *replyShortcutForm, r *replyRule
 				core.Text{Content: apptext.T("要求会话有成功的文件修改"), Style: core.Style{FontSize: 12, FlexGrow: 1, FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)},
 				ui.Switch{Checked: r.files.Get, OnChange: r.files.Set, Disabled: f.busy.Get, Size: ui.SizeSmall, TestID: id + "-files", Label: apptext.T("要求会话有成功的文件修改")},
 			}},
-		}}},
+		}},
 	}
 }

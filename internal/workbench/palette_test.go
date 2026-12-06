@@ -47,7 +47,9 @@ func TestPaletteSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PIDECK_V2_HOME", home)
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", filepath.Join(home, "sessions"))
 	app := nsgotest.Start(t, Root, nsgotest.Size(1280, 860))
+	app.WaitFor("text:调色板会话", 5*time.Second)
 	app.Press("id:rail-palette")
 	app.Type("label:命令", "调色板会话")
 	app.WaitUntil(5*time.Second, func() bool { return len(app.Query("role:option 调色板会话")) > 0 })
@@ -70,6 +72,7 @@ func TestRecentCommands(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("PIDECK_V2_HOME", home)
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800))
+	app.WaitFor("id:rail-palette", 5*time.Second)
 	app.Press("id:rail-palette")
 	app.WaitFor("id:palette", 10*time.Second)
 	app.Type("label:命令", "切换深浅色")

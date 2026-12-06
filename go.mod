@@ -1,12 +1,12 @@
 module example.com/pideck
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/andybalholm/brotli v1.3.0
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/nsgo-dev/nsgo v0.4.1-nightly.20261202.0.20261203163117-5547d53357c8
+	github.com/nsgo-dev/nsgo v0.5.0
 	github.com/nsgo-dev/nsgo-diagram v0.0.0-20261203130021-0ab7cd224942
 	github.com/nsgo-dev/nsgo-formula v0.0.0-20261203155912-c36a288be739
 	github.com/sergi/go-diff v1.4.5

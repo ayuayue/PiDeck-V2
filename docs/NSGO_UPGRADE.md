@@ -1,5 +1,19 @@
 # NSGo upgrade
 
+## 2026-12-06 v0.5.0 upgrade
+
+PiDeck pins `github.com/nsgo-dev/nsgo` and its `go tool nsgo` command to the stable `v0.5.0` release. The Go directive moves from `1.27.3` to `1.27.4`, matching the release's minimum toolchain. Existing formula and diagram plugin revisions remain pinned; both compile with the upgraded core.
+
+The application migration covers three breaking APIs:
+
+* Command palettes and quick-open use `ui.Command.EmptyText`; `Empty` now accepts a custom node.
+* Reply shortcut rule editors use `base.Collapsible.Content` instead of the removed `base.CollapsiblePanel`.
+* Model settings replace `base.Select` Parts with the release's trigger, popup, search field, item renderer and clear-button fields, and use `OnChange func(*string)`. Provider/model identities, search, keyboard selection, clear behavior and persisted values remain covered. Pointer selection still commits on release to prevent Windows click-through into the field beneath the popup.
+
+Focused validation covers workbench model settings, palettes, quick-open and reply shortcuts, plus Markdown rendering in viewkit. Palette fixtures explicitly use their isolated pi session directory and wait for asynchronous startup before interaction. Windows native tests cover model linkage, keyboard selection, clearing and ordinary/double-font-scale layouts. One combined native run hit an intermittent `0xc0000005` in upstream Windows `paint.go` at `rtEndDraw`; the standalone double-scale case and the complete scale test subsequently passed. This remains a native rendering validation limitation, not an assertion failure or a confirmed fix. Generated screenshots remain under `internal/workbench/.nsgo/test/screenshots/windows/tools/` and are not committed.
+
+The final headless selection passed 46 workbench tests and 21 viewkit Markdown tests; `internal/client` also compiled with no tests selected. This upgrade does not adopt optional new UI features or change application configuration formats. Full repository and cross-platform release builds were not run.
+
 ## 2026-12-04 nightly upgrade
 
 PiDeck now pins NSGo to `v0.4.1-nightly.20261202.0.20261203163117-5547d53357c8` (`5547d53357c894191c2afd0cc219ab8ce5cc916d`). This is the current development nightly used by the application, not a stable `v0.4.1` release.

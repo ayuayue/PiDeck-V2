@@ -22,7 +22,7 @@ func (a *app) paletteDialog() core.Node {
 			Items:       a.commandItems,
 			Placeholder: apptext.T("搜索命令、会话或工作区…"),
 			SearchLabel: apptext.T("命令"),
-			Empty:       apptext.T("没有匹配的命令"),
+			EmptyText:   apptext.T("没有匹配的命令"),
 			OnSelect:    a.runCommand,
 		},
 	}

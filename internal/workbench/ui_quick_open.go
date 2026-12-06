@@ -114,7 +114,7 @@ func (a *app) quickOpenDialog() core.Node {
 				Filter:      quickOpenMatches,
 				Placeholder: apptext.T("输入文件名…"),
 				SearchLabel: apptext.T("文件名"),
-				Empty:       apptext.T("没有匹配的文件"),
+				EmptyText:   apptext.T("没有匹配的文件"),
 				LoadingText: apptext.T("正在读取文件…"),
 				Loading:     func() bool { return recents.Loading() || a.fileIndexBusy(a.quickOpenRoot()) },
 				OnSelect:    a.quickOpenPick,

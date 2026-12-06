@@ -25,7 +25,7 @@ func TestToolModelLinkedSelectionAndKeyboard(t *testing.T) {
 		screen.ScrollIntoView(provider)
 		screen.Press(provider)
 		screen.Press(provider + "-0")
-		if screen.Exists(model+"-popup") || screen.Exists(provider+"-popup") {
+		if screen.Exists(model+"-search") || screen.Exists(provider+"-search") {
 			t.Fatalf("%s: choosing a provider left a menu open", tool)
 		}
 		screen.ScrollIntoView(model)
@@ -68,7 +68,7 @@ func TestDefaultModelLinkedSelectionAndClear(t *testing.T) {
 	screen.Press("id:models-tab-tools")
 	screen.Press("id:default-model-provider")
 	screen.Press("id:default-model-provider-0")
-	if screen.Exists("id:default-model-select-popup") || screen.Exists("id:default-model-provider-popup") {
+	if screen.Exists("id:default-model-select-search") || screen.Exists("id:default-model-provider-search") {
 		t.Fatal("default model menu opened through the provider selection")
 	}
 	screen.Press("id:default-model-select")
@@ -124,7 +124,7 @@ func TestModelSettingsPickersFitScaledWindow(t *testing.T) {
 					t.Fatalf("%s extends outside the viewport: control=%v viewport=%v", id, control, viewport)
 				}
 				screen.Press("id:" + id)
-				popup := screen.Find("id:" + id + "-popup").WindowFrame()
+				popup := screen.Find("role:listbox").Parent.WindowFrame()
 				root := screen.Find("id:" + id)
 				for root.Parent != nil {
 					root = root.Parent
@@ -136,7 +136,7 @@ func TestModelSettingsPickersFitScaledWindow(t *testing.T) {
 				screen.Find("id:" + id + "-search")
 				shot(screen, fmt.Sprintf("tools/%s-font%g", id, scale))
 				screen.Key("escape")
-				screen.WaitForGone("id:"+id+"-popup", 5*time.Second)
+				screen.WaitForGone("id:"+id+"-search", 5*time.Second)
 			}
 		})
 	}

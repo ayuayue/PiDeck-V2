@@ -25,7 +25,7 @@ func TestToolModelSettingsSelectionPersists(t *testing.T) {
 	screen.WaitFor("id:tool-commit-provider", 5*time.Second)
 	screen.Press("id:tool-commit-provider")
 	screen.Press("id:tool-commit-provider-0")
-	if screen.Exists("id:tool-commit-provider-popup") || screen.Exists("id:tool-commit-model-popup") {
+	if screen.Exists("id:tool-commit-provider-search") || screen.Exists("id:tool-commit-model-search") {
 		t.Fatal("selecting a provider must close only its own menu without opening the model menu")
 	}
 	shot(screen, "tools/provider-selected")
