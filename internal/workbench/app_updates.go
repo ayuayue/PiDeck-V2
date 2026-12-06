@@ -61,7 +61,7 @@ func (a *app) startSoftwareUpdateNotices() {
 		}
 		notified = state.Available
 		a.cx.Untrack(func() {
-			a.toastAction(ui.ToastInfo, apptext.T("发现 PiDeck 新版本 %s", state.Available),
+			a.toastAction(ui.ToastInfo, apptext.T("发现 Pimoca 新版本 %s", state.Available),
 				apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available),
 				"查看更新", func() { a.openUpdateSettings("about") })
 		})

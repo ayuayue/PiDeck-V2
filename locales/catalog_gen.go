@@ -68,49 +68,49 @@ var keyOfText = [numTexts]string{
 
 // textsZhHans are the messages without arguments in zh-Hans.
 var textsZhHans = i18n.NewTexts(""+
-	"扫描你对准的二维码以连接电脑上的 PiDeck。",
+	"扫描你对准的二维码以连接电脑上的 Pimoca。",
 	[]uint16{
 		58,
 	})
 
 // textsEn are the messages without arguments in en.
 var textsEn = i18n.NewTexts(""+
-	"Scan a QR code to connect to PiDeck on your computer.",
+	"Scan a QR code to connect to Pimoca on your computer.",
 	[]uint16{
 		53,
 	})
 
 // textsFr are the messages without arguments in fr.
 var textsFr = i18n.NewTexts(""+
-	"Scannez un QR code pour vous connecter à PiDeck sur votre ordinateur.",
+	"Scannez un QR code pour vous connecter à Pimoca sur votre ordinateur.",
 	[]uint16{
 		70,
 	})
 
 // textsJa are the messages without arguments in ja.
 var textsJa = i18n.NewTexts(""+
-	"カメラでQRコードを読み取り、パソコン上のPiDeckに接続します。",
+	"カメラでQRコードを読み取り、パソコン上のPimocaに接続します。",
 	[]uint16{
 		86,
 	})
 
 // textsKo are the messages without arguments in ko.
 var textsKo = i18n.NewTexts(""+
-	"QR 코드를 스캔해 컴퓨터의 PiDeck에 연결합니다.",
+	"QR 코드를 스캔해 컴퓨터의 Pimoca에 연결합니다.",
 	[]uint16{
 		62,
 	})
 
 // textsRu are the messages without arguments in ru.
 var textsRu = i18n.NewTexts(""+
-	"Отсканируйте QR-код, чтобы подключиться к PiDeck на компьютере.",
+	"Отсканируйте QR-код, чтобы подключиться к Pimoca на компьютере.",
 	[]uint16{
 		108,
 	})
 
 // textsZhHant are the messages without arguments in zh-Hant.
 var textsZhHant = i18n.NewTexts(""+
-	"掃描你對準的 QR 碼以連線至電腦上的 PiDeck。",
+	"掃描你對準的 QR 碼以連線至電腦上的 Pimoca。",
 	[]uint16{
 		59,
 	})
@@ -181,7 +181,7 @@ func Supply(lang string, t Translation) {
 	Catalog.Add(lang)
 }
 
-// NSCameraUsageDescription says "扫描你对准的二维码以连接电脑上的 PiDeck。"
+// NSCameraUsageDescription says "扫描你对准的二维码以连接电脑上的 Pimoca。"
 // in the language the app shows under cx.
 func NSCameraUsageDescription(cx *core.Scope) string { return For(cx).NSCameraUsageDescription() }
 

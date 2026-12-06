@@ -43,7 +43,7 @@ func (a *app) setupDesktop() {
 	a.tray = desktop.NewTray(a.cx, desktop.TrayOptions{
 		Icon:     icon,
 		Template: template,
-		Tooltip:  "PiDeck",
+		Tooltip:  "Pimoca",
 		Menu:     a.trayMenu,
 	})
 	a.setupNotifications()
@@ -196,9 +196,9 @@ func (a *app) updateTray() {
 		return
 	}
 	n := len(a.runningSessions())
-	tip := "PiDeck"
+	tip := "Pimoca"
 	if n > 0 {
-		tip = apptext.T("PiDeck · %d 个会话运行中", n)
+		tip = apptext.T("Pimoca · %d 个会话运行中", n)
 	}
 	a.tray.SetTooltip(tip)
 }
@@ -211,7 +211,7 @@ func (a *app) syncRunState() {
 	}
 	if len(a.runningSessions()) > 0 {
 		if a.keepAwake == nil {
-			a.keepAwake = a.cx.KeepAwake("PiDeck: an agent is running", core.KeepAwakeOptions{})
+			a.keepAwake = a.cx.KeepAwake("Pimoca: an agent is running", core.KeepAwakeOptions{})
 		}
 		a.cx.SetTaskProgress(core.TaskProgress{State: core.TaskProgressIndeterminate})
 		return

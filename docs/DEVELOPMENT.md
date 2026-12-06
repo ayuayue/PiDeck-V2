@@ -1,13 +1,26 @@
-# 开发与发布
+# Pimoca 开发与发布
 
 [返回首页](../README.md) · [贡献指南](../CONTRIBUTING.md) · [架构说明](../ARCHITECTURE.md)
 
-本文面向从源码运行、调试或打包 PiDeck 的开发者。日常使用和安装入口见[首页](../README.md#下载)，远程连接见[手机与 Web](REMOTE.md)。
+本文面向从源码运行、调试或打包 Pimoca 的开发者。日常使用和安装入口见[首页](../README.md#下载)，远程连接见[手机与 Web](REMOTE.md)。Pimoca 的吉祥物是猫 Moca，`1.0.0` 为新品牌首版，安装包尚未发布；标识保留与旧安装注意事项见[品牌与兼容策略](BRANDING.md)。
+
+## 仓库与源码上手
+
+当前 origin 为 `https://github.com/ayuayue/PiDeck-V2.git`，默认分支和 PR 目标均为 `main`；本仓库不再是与 Electron 版共享仓库的 `nsgo` 分支。
+
+```sh
+git clone --branch main https://github.com/ayuayue/PiDeck-V2.git
+cd PiDeck-V2
+go run ./scripts dev
+```
+
+首次运行前准备下述工具链与所选 Agent。应用以本地 pi 为底座，同时接入 ACP 与原生 Codex App Server；关联会话交接准备可编辑草稿，桌面编排当前提供固定工作流，不代表跨 Agent 无损接管或 durable 动态编排已完成。
 
 ## 环境准备
 
 - 使用 [go.mod](../go.mod) 声明的 Go 工具链和 NSGo 版本。
-- 使用 pi 后端时，运行目标上的 `PATH` 需要能找到 `pi`。应用以 `pi --mode rpc` 启动后端，会话放在应用自己的目录。
+- 使用 pi 后端时，运行目标上的 `PATH` 需要能找到 `pi`。应用以 `pi --mode rpc` 启动后端，默认会话目录为 `~/.pi/agent/sessions`，遵循 `PI_CODING_AGENT_SESSION_DIR`；应用配置保留既有数据位置。
+- 原生 Codex 通过本机 Codex CLI 的 App Server 接入，需要先安装 CLI 并完成登录；它与 Codex ACP 预设是不同的接入方式。
 - ACP 使用对应外部 CLI；基于 `npx` 的预设需要 Node.js 和首次下载依赖的网络。DSH 使用外部 `dsh --profile acp`（npm 包 `@deepseek-ai/dsh`），不内嵌 host。
 - Android、iOS 与桌面原生依赖可先用 `go tool nsgo doctor` 检查。iOS 开发需要 macOS 与 Xcode。
 
@@ -31,7 +44,7 @@ PowerShell 对应先设置 `$env:PIDECK_V2_INSTANCE = "dev"`，再运行 `go too
 
 ## Android 与 iOS
 
-Android / iOS 目标显示远程客户端连接页，后端仍运行在电脑上。
+Android / iOS 默认显示远程客户端连接页，后端仍运行在电脑上。Android 可选本机环境的构建与设备边界见 [Android 运行环境](ANDROID-RUNTIME.md)。
 
 ```sh
 go tool nsgo doctor
@@ -48,7 +61,7 @@ go run ./scripts build android_x64
 构建使用临时源码副本，保留仓库依赖和模块缓存原样；无需诊断用的 `-modfile`。CI 与 Release 的 Android 作业也使用同一脚本。需要额外的版本、签名或输出参数时，例如：
 
 ```sh
-python3 scripts/nsgo_android.py build -target android_arm64 -version 2.0.0 -output dist/android-release
+python3 scripts/nsgo_android.py build -target android_arm64 -version 1.0.0 -output dist/android-release
 ```
 
 Windows 将 `python3` 换成 `py -3`。直接执行 `go tool nsgo build -target android_arm64` 会绕过这一步；当前开发提交仍可能因 Java / Go 协议不匹配而无法加载界面。
@@ -126,7 +139,9 @@ go tool nsgo build -target windows_x64
 
 ### 发布工作流
 
-[`release.yml`](../.github/workflows/release.yml) 由 `nsgo-v*` 标签触发；稳定标签形式为 `nsgo-v<版本>`，Dev 标签形式为 `nsgo-v<版本>-dev.<序号>`。标签推送会创建 Release；手动工作流也支持只构建、不发布。
+以下是现有发布配置的说明，不代表 Pimoca `1.0.0` 已发布。首次新品牌发布前，还需按[兼容策略](BRANDING.md#旧安装如何进入-pimoca)核对旧安装、签名与各平台构建版本限制。
+
+[`release.yml`](../.github/workflows/release.yml) 由 `nsgo-v*` 标签触发；稳定标签形式为 `nsgo-v<版本>`，Dev 标签形式为 `nsgo-v<版本>-dev.<序号>`。这些技术标签暂时保留。标签推送会创建 Release；手动工作流也支持只构建、不发布。
 
 | 平台 | 产物 |
 | --- | --- |
@@ -141,7 +156,7 @@ CI 的三平台桌面构建、六目标交叉编译和 Release 的六个桌面�
 
 Release 的 `SHA256SUMS` 覆盖发布产物。更新签名使用仓库 Secret `NSGO_UPDATES_KEY`。
 
-macOS 构建复用 Electron / `dev` 分支的同名仓库 Secrets，不需要另外配置 `MACOS_DEVELOPER_ID_*` 或 `MACOS_NOTARY_*`：
+macOS 构建从本仓库的 Actions Secrets / Variables 读取以下配置；独立仓库不会自动继承 Electron 仓库的凭据。当前脚本使用这些名称，无需另设 `MACOS_DEVELOPER_ID_*` 或 `MACOS_NOTARY_*`：
 
 | Secret / Variable | 用途 |
 | --- | --- |
@@ -164,20 +179,29 @@ macOS 构建复用 Electron / `dev` 分支的同名仓库 Secrets，不需要另
 
 ### 通道与自动更新
 
-- 稳定版读取 `releases/download/nsgo-stable/appcast-<目标>.xml`，Dev 版读取 `nsgo-dev` 通道；两者使用独立的应用标识与数据目录。
-- 原生版的 Release 使用 `make_latest: false`，共享仓库的全局 Latest 留给 Electron。下载入口应明确指向原生版通道。
+- 稳定版 feed 保留 `https://github.com/ayuayue/PiDeck/releases/download/nsgo-stable/`，Dev 版保留 `https://github.com/ayuayue/PiDeck/releases/download/nsgo-dev/`；各平台读取对应基址下的 `appcast-<目标>.xml`。它们仍指向旧 Releases 供给，不改为源码仓库 `PiDeck-V2`。
+- 稳定版与 Dev 版使用独立应用 ID 和数据目录；保留 `dev.nsgo.pideckv2`、既有 `PIDECK_V2_*`、`pideck-v2` URL scheme 及插件 / MCP / 协议标识。品牌改名不迁移这些兼容入口。
+- 现有 Release 使用 `make_latest: false`。下载入口应明确指向上述通道，不能把仓库全局 Latest 当作应用更新源。
 - 更新公钥位于 `nsgo.yaml` 的 `updates.key`（另存 `updates.pub`）；私钥 `updates.key` 不入库。`go tool nsgo keygen updates` 仅用于首次建立更新通道；已有通道必须继续使用与现有公钥配对的私钥。
 - macOS / Windows 由 Sparkle / WinSparkle 安装更新，Linux / Android 由应用下载并验证签名后交给系统安装器。应用入口是「设置 → 关于 → 检查更新」或同名命令。
 - 本地没有更新私钥时，不生成 macOS / Windows appcast；开发构建不检查更新。发布工作流会核对各目标的 appcast，避免更新地址缺失。
 - Web 通过刷新页面更新；桌面版本与页面版本不一致时，会提示刷新。
 
+现有 Release 步骤按执行工作流的仓库发布，维护者需核对它与上述旧仓库固定通道的供给衔接，不能仅因新源码仓库存在 Release 就认定旧客户端能更新。本次品牌变更不发布产物，未验证新品牌的安装与自动更新链路。
+
+### 从旧版本手动安装
+
+旧版本可能为 `2.0.0`；新品牌 `1.0.0` 较低，旧语义版本更新器可能不提示更新。首个 Pimoca 包发布后需手动下载对应通道与平台的安装包。安装前正常退出应用，完整备份应用数据、pi 配置与会话、项目文件；设置导出不等于完整备份。
+
+保持应用 ID、更新公钥和平台签名连续，但不承诺所有平台无缝覆盖。Android 等平台可能因较低 `versionCode` 拒绝安装，即使包名和签名一致也不保证可覆盖。遇到拒绝时保留旧安装与备份，不先卸载；等待满足系统要求的包或明确迁移方案。更多边界见[品牌说明](BRANDING.md)与[手机端数据保留](REMOTE.md#更新安装与数据保留)。
+
 ### 其他自动化
 
 | 文件 | 职责 |
 | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | `nsgo` push / PR 的桌面测试、交叉构建、移动端与 Web 预算检查 |
-| [`sync-atomgit.yml`](../.github/workflows/sync-atomgit.yml) | 将原生版的 `nsgo` 同步到 AtomGit `ayuayue/PiDeck-V2` 的 `main`；同步原生版稳定标签、发布正文与附件 |
+| [`ci.yml`](../.github/workflows/ci.yml) | 桌面测试、交叉构建、移动端与 Web 预算检查；当前文件仍监听遗留的 `nsgo` push / PR，尚不能据此宣称 `main` 已有同等自动门禁 |
+| [`sync-atomgit.yml`](../.github/workflows/sync-atomgit.yml) | 当前仍从遗留 `nsgo` 获取代码并同步至 AtomGit `ayuayue/PiDeck-V2` 的 `main`，另同步稳定标签、正文与附件；分支接线需独立校正，不代表本仓库默认分支为 `nsgo` |
 | [`deploy-relay.yml`](../.github/workflows/deploy-relay.yml) | 手动部署 Cloudflare 中继，配置方法见[中继说明](../infra/relay-worker/README.md) |
-| [`.github/dependabot.yml`](../.github/dependabot.yml) | 依赖更新检查；非默认分支需在默认分支设置 `target-branch: nsgo` |
+| [`.github/dependabot.yml`](../.github/dependabot.yml) | 检查 Go 与 Actions 依赖；默认分支为 `main`，当前未配置 `target-branch`，无需设置为 `nsgo` |
 
 AtomGit 同步使用 `ATOMGIT_TOKEN`，发布完成后由工作流显式触发；同版本重新构建可使用 `force_resync`。工作流入口与实际附件清单以仓库配置为准。

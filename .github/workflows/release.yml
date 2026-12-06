@@ -340,7 +340,7 @@ jobs:
       - uses: softprops/action-gh-release@v3
         if: '!contains(github.ref_name, ''-dev'')'
         with:
-          name: PiDeck ${{ github.ref_name }}
+          name: Pimoca ${{ github.ref_name }}
           files: artifacts/**
           generate_release_notes: true
           make_latest: false
@@ -365,7 +365,7 @@ jobs:
         if: '!contains(github.ref_name, ''-dev'')'
         with:
           tag_name: nsgo-stable
-          name: PiDeck Stable (${{ github.ref_name }})
+          name: Pimoca Stable (${{ github.ref_name }})
           make_latest: false
           files: artifacts/**
 
@@ -373,7 +373,7 @@ jobs:
         if: contains(github.ref_name, '-dev')
         with:
           tag_name: nsgo-dev
-          name: PiDeck Dev (${{ github.ref_name }})
+          name: Pimoca Dev (${{ github.ref_name }})
           prerelease: true
           make_latest: false
           files: artifacts/**

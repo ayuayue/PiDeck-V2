@@ -150,7 +150,7 @@ func (a *app) welcome() core.Node {
 			core.View{Style: core.Style{Gap: 16}, Children: []core.Node{
 				core.View{TestID: "welcome-header", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16}, Children: []core.Node{
 					a.brandMark(40, "welcome-logo"),
-					core.Text{Content: "PiDeck", Role: core.RoleHeader, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
+					core.Text{Content: "Pimoca", Role: core.RoleHeader, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 						Style: core.Style{FontSize: 28, LineHeight: 40, FontWeight: ui.Medium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 				}},
 				core.Text{Content: sub, Style: core.Style{FontSize: 14, LineHeight: 22}, StyleFunc: ui.Colored(colors.Muted)},

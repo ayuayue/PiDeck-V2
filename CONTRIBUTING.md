@@ -1,4 +1,4 @@
-# Contributing
+# Contributing to Pimoca
 
 Follow the implementation and test conventions when contributing code. Coding agents also follow the repository rules. [Coding and test standards](docs/CODING-STANDARDS.md) · [AGENTS.md](AGENTS.md)
 
@@ -28,11 +28,11 @@ Start with the smallest check that exercises the change. Replace `<package>` wit
 
 Run NSGo build/check/test commands serially in one checkout. A Windows build writes and removes a temporary `.syso` in the module root, and the Web packaging script regenerates `webassets/site/`. Separate worktrees and CI jobs have separate output directories.
 
-[CI](.github/workflows/ci.yml) runs the repository-wide NSGo checks and short test suite, the platform build matrix, and the Brotli WebAssembly budget on pushes and pull requests for `nsgo`. Run repository-wide checks or all-platform builds locally only when the task explicitly calls for them.
+[CI](.github/workflows/ci.yml) defines the repository-wide NSGo checks and short test suite, the platform build matrix, and the Brotli WebAssembly budget. Its current push and pull request filters still name the legacy `nsgo` branch; they do not establish `main` coverage until the workflow wiring is updated. Run repository-wide checks or all-platform builds locally only when the task explicitly calls for them.
 
 ## Code review
 
-Native app pull requests target `nsgo` on GitHub. AtomGit `main` receives changes from that branch. [Mirror workflow](.github/workflows/sync-atomgit.yml)
+Pimoca development uses [ayuayue/PiDeck-V2](https://github.com/ayuayue/PiDeck-V2), with `main` as the default branch and pull request target. It is no longer described as the native `nsgo` branch of a repository shared with Electron. The [mirror workflow](.github/workflows/sync-atomgit.yml) still reads the legacy `nsgo` source branch; that wiring needs a separate correction and does not change the contribution target.
 
 ### PR description
 
@@ -64,7 +64,7 @@ Copy this outline into the pull request.
    violated repository rules, or missing evidence for changed behavior. Label optional improvements as suggestions.
 5. Maintainers merge once blocking findings are resolved and CI passes for the current revision. After
    new commits or conflict resolution, the author updates the verification and the reviewer rechecks the
-   affected findings. If related work lands on `nsgo`, verify the combined behavior against the updated base.
+   affected findings. If related work lands on `main`, verify the combined behavior against the updated base.
    [NSGo CI](.github/workflows/ci.yml)
 
 ## Driving the real app (optional)

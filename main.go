@@ -17,7 +17,7 @@ func main() {
 	defer func() {
 		if r := recover(); r != nil {
 			if path, err := crashlog.WriteReport(crashlog.DataDir(), r, debug.Stack()); err == nil {
-				fmt.Fprintln(os.Stderr, "PiDeck: crash log written to", path)
+				fmt.Fprintln(os.Stderr, "Pimoca: crash log written to", path)
 			}
 			panic(r)
 		}
