@@ -1,0 +1,441 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 7ab0232746f8ae5638b4d3ff62ba4f2b15af9f65..a83ee8af0bd8a03260bd485e34add3846a9e85ab 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -424,0 +425,2 @@ export class ExtensionRunner {
++	private readonly toolRendererBindings = new WeakMap<ToolRenderers, ToolRenderers>();
++	private readonly boundToolRenderMethods = new WeakSet<(...args: never[]) => unknown>();
+@@ -1057,0 +1060,45 @@ export class ExtensionRunner {
++	private bindToolRenderers(renderers: ToolRenderers): ToolRenderers {
++		const existing = this.toolRendererBindings.get(renderers);
++		if (existing) return existing;
++		if (!renderers.renderCall && !renderers.renderResult) return renderers;
++		const bind = <T extends (...args: never[]) => unknown>(method: T): T => {
++			if (this.boundToolRenderMethods.has(method)) return method;
++			const bound = new Proxy(method, {
++				apply: (target, receiver, args) => {
++					this.assertActive();
++					return withExtensionHandlerWork(this.runtime, () => Reflect.apply(target, receiver, args));
++				},
++			});
++			this.boundToolRenderMethods.add(bound);
++			return bound;
++		};
++		let call = renderers.renderCall;
++		let result = renderers.renderResult;
++		let boundCall = call ? bind(call) : undefined;
++		let boundResult = result ? bind(result) : undefined;
++		const bound: ToolRenderers = {
++			get renderShell() {
++				return renderers.renderShell;
++			},
++			get renderCall() {
++				const current = renderers.renderCall;
++				if (current !== call) {
++					call = current;
++					boundCall = current ? bind(current) : undefined;
++				}
++				return boundCall;
++			},
++			get renderResult() {
++				const current = renderers.renderResult;
++				if (current !== result) {
++					result = current;
++					boundResult = current ? bind(current) : undefined;
++				}
++				return boundResult;
++			},
++		};
++		this.toolRendererBindings.set(renderers, bound);
++		this.toolRendererBindings.set(bound, bound);
++		return bound;
++	}
++
+@@ -1064,4 +1111,10 @@ export class ExtensionRunner {
+-		const resolve = (index: number): ToolRenderers | undefined =>
+-			!this.staleMessage && index < resolvers.length
+-				? resolvers[index](toolName, () => resolveWithWork(index + 1))
+-				: base();
++		const baseResults = new WeakSet<ToolRenderers>();
++		const resolve = (index: number): ToolRenderers | undefined => {
++			if (this.staleMessage || index >= resolvers.length) {
++				const result = base();
++				if (result) baseResults.add(result);
++				return result;
++			}
++			const result = resolvers[index](toolName, () => resolveWithWork(index + 1));
++			return result && !baseResults.has(result) ? this.bindToolRenderers(result) : result;
++		};
+diff --git a/packages/coding-agent/test/agent-session-tool-renderer-work.test.ts b/packages/coding-agent/test/agent-session-tool-renderer-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c1e704f17615bee8ebf2375d7b1b958da5c84fa3
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-tool-renderer-work.test.ts
+@@ -0,0 +1,358 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { type Component, type Terminal, TuiMainScreen } from "@earendil-works/pi-tui";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ToolRenderers } from "../src/core/extensions/index.ts";
++import type { ToolRenderContext } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.ts";
++import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
++import { stripAnsi } from "../src/utils/ansi.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("saved tool rendering lifetime", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factories: ExtensionFactory[] = []) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-tool-renderer-resolver-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult(factories, cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult(factories, cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	const terminal: Terminal = {
++		start: () => {},
++		stop: () => {},
++		drainInput: async () => {},
++		write: () => {},
++		columns: 80,
++		rows: 24,
++		kittyProtocolActive: false,
++		moveBy: () => {},
++		hideCursor: () => {},
++		showCursor: () => {},
++		clearLine: () => {},
++		clearFromCursor: () => {},
++		clearScreen: () => {},
++		setTitle: () => {},
++		setProgress: () => {},
++		setProgramStatus: () => {},
++	};
++	const tui = new TuiMainScreen(terminal);
++	const component: Component = Object.freeze({ render: () => ["extension rendering"], invalidate: () => {} });
++	const args = Object.freeze({ query: "native query" });
++	const result = { content: [{ type: "text" as const, text: "native result" }], details: undefined };
++	const options = Object.freeze({ expanded: false, isPartial: false });
++	const context: ToolRenderContext<unknown, unknown> = {
++		args,
++		toolCallId: "call",
++		invalidate: () => {},
++		lastComponent: undefined,
++		state: {},
++		cwd: ".",
++		executionStarted: true,
++		argsComplete: true,
++		isPartial: false,
++		expanded: false,
++		showImages: false,
++		isError: false,
++		durationMs: undefined,
++		outputPad: 1,
++		keyText: () => "key",
++		keyHint: () => "hint",
++	};
++
++	async function register(renderers: ToolRenderers) {
++		initTheme("dark");
++		const fixture = await createSession([(api) => api.registerToolRenderer(() => renderers)]);
++		await fixture.session.bindExtensions({ mode: "tui" });
++		const runner = fixture.session.extensionRunner;
++		return { ...fixture, runner, bound: runner.resolveToolRenderers("native", () => undefined)! };
++	}
++
++	function invoke(renderers: ToolRenderers, kind: "call" | "result", receiver: unknown = undefined): Component {
++		return kind === "call"
++			? renderers.renderCall!.call(receiver, args, theme, context)
++			: renderers.renderResult!.call(receiver, result, options, theme, context);
++	}
++
++	describe.each(["call", "result"] as const)("saved %s renderer", (kind) => {
++		function makeRenderer(action: (receiver: unknown, actual: unknown[]) => Component): ToolRenderers {
++			return Object.freeze(
++				kind === "call"
++					? {
++							renderCall: Object.freeze(function (
++								this: unknown,
++								...actual: Parameters<NonNullable<ToolRenderers["renderCall"]>>
++							) {
++								return action(this, actual);
++							}),
++						}
++					: {
++							renderResult: Object.freeze(function (
++								this: unknown,
++								...actual: Parameters<NonNullable<ToolRenderers["renderResult"]>>
++							) {
++								return action(this, actual);
++							}),
++						},
++			);
++		}
++
++		it.each(["reload", "failed reload", "dispose"] as const)(
++			"isolates saved rendering after %s with native display fallback",
++			async (transition) => {
++				const action = vi.fn(() => component);
++				const { session, loader, bound } = await register(makeRenderer(action));
++				const before = readFileSync(session.sessionFile!);
++				if (transition === "failed reload") {
++					const failure = new Error("saved rendering reload failed");
++					vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++					await expect(session.reload()).rejects.toBe(failure);
++				} else if (transition === "reload") await session.reload();
++				else session.dispose();
++				expect(() => invoke(bound, kind)).toThrow("stale");
++				const actual = new ToolExecutionComponent("native", "call", args, { showImages: false }, bound, tui, ".");
++				actual.updateResult({ ...result, isError: false });
++				const rendered = stripAnsi(actual.render(80).join("\n"));
++				expect(rendered).toContain(kind === "call" ? "native query" : "native result");
++				expect(action).not.toHaveBeenCalled();
++				expect(readFileSync(session.sessionFile!)).toEqual(before);
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++			},
++		);
++
++		it("registers every detached call and preserves receiver, arguments, stable binding and frozen results", async () => {
++			const receiver = Object.freeze({ receiver: kind });
++			const tasks: number[] = [];
++			const original = makeRenderer((actualReceiver, actual) => {
++				tasks.push(session.sessionWork.snapshot().task);
++				expect(actualReceiver).toBe(receiver);
++				const expected = kind === "call" ? [args, theme, context] : [result, options, theme, context];
++				actual.forEach((value, index) => {
++					expect(value).toBe(expected[index]);
++				});
++				return component;
++			});
++			const { session, runner, bound } = await register(original);
++			expect(bound).not.toBe(original);
++			expect(runner.resolveToolRenderers("native", () => undefined)).toBe(bound);
++			const before = readFileSync(session.sessionFile!);
++			for (let index = 0; index < 2; index++) {
++				expect(invoke(bound, kind, receiver)).toBe(component);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++			}
++			expect(tasks).toEqual([1, 1]);
++			expect(Object.isFrozen(original)).toBe(true);
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++		});
++
++		it.each([new Error("saved renderer failed"), undefined])(
++			"preserves failure %s and releases actual work",
++			async (failure) => {
++				let task = 0;
++				const { session, bound } = await register(
++					makeRenderer(() => {
++						task = session.sessionWork.snapshot().task;
++						throw failure;
++					}),
++				);
++				let failed = false;
++				let actual: unknown;
++				try {
++					invoke(bound, kind);
++				} catch (error) {
++					failed = true;
++					actual = error;
++				}
++				expect(task).toBe(1);
++				expect(failed).toBe(true);
++				expect(actual).toBe(failure);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++			},
++		);
++
++		it("rejects after close without borrowing another notification and keeps native content visible", async () => {
++			const action = vi.fn(() => component);
++			const { session, bound } = await register(makeRenderer(action));
++			const other = session.sessionWork.registerOwner("saved-render-other", "managed").begin("notification");
++			session.sessionWork.close();
++			try {
++				expect(() => invoke(bound, kind)).toThrow("admission is closed");
++				const actual = new ToolExecutionComponent("native", "call", args, { showImages: false }, bound, tui, ".");
++				actual.updateResult({ ...result, isError: false });
++				expect(stripAnsi(actual.render(80).join("\n"))).toContain(
++					kind === "call" ? "native query" : "native result",
++				);
++				expect(action).not.toHaveBeenCalled();
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++			} finally {
++				other.finish();
++			}
++		});
++
++		it("keeps an accepted render until synchronous reentrant invalidation exits", async () => {
++			const tasks: number[] = [];
++			const { session, runner, bound } = await register(
++				makeRenderer(() => {
++					tasks.push(session.sessionWork.snapshot().task);
++					runner.invalidate("saved renderer is stale");
++					session.sessionWork.close();
++					tasks.push(session.sessionWork.snapshot().task);
++					return component;
++				}),
++			);
++			expect(invoke(bound, kind)).toBe(component);
++			expect(tasks).toEqual([1, 1]);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			expect(() => invoke(bound, kind)).toThrow("stale");
++			expect(tasks).toEqual([1, 1]);
++		});
++	});
++
++	it.each(["call", "result"] as const)(
++		"keeps mutable %s methods live without modifying the original object",
++		async (kind) => {
++			const tasks: number[] = [];
++			const first = () => {
++				tasks.push(session.sessionWork.snapshot().task);
++				return component;
++			};
++			const secondComponent: Component = Object.freeze({
++				render: () => ["updated rendering"],
++				invalidate: () => {},
++			});
++			const second = () => {
++				tasks.push(session.sessionWork.snapshot().task);
++				return secondComponent;
++			};
++			const original: ToolRenderers = kind === "call" ? { renderCall: first } : { renderResult: first };
++			const { session, bound } = await register(original);
++			expect(invoke(bound, kind)).toBe(component);
++			if (kind === "call") original.renderCall = second;
++			else original.renderResult = second;
++			expect(invoke(bound, kind)).toBe(secondComponent);
++			const saved = kind === "call" ? bound.renderCall : bound.renderResult;
++			expect(kind === "call" ? bound.renderCall : bound.renderResult).toBe(saved);
++			if (kind === "call") delete original.renderCall;
++			else delete original.renderResult;
++			expect(kind === "call" ? bound.renderCall : bound.renderResult).toBeUndefined();
++			expect(tasks).toEqual([1, 1]);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it("does not register the same bound rendering twice when an upstream resolver spreads downstream methods", async () => {
++		const tasks: number[] = [];
++		const { session } = await createSession([
++			(api) => api.registerToolRenderer((_name, next) => ({ ...next(), renderShell: "self" })),
++			(api) =>
++				api.registerToolRenderer(() => ({
++					renderCall: () => {
++						tasks.push(session.sessionWork.snapshot().task);
++						return component;
++					},
++				})),
++		]);
++		initTheme("dark");
++		await session.bindExtensions({ mode: "tui" });
++		const bound = session.extensionRunner.resolveToolRenderers("native", () => undefined)!;
++		expect(invoke(bound, "call")).toBe(component);
++		expect(tasks).toEqual([1]);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it("keeps delegated base definitions on their original identity and leaves shell-only overrides unchanged", async () => {
++		initTheme("dark");
++		const fallback: ToolRenderers = Object.freeze({ renderCall: () => component, renderResult: () => component });
++		const shell: ToolRenderers = Object.freeze({ renderShell: "self" });
++		const { session } = await createSession([
++			(api) => api.registerToolRenderer((name, next) => (name === "shell" ? shell : next())),
++		]);
++		await session.bindExtensions({ mode: "tui" });
++		const runner = session.extensionRunner;
++		expect(runner.resolveToolRenderers("native", () => fallback)).toBe(fallback);
++		expect(runner.resolveToolRenderers("shell", () => fallback)).toBe(shell);
++	});
++
++	it("binds renderers returned by a saved next after the first resolution exited", async () => {
++		let next: () => ToolRenderers | undefined = () => undefined;
++		const tasks: number[] = [];
++		const original: ToolRenderers = Object.freeze({
++			renderCall: () => {
++				tasks.push(session.sessionWork.snapshot().task);
++				return component;
++			},
++		});
++		const { session } = await createSession([
++			(api) =>
++				api.registerToolRenderer((_name, downstream) => {
++					next = downstream;
++					return undefined;
++				}),
++			(api) => api.registerToolRenderer(() => original),
++		]);
++		await session.bindExtensions({ mode: "tui" });
++		session.extensionRunner.resolveToolRenderers("native", () => undefined);
++		const bound = next()!;
++		expect(invoke(bound, "call")).toBe(component);
++		expect(tasks).toEqual([1]);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++});
+diff --git a/packages/coding-agent/test/extensions-runner.test.ts b/packages/coding-agent/test/extensions-runner.test.ts
+index 216228e08cf34c81120579ba4501d7d80217df4e..ab1a622f60f368d565726275228c837514ab2201 100644
+--- a/packages/coding-agent/test/extensions-runner.test.ts
++++ b/packages/coding-agent/test/extensions-runner.test.ts
+@@ -945 +945,3 @@ describe("ExtensionRunner", () => {
+-		expect(runner.resolveToolRenderers("a", () => undefined)).toEqual({ renderCall });
++		const custom = runner.resolveToolRenderers("a", () => undefined);
++		expect(custom).toMatchObject({ renderCall: expect.any(Function) });
++		expect(custom?.renderCall).not.toBe(renderCall);
