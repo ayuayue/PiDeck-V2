@@ -1,0 +1,242 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 5a85cf62e58c814ed2f83041d7446fb8c1eef61f..ab35e2f99dc731b6994329dd538ea6ef11d22c68 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -423,0 +424 @@ export class ExtensionRunner {
++	private readonly entryRendererBindings = new WeakMap<EntryRenderer, EntryRenderer>();
+@@ -1066 +1067,10 @@ export class ExtensionRunner {
+-				return renderer;
++				let bound = this.entryRendererBindings.get(renderer);
++				if (!bound) {
++					const runner = this;
++					bound = function (this: unknown, ...args) {
++						if (runner.staleMessage) return undefined;
++						return withExtensionHandlerWork(runner.runtime, () => renderer.apply(this, args));
++					};
++					this.entryRendererBindings.set(renderer, bound);
++				}
++				return bound;
+diff --git a/packages/coding-agent/test/agent-session-entry-renderer-work.test.ts b/packages/coding-agent/test/agent-session-entry-renderer-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..99e6a5284251cf19c444425c1413a355c3d3554c
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-entry-renderer-work.test.ts
+@@ -0,0 +1,218 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { EntryRenderer, ExtensionFactory } from "../src/core/extensions/index.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { CustomEntryComponent } from "../src/modes/interactive/components/custom-entry.ts";
++import { keyHint, keyText } from "../src/modes/interactive/components/keybinding-hints.ts";
++import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("registered custom entry renderer lifetime", () => {
++	initTheme("dark");
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-entry-renderer-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	const message: Parameters<EntryRenderer>[0] = {
++		type: "custom",
++		id: "entry-test",
++		parentId: null,
++		customType: "test",
++		data: { value: "native data" },
++		timestamp: "2026-12-06T00:00:00.000Z",
++	};
++	const options: Parameters<EntryRenderer>[1] = { expanded: false, keyHint, keyText };
++
++	async function register(renderer: EntryRenderer) {
++		const fixture = await createSession((api) => {
++			api.registerEntryRenderer("test", renderer);
++		});
++		await fixture.session.bindExtensions({ mode: "tui" });
++		const runner = fixture.session.extensionRunner;
++		return { ...fixture, runner, saved: runner.getEntryRenderer("test")! };
++	}
++
++	it.each(["reload", "failed reload", "dispose"] as const)(
++		"ignores a retained renderer after %s and keeps the ordinary entry component empty",
++		async (transition) => {
++			const renderer = vi.fn(() => ({ render: () => ["old extension"], invalidate: () => {} }));
++			const { session, loader, saved } = await register(renderer);
++			const before = readFileSync(session.sessionFile!);
++			if (transition === "failed reload") {
++				const failure = new Error("entry renderer reload failed");
++				vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++				await expect(session.reload()).rejects.toBe(failure);
++			} else if (transition === "reload") await session.reload();
++			else session.dispose();
++			expect(saved(message, options, theme)).toBeUndefined();
++			const component = new CustomEntryComponent(message, saved);
++			component.setExpanded(true);
++			component.invalidate();
++			expect(component.hasContent()).toBe(false);
++			expect(component.render(80)).toEqual([]);
++			expect(renderer).not.toHaveBeenCalled();
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++		},
++	);
++
++	it("holds every synchronous call and preserves receiver, inputs, stable binding and frozen results", async () => {
++		const component = Object.freeze({ render: vi.fn(() => []), invalidate: vi.fn() });
++		const receiver = { detached: true };
++		const renderer = Object.freeze(
++			vi.fn(function (this: unknown, ...args: Parameters<EntryRenderer>) {
++				expect(this).toBe(receiver);
++				expect(args[0]).toBe(message);
++				expect(args[1]).toBe(options);
++				expect(args[2]).toBe(theme);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				return component;
++			}),
++		);
++		const { session, runner, saved } = await register(renderer);
++		expect(saved).not.toBe(renderer);
++		expect(runner.getEntryRenderer("test")).toBe(saved);
++		expect(runner.getEntryRenderer("missing")).toBeUndefined();
++		for (let index = 0; index < 2; index++) expect(saved.call(receiver, message, options, theme)).toBe(component);
++		expect(renderer).toHaveBeenCalledTimes(2);
++		expect(component.render).not.toHaveBeenCalled();
++		expect(component.invalidate).not.toHaveBeenCalled();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it.each([new Error("entry rendering failed"), undefined])(
++		"preserves failure %s and releases its task",
++		async (failure) => {
++			const { session, saved } = await register(() => {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				throw failure;
++			});
++			let failed = false;
++			let actual: unknown;
++			try {
++				saved(message, options, theme);
++			} catch (error) {
++				failed = true;
++				actual = error;
++			}
++			expect(failed).toBe(true);
++			expect(actual).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it("rejects new work at closed admission without borrowing another notification", async () => {
++		const renderer = vi.fn(() => undefined);
++		const { session, saved } = await register(renderer);
++		const other = session.sessionWork.registerOwner("other-renderer", "managed").begin("notification");
++		session.sessionWork.close();
++		try {
++			expect(() => saved(message, options, theme)).toThrow("admission is closed");
++			const component = new CustomEntryComponent(message, saved);
++			expect(component.hasContent()).toBe(true);
++			expect(component.render(80).join("\n")).toContain("admission is closed");
++			expect(renderer).not.toHaveBeenCalled();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		} finally {
++			other.finish();
++		}
++	});
++
++	it("finishes an accepted call across synchronous invalidation and close without replay", async () => {
++		const component = Object.freeze({ render: () => [], invalidate: () => {} });
++		const renderer = vi.fn(() => {
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			runner.invalidate("entry renderer is stale");
++			session.sessionWork.close();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			return component;
++		});
++		const { session, runner, saved } = await register(renderer);
++		const before = readFileSync(session.sessionFile!);
++		expect(saved(message, options, theme)).toBe(component);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(saved(message, options, theme)).toBeUndefined();
++		expect(renderer).toHaveBeenCalledOnce();
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++	});
++
++	it("counts actual component construction and rebuilds, preserving the existing undefined fallback", async () => {
++		const tasks: number[] = [];
++		const renderer = vi.fn(() => {
++			tasks.push(session.sessionWork.snapshot().task);
++			return undefined;
++		});
++		const { session, saved } = await register(renderer);
++		const component = new CustomEntryComponent(message, saved);
++		component.setExpanded(true);
++		component.setOutputPad(2);
++		component.invalidate();
++		expect(renderer).toHaveBeenCalledTimes(4);
++		expect(tasks).toEqual([1, 1, 1, 1]);
++		expect(component.hasContent()).toBe(false);
++		expect(component.render(80)).toEqual([]);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++});
