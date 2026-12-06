@@ -5,6 +5,7 @@ package workbench
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -50,6 +51,9 @@ func startExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHook
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
+		// Start/Wait cannot close either stdin end when transport setup fails.
+		_ = in.Close()
+		_ = cmd.Stdin.(*os.File).Close()
 		return nil, err
 	}
 	stderr := &ringBuffer{limit: 64 << 10}
