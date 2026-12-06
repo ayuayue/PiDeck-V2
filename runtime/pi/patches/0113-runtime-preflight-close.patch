@@ -1,0 +1,91 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index 1d40963d94a1316365e1b1f32db50450f58ab9ba..d6af66d9b09645f4a9172b25cb7478bdce9d26c6 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -323,0 +324,8 @@ export class AgentSessionRuntime {
++	private assertReplacementPreflight(outgoing: AgentSession): void {
++		if (this.session !== outgoing) throw new Error("Session replacement source is no longer current");
++		// An already admitted replacement can share replacement teardown, but not a standalone close.
++		if (!this._teardownPromise && this._sessionWork.snapshot().admissionClosed) {
++			throw new Error("Session work admission is closed");
++		}
++	}
++
+@@ -348 +356 @@ export class AgentSessionRuntime {
+-			if (this.session !== outgoing) throw new Error("Session replacement source is no longer current");
++			this.assertReplacementPreflight(outgoing);
+@@ -383 +391 @@ export class AgentSessionRuntime {
+-			if (this.session !== outgoing) throw new Error("Session replacement source is no longer current");
++			this.assertReplacementPreflight(outgoing);
+@@ -419 +427 @@ export class AgentSessionRuntime {
+-			if (this.session !== outgoing) throw new Error("Session replacement source is no longer current");
++			this.assertReplacementPreflight(outgoing);
+@@ -539 +547 @@ export class AgentSessionRuntime {
+-			if (this.session !== outgoing) throw new Error("Session replacement source is no longer current");
++			this.assertReplacementPreflight(outgoing);
+diff --git a/packages/coding-agent/test/agent-session-runtime-preflight-ownership.test.ts b/packages/coding-agent/test/agent-session-runtime-preflight-ownership.test.ts
+index e360f6f731ce374c159c5f160c09c7457953d22d..393fafdc1dd3a3815b3938fd27105954d7a9f290 100644
+--- a/packages/coding-agent/test/agent-session-runtime-preflight-ownership.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-preflight-ownership.test.ts
+@@ -91,3 +91,9 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
+-	it.each(["new", "resume", "fork", "import"] as const)(
+-		"rejects a superseded %s preflight before reading or creating its target",
+-		async (operation) => {
++	const retirements = ["replacement", "disposal"] as const;
++
++	const replacementPreflights = retirements.flatMap((retirement) =>
++		(["new", "resume", "fork", "import"] as const).map((operation) => [operation, retirement] as const),
++	);
++
++	it.each(replacementPreflights)(
++		"rejects a %s preflight after %s of its source before reading or creating the target",
++		async (operation, retirement) => {
+@@ -144 +150,5 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
+-			await host.switchSession(sourceFile);
++			if (retirement === "replacement") {
++				await host.switchSession(sourceFile);
++			} else {
++				await host.dispose();
++			}
+@@ -145,0 +156 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
++			expect(winner === outgoing).toBe(retirement === "disposal");
+@@ -163 +174,7 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
+-			expect(result.error).toEqual(new Error("Session replacement source is no longer current"));
++			expect(result.error).toEqual(
++				new Error(
++					retirement === "replacement"
++						? "Session replacement source is no longer current"
++						: "Session work admission is closed",
++				),
++			);
+@@ -169 +186 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
+-			expect(factory).toHaveBeenCalledTimes(2);
++			expect(factory).toHaveBeenCalledTimes(retirement === "replacement" ? 2 : 1);
+@@ -171 +188,5 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
+-			expect(winnerWork.snapshot()).toMatchObject({ closed: false, continuation: 0, backgroundKnown: false });
++			expect(winnerWork.snapshot()).toMatchObject({
++				closed: retirement === "disposal",
++				continuation: 0,
++				backgroundKnown: false,
++			});
+@@ -178,3 +199,7 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
+-	it.each(["switch", "fork"] as const)(
+-		"preserves a cancelled %s preflight after another session installs",
+-		async (event) => {
++	const cancelledPreflights = retirements.flatMap((retirement) =>
++		(["switch", "fork"] as const).map((event) => [event, retirement] as const),
++	);
++
++	it.each(cancelledPreflights)(
++		"preserves the cancelled %s result after %s of its outgoing session",
++		async (event, retirement) => {
+@@ -204 +229,5 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
+-			await host.switchSession(file);
++			if (retirement === "replacement") {
++				await host.switchSession(file);
++			} else {
++				await host.dispose();
++			}
+@@ -212 +241 @@ describe("AgentSessionRuntime replacement preflight ownership", () => {
+-			expect(factory).toHaveBeenCalledTimes(2);
++			expect(factory).toHaveBeenCalledTimes(retirement === "replacement" ? 2 : 1);
