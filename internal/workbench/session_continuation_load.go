@@ -61,6 +61,12 @@ func (a *app) restoreSessionContinuations(manifests []sessionContinuation, faile
 	for id, err := range continuationClaimErrors(manifests) {
 		failed[id] = err
 	}
+	metasByID := map[string][]sessionMeta{}
+	if len(manifests) != 0 {
+		for _, meta := range metas {
+			metasByID[meta.ID] = append(metasByID[meta.ID], meta)
+		}
+	}
 	redirects := map[string]string{}
 	for _, m := range manifests {
 		if failed[m.SessionID] != nil {
@@ -133,6 +139,13 @@ func (a *app) restoreSessionContinuations(manifests []sessionContinuation, faile
 				ids = append(ids, segment.Binding.NativeSessionID)
 			}
 		}
+		// Startup publishes continuations before registering ordinary pi rows.
+		// A scanned same-ID file outside the binding must keep its references.
+		conflictsWithPi := func(id string) bool {
+			return slices.ContainsFunc(metasByID[id], func(meta sessionMeta) bool {
+				return !continuationMatchesMeta(m, meta, parseTarget(meta.Target))
+			})
+		}
 		for _, existing := range slices.Clone(a.all) {
 			if existing == s || existing.Target != ws.Target || !samePath(existing.WS, ws.Path) {
 				continue
@@ -148,6 +161,9 @@ func (a *app) restoreSessionContinuations(manifests []sessionContinuation, faile
 					ids = slices.DeleteFunc(ids, func(id string) bool { return id == existing.ID })
 					continue
 				}
+				if conflictsWithPi(existing.ID) {
+					continue
+				}
 				ids = append(ids, existing.ID)
 				a.retireContinuationAlias(existing, s)
 			}
@@ -155,7 +171,7 @@ func (a *app) restoreSessionContinuations(manifests []sessionContinuation, faile
 		for _, id := range ids {
 			// A declaration alone cannot move references off a session that
 			// was not retired, including one in another workspace.
-			if existing := a.byID[id]; existing != nil && existing != s {
+			if existing := a.byID[id]; (existing != nil && existing != s) || conflictsWithPi(id) {
 				continue
 			}
 			redirects[id] = s.ID

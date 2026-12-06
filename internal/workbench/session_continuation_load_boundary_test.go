@@ -129,6 +129,91 @@ func TestSessionContinuationKeepsOccupiedAliasReferences(t *testing.T) {
 	}
 }
 
+func TestSessionContinuationStartupKeepsConflictingPiAlias(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		otherWorkspace bool
+		registered     bool
+	}{
+		{name: "different-file"},
+		{name: "different-workspace", otherWorkspace: true},
+		{name: "registered-different-file", registered: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, project, other, sourceFile := startupSessionHome(t)
+			cwd := project
+			if tc.otherWorkspace {
+				cwd = other
+			}
+			st, err := newStore(home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := continuationFixture("logical")
+			m.Workspace = project
+			m.Segments[0].Binding.Cwd = project
+			m.Segments[0].Binding.NativePath = sourceFile
+			m.Segments[0].Binding.NativeSessionID = "stored"
+			if _, err := st.saveSessionContinuation(m); err != nil {
+				t.Fatal(err)
+			}
+			const name = "independent.jsonl"
+			writeSession(t, st.sessions, name, searchSession("stored", cwd, "Independent pi", "Independent history"))
+			st.edit(func(c *config) {
+				c.TabPins = []string{"stored"}
+				c.Pinned = []string{"stored"}
+			})
+			configWrites.Wait()
+			var a *app
+			var registered *session
+			screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a = newApp(cx)
+				if tc.registered {
+					ws := a.workspaceOf(cwd)
+					registered = a.makeSession(sessionMeta{ID: "stored", Cwd: cwd, File: filepath.Join(st.sessions, name), Title: "Independent pi"}, ws.Target)
+					registered.draft.Set("Edited while loading")
+					ws.Sessions.Set([]*session{registered})
+				}
+				return core.Text{ContentFunc: func() string {
+					if a.startupLoading.Get() {
+						return "pending"
+					}
+					return "ready"
+				}}
+			}, nsgotest.Size(640, 360))
+			t.Cleanup(sessionDraftWrites.Wait)
+			t.Cleanup(configWrites.Wait)
+			t.Cleanup(a.closeDiag)
+			t.Cleanup(closeAllPi)
+			screen.WaitFor("text:ready", 5*time.Second)
+			onNativeUI(t, screen, a, func() {
+				independent, logical := a.byID["stored"], a.byID[m.SessionID]
+				if independent == nil || independent.File != filepath.Join(st.sessions, name) || independent.nativeHistoryOnly() || independent.hasAgent() {
+					t.Fatal("ordinary pi session from the conflicting file was not restored separately")
+				}
+				if logical == nil || !logical.nativeHistoryOnly() || logical.hasAgent() || logical.draft.GetUntracked() != "" {
+					t.Fatal("logical history was lost or took the independent pi draft")
+				}
+				if got := a.tabs.GetUntracked(); !slices.Equal(got, []string{"stored", "draft-only"}) || a.active() != independent {
+					t.Fatalf("conflicting pi alias lost its saved tabs or selection: %v", got)
+				}
+				for _, refs := range [][]string{a.tabPins.GetUntracked(), a.pinned.GetUntracked()} {
+					if !slices.Equal(refs, []string{"stored"}) {
+						t.Fatalf("conflicting pi alias lost its pinned references: %v", refs)
+					}
+				}
+				if registered != nil {
+					if independent != registered || independent.draft.GetUntracked() != "Edited while loading" {
+						t.Fatal("startup retired or changed the already opened pi session")
+					}
+				} else if !tc.otherWorkspace && independent.draft.GetUntracked() != "Unsent stored" {
+					t.Fatal("independent pi draft did not restore")
+				}
+			})
+		})
+	}
+}
+
 func TestSessionContinuationRestorationPreservesLiveWorker(t *testing.T) {
 	project := t.TempDir()
 	a, screen := railFixture(t, project)
