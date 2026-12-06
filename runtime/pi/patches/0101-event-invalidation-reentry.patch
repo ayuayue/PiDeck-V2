@@ -1,0 +1,48 @@
+diff --git a/packages/coding-agent/src/core/extensions/loader.ts b/packages/coding-agent/src/core/extensions/loader.ts
+index 9637207e361045d09a6048cb27f3c817cd516a98..5b2a08f84a0bca30ce91aa19d686fd307f9a87ec 100644
+--- a/packages/coding-agent/src/core/extensions/loader.ts
++++ b/packages/coding-agent/src/core/extensions/loader.ts
+@@ -574,0 +575,6 @@ function createExtensionAPI(
++					// Invalidation retires all listeners before their individual unsubscriptions run.
++					try {
++						runtime.assertActive();
++					} catch {
++						return;
++					}
+diff --git a/packages/coding-agent/test/extension-event-retirement-work.test.ts b/packages/coding-agent/test/extension-event-retirement-work.test.ts
+index 3f0fad767ef05b01cce5137f450e3f00691c1848..d8be507fca6029df0144ddc8c9c9ac48c0b6fdcc 100644
+--- a/packages/coding-agent/test/extension-event-retirement-work.test.ts
++++ b/packages/coding-agent/test/extension-event-retirement-work.test.ts
+@@ -128,0 +129,32 @@ describe("retired extension event callbacks", () => {
++	for (const failure of [null, { error: new Error("reentrant removal failed") }, { error: undefined }]) {
++		for (const closed of [false, true]) {
++			it(`ignores not-yet-unsubscribed callbacks during runtime cleanup with ${String(failure?.error)}, closed ${closed}`, async () => {
++				const handler = vi.fn();
++				const host = vi.fn();
++				let emit: (() => void) | undefined;
++				const fixture = createFixture(failure ? new Map([["first", failure.error]]) : new Map(), (channel) => {
++					if (channel === "first") emit?.();
++				});
++				fixture.bus.on("last", host);
++				emit = () => fixture.bus.emit("last", "runtime cleanup reentry");
++				await fixture.load((pi) => {
++					pi.events.on("first", () => {});
++					pi.events.on("last", handler);
++				});
++				if (closed) fixture.work.close();
++				expect(capture(() => fixture.runtime.invalidate("retired runtime"))).toEqual(
++					failure ? { threw: true, error: failure.error } : { threw: false },
++				);
++				await new Promise<void>((resolve) => setImmediate(resolve));
++				expect(handler).not.toHaveBeenCalled();
++				expect(host).toHaveBeenCalledExactlyOnceWith("runtime cleanup reentry");
++				expect(fixture.report).not.toHaveBeenCalled();
++				expect([...fixture.active]).toEqual(failure ? ["first"] : []);
++				expect(fixture.work.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++				expect(() => fixture.runtime.assertActive()).toThrow("retired runtime");
++				expect(capture(() => fixture.runtime.invalidate())).toEqual({ threw: false });
++				expect(host).toHaveBeenCalledTimes(1);
++			});
++		}
++	}
++
