@@ -6,6 +6,7 @@ package client
 // PIDECK_V2_MOBILE=1 for a preview on a desktop).
 
 import (
+	"context"
 	"os"
 	"strings"
 	"sync"
@@ -291,7 +292,11 @@ type mobileApp struct {
 	atBottom *core.Signal[bool]
 	notice   *core.Signal[string]
 
-	stateLoading bool
+	stateLoading     bool
+	stateSeq         int
+	stateCancel      context.CancelFunc
+	transcriptCancel context.CancelFunc
+	pollStop         func() bool
 	// pendingRoute is the session a page's address named before the state
 	// that holds it arrived; applyingRoute says the app is following the
 	// browser, so the address it reads is not written back.
@@ -569,10 +574,20 @@ func newMobileApp(cx *core.Scope) *mobileApp {
 		}
 		return false
 	})
-	// A phone that comes back reads at once: the tunnel it left is often
-	// gone, and waiting for the next poll would show a stale page.
+	// Resume replaces only read-only polls, never writes whose delivery may
+	// already have happened. Keep the session and drafts while reading anew.
+	wasInactive := false
 	cx.Effect(func() {
-		if cx.Env().Lifecycle() != core.LifecycleActive || !a.connected.Get() {
+		active := cx.Env().Lifecycle() == core.LifecycleActive
+		resumed := active && wasInactive
+		wasInactive = !active
+		if !active || !a.connected.Get() {
+			return
+		}
+		if resumed {
+			a.cancelPollReads()
+			a.client.http.CloseIdleConnections()
+			a.startPolling()
 			return
 		}
 		a.refreshState()

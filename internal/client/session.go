@@ -6,6 +6,7 @@ package client
 // PIDECK_V2_MOBILE=1 for a preview on a desktop).
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -309,6 +310,11 @@ func (a *mobileApp) refreshTranscript() {
 	// A newer read owns the page: switching sessions must not wait for the
 	// poll that was already in flight.
 	a.transcriptSeq++
+	if a.transcriptCancel != nil {
+		a.transcriptCancel()
+	}
+	ctx, cancel := context.WithCancel(client.requestContext())
+	a.transcriptCancel = cancel
 	a.transcriptLoading = true
 	seq := a.transcriptSeq
 	visit := a.sessionSeq
@@ -321,11 +327,13 @@ func (a *mobileApp) refreshTranscript() {
 		a.transcriptBusy.Set(true)
 	}
 	go func() {
-		t, err := client.transcript(id, 0)
+		defer cancel()
+		t, err := client.transcriptContext(ctx, id, 0)
 		a.cx.Post(func() {
 			if a.client != client || visit != a.sessionSeq || seq != a.transcriptSeq || a.active.GetUntracked() != id {
 				return
 			}
+			a.transcriptCancel = nil
 			a.transcriptLoading = false
 			a.transcriptBusy.Set(false)
 			if err != nil {

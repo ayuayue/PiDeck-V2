@@ -118,11 +118,15 @@ func (c *remoteClient) requestContext() context.Context {
 }
 
 func (c *remoteClient) waitRetry() error {
+	return waitRemoteRetry(c.requestContext())
+}
+
+func waitRemoteRetry(ctx context.Context) error {
 	timer := time.NewTimer(retryDelay)
 	defer timer.Stop()
 	select {
-	case <-c.requestContext().Done():
-		return c.requestContext().Err()
+	case <-ctx.Done():
+		return ctx.Err()
 	case <-timer.C:
 		return nil
 	}
@@ -132,18 +136,22 @@ func (c *remoteClient) waitRetry() error {
 // a phone that changed networks or came back from the background fails the
 // first read, and the next one dials the relay again.
 func (c *remoteClient) do(path string, out any) error {
-	err := c.get(path, out)
+	return c.doContext(c.requestContext(), path, out)
+}
+
+func (c *remoteClient) doContext(ctx context.Context, path string, out any) error {
+	err := c.get(ctx, path, out)
 	if err != nil && transient(err) {
-		if err := c.waitRetry(); err != nil {
+		if err := waitRemoteRetry(ctx); err != nil {
 			return err
 		}
-		err = c.get(path, out)
+		err = c.get(ctx, path, out)
 	}
 	return err
 }
 
-func (c *remoteClient) get(path string, out any) error {
-	ctx, cancel := context.WithTimeout(c.requestContext(), 12*time.Second)
+func (c *remoteClient) get(parent context.Context, path string, out any) error {
+	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
@@ -193,20 +201,28 @@ func (c *remoteClient) ping() (remotePing, error) {
 }
 
 func (c *remoteClient) state() (remotewire.Snapshot, error) {
+	return c.stateContext(c.requestContext())
+}
+
+func (c *remoteClient) stateContext(ctx context.Context) (remotewire.Snapshot, error) {
 	var out remotewire.Snapshot
-	err := c.do("/api/state", &out)
+	err := c.doContext(ctx, "/api/state", &out)
 	return out, err
 }
 
 // transcript reads a page of a session: the newest turns, or the ones
 // ending at before when the client already holds the newer page.
 func (c *remoteClient) transcript(id string, before int) (remotewire.Transcript, error) {
+	return c.transcriptContext(c.requestContext(), id, before)
+}
+
+func (c *remoteClient) transcriptContext(ctx context.Context, id string, before int) (remotewire.Transcript, error) {
 	var out remotewire.Transcript
 	path := "/api/session/" + url.PathEscape(id)
 	if before > 0 {
 		path += "?before=" + strconv.Itoa(before)
 	}
-	err := c.do(path, &out)
+	err := c.doContext(ctx, path, &out)
 	return out, err
 }
 

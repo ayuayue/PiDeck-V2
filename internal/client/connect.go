@@ -7,6 +7,7 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	_ "image/jpeg"
@@ -549,6 +550,11 @@ func (a *mobileApp) disconnect() { a.disconnectWith("") }
 
 func (a *mobileApp) disconnectWith(message string) {
 	a.stopTailcat()
+	a.cancelPollReads()
+	if a.pollStop != nil {
+		a.pollStop()
+		a.pollStop = nil
+	}
 	a.gen++
 	a.sessionSeq++
 	a.closeSearch()
@@ -592,8 +598,28 @@ func (a *mobileApp) disconnectWith(message string) {
 	a.err.Set(message)
 }
 
+// cancelPollReads releases the old read's loading state before a foreground
+// refresh. Its canceled result cannot clear a newer read or report an error.
+func (a *mobileApp) cancelPollReads() {
+	if a.stateCancel != nil {
+		a.stateCancel()
+		a.stateCancel = nil
+	}
+	if a.transcriptCancel != nil {
+		a.transcriptCancel()
+		a.transcriptCancel = nil
+	}
+	a.stateSeq++
+	a.transcriptSeq++
+	a.stateLoading, a.transcriptLoading = false, false
+}
+
 // startPolling keeps the project list and the open transcript current.
 func (a *mobileApp) startPolling() {
+	if a.pollStop != nil {
+		a.pollStop()
+		a.pollStop = nil
+	}
 	a.gen++
 	gen := a.gen
 	var loop func()
@@ -624,7 +650,7 @@ func (a *mobileApp) startPolling() {
 		if a.cx.Env().Lifecycle() == core.LifecycleBackground {
 			wait = 20 * time.Second
 		}
-		a.cx.AfterFunc(wait, loop)
+		a.cx.Run(func() { a.pollStop = a.cx.AfterFunc(wait, loop) })
 	}
 	loop()
 }
@@ -636,15 +662,21 @@ func (a *mobileApp) refreshState() {
 		return
 	}
 	a.stateLoading = true
+	a.stateSeq++
+	seq := a.stateSeq
+	ctx, cancel := context.WithCancel(client.requestContext())
+	a.stateCancel = cancel
 	a.refreshing.Set(true)
 	go func() {
-		snap, err := client.state()
+		defer cancel()
+		snap, err := client.stateContext(ctx)
 		a.cx.Post(func() {
 			// The old server cannot publish data, errors or loading state
 			// after disconnecting or switching to another connection.
-			if a.client != client {
+			if a.client != client || seq != a.stateSeq {
 				return
 			}
+			a.stateCancel = nil
 			a.stateLoading = false
 			a.refreshing.Set(false)
 			if err != nil {
