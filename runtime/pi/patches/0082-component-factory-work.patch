@@ -1,0 +1,287 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index c7213ea0f4c066d8d46cef2aebde833f01c194a7..b69c6c1440dcdc0e5dc6286a7ef3d7d35ab04509 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -636,0 +637,15 @@ export class ExtensionRunner {
++		const bindComponentFactory = <T extends (...args: never[]) => unknown>(factory: T): T =>
++			new Proxy(factory, {
++				apply: (target, receiver, args) => {
++					runner.assertActive();
++					return withExtensionHandlerWork(runner.runtime, () => Reflect.apply(target, receiver, args));
++				},
++			});
++		const setFooter: ExtensionUIContext["setFooter"] = function (this: unknown, factory) {
++			runner.assertActive();
++			return ui.setFooter.call(this, factory ? bindComponentFactory(factory) : undefined);
++		};
++		const setHeader: ExtensionUIContext["setHeader"] = function (this: unknown, factory) {
++			runner.assertActive();
++			return ui.setHeader.call(this, factory ? bindComponentFactory(factory) : undefined);
++		};
+@@ -695,2 +710,2 @@ export class ExtensionRunner {
+-			setFooter: guard(ui.setFooter),
+-			setHeader: guard(ui.setHeader),
++			setFooter,
++			setHeader,
+diff --git a/packages/coding-agent/test/agent-session-component-factory-work.test.ts b/packages/coding-agent/test/agent-session-component-factory-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d7b3d7d34738d8484199cef4073f68238bd790c
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-component-factory-work.test.ts
+@@ -0,0 +1,247 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { type Terminal, TuiMainScreen } from "@earendil-works/pi-tui";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ExtensionUIContext } from "../src/core/extensions/index.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("registered footer and header factory lifetime", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-component-factory-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	type Kind = "footer" | "header";
++	type Component = ReturnType<NonNullable<Parameters<ExtensionUIContext["setFooter"]>[0]>>;
++
++	const terminal: Terminal = {
++		start: () => {},
++		stop: () => {},
++		drainInput: async () => {},
++		write: () => {},
++		columns: 80,
++		rows: 24,
++		kittyProtocolActive: false,
++		moveBy: () => {},
++		hideCursor: () => {},
++		showCursor: () => {},
++		clearLine: () => {},
++		clearFromCursor: () => {},
++		clearScreen: () => {},
++		setTitle: () => {},
++		setProgress: () => {},
++		setProgramStatus: () => {},
++	};
++	const tui = new TuiMainScreen(terminal);
++	const footerData: Parameters<NonNullable<Parameters<ExtensionUIContext["setFooter"]>[0]>>[2] = {
++		getGitBranch: () => "test",
++		getExtensionStatuses: () => new Map(),
++		getAvailableProviderCount: () => 1,
++		onBranchChange: () => () => {},
++	};
++
++	async function register(session: AgentSession, kind: Kind, factory: (...args: unknown[]) => Component) {
++		const footer = vi.fn<ExtensionUIContext["setFooter"]>();
++		const header = vi.fn<ExtensionUIContext["setHeader"]>();
++		await session.bindExtensions({
++			uiContext: { ...session.extensionRunner.getUIContext(), setFooter: footer, setHeader: header },
++			mode: "tui",
++		});
++		const ui = session.createReplacedSessionContext().ui;
++		const receiver = { host: kind };
++		if (kind === "footer") {
++			ui.setFooter(factory);
++			const registered = footer.mock.calls[0][0]!;
++			return {
++				ui,
++				host: footer,
++				receiver,
++				expected: [tui, ui.theme, footerData],
++				invoke: () => registered.call(receiver, tui, ui.theme, footerData),
++				clear: () => ui.setFooter(undefined),
++			};
++		}
++		ui.setHeader(factory);
++		const registered = header.mock.calls[0][0]!;
++		return {
++			ui,
++			host: header,
++			receiver,
++			expected: [tui, ui.theme],
++			invoke: () => registered.call(receiver, tui, ui.theme),
++			clear: () => ui.setHeader(undefined),
++		};
++	}
++
++	describe.each(["footer", "header"] as const)("%s", (kind) => {
++		it.each(["reload", "failed reload", "dispose"] as const)(
++			"rejects a retained factory before old extension access after %s",
++			async (transition) => {
++				const { session, loader } = await createSession();
++				const factory = vi.fn(() => ({ render: () => [], invalidate: () => {} }));
++				const registered = await register(session, kind, factory);
++				const before = readFileSync(session.sessionFile!);
++				if (transition === "failed reload") {
++					const failure = new Error("component resource reload failed");
++					vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++					await expect(session.reload()).rejects.toBe(failure);
++				} else if (transition === "reload") await session.reload();
++				else session.dispose();
++				expect(registered.invoke).toThrow("stale");
++				expect(factory).not.toHaveBeenCalled();
++				expect(readFileSync(session.sessionFile!)).toEqual(before);
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++			},
++		);
++
++		it("holds each synchronous execution and preserves receiver, arguments and component identity", async () => {
++			const { session } = await createSession();
++			const component = Object.freeze({ render: vi.fn(() => []), invalidate: vi.fn(), dispose: vi.fn() });
++			const factory = vi.fn(function (this: unknown, ...args: unknown[]) {
++				expect(this).toBe(registered.receiver);
++				expect(args).toHaveLength(registered.expected.length);
++				for (let index = 0; index < args.length; index++) expect(args[index]).toBe(registered.expected[index]);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				return component;
++			});
++			const registered = await register(session, kind, factory);
++			const before = readFileSync(session.sessionFile!);
++			expect(registered.host.mock.contexts[0]).toBe(registered.ui);
++			expect(registered.invoke()).toBe(component);
++			expect(registered.invoke()).toBe(component);
++			expect(factory).toHaveBeenCalledTimes(2);
++			expect(component.render).not.toHaveBeenCalled();
++			expect(component.invalidate).not.toHaveBeenCalled();
++			expect(component.dispose).not.toHaveBeenCalled();
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++		});
++
++		it.each([new Error("component factory failed"), undefined])(
++			"preserves original failure %s and releases only its work",
++			async (failure) => {
++				const { session } = await createSession();
++				const registered = await register(session, kind, () => {
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					throw failure;
++				});
++				let failed = false;
++				let actual: unknown;
++				try {
++					registered.invoke();
++				} catch (error) {
++					failed = true;
++					actual = error;
++				}
++				expect(failed).toBe(true);
++				expect(actual).toBe(failure);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++			},
++		);
++
++		it("rejects new execution at closed admission without borrowing another notification", async () => {
++			const { session } = await createSession();
++			const factory = vi.fn(() => ({ render: () => [], invalidate: () => {} }));
++			const registered = await register(session, kind, factory);
++			const other = session.sessionWork.registerOwner("other-component", "managed").begin("notification");
++			session.sessionWork.close();
++			try {
++				expect(registered.invoke).toThrow("admission is closed");
++				expect(factory).not.toHaveBeenCalled();
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++			} finally {
++				other.finish();
++			}
++		});
++
++		it("finishes accepted execution after synchronous invalidation and close without replay", async () => {
++			const { session } = await createSession();
++			const component = { render: () => [], invalidate: () => {} };
++			const factory = vi.fn(() => {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				session.extensionRunner.invalidate("component source is stale");
++				session.sessionWork.close();
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				return component;
++			});
++			const registered = await register(session, kind, factory);
++			const before = readFileSync(session.sessionFile!);
++			expect(registered.invoke()).toBe(component);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			expect(registered.invoke).toThrow("stale");
++			expect(factory).toHaveBeenCalledOnce();
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++		});
++
++		it("keeps undefined restoration without invoking a factory", async () => {
++			const { session } = await createSession();
++			const factory = vi.fn(() => ({ render: () => [], invalidate: () => {} }));
++			const registered = await register(session, kind, factory);
++			expect(registered.clear()).toBeUndefined();
++			expect(registered.host).toHaveBeenLastCalledWith(undefined);
++			expect(factory).not.toHaveBeenCalled();
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		});
++	});
++});
+diff --git a/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts b/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
+index 7514218a802cc963674384cfe077c822cc188be6..00051b79d43e20850fa3f1802d80ede13e695d2f 100644
+--- a/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
++++ b/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
+@@ -94,2 +94,2 @@ describe("captured synchronous UI context lifetime", () => {
+-		{ name: "setFooter", run: (ui) => ui.setFooter(componentFactory), args: [componentFactory] },
+-		{ name: "setHeader", run: (ui) => ui.setHeader(componentFactory), args: [componentFactory] },
++		{ name: "setFooter", run: (ui) => ui.setFooter(componentFactory), args: [expect.any(Function)] },
++		{ name: "setHeader", run: (ui) => ui.setHeader(componentFactory), args: [expect.any(Function)] },
