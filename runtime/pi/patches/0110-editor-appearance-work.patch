@@ -1,0 +1,385 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 64821ebac6f4c1b1d788a782f216e3761a0fb505..d58870e765002eedb27251f3e4fe72179c32dbc2 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -717 +717,3 @@ export class ExtensionRunner {
+-							property === "setAutocompleteProvider"
++							property === "setAutocompleteProvider" ||
++							property === "setPaddingX" ||
++							property === "setAutocompleteMaxVisible"
+diff --git a/packages/coding-agent/test/agent-session-editor-appearance-work.test.ts b/packages/coding-agent/test/agent-session-editor-appearance-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..56308ffe4c1c47e63b3421b17a5ab59214f24325
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-editor-appearance-work.test.ts
+@@ -0,0 +1,370 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { type Terminal, TuiMainScreen } from "@earendil-works/pi-tui";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ExtensionUIContext } from "../src/core/extensions/index.ts";
++import { KeybindingsManager } from "../src/core/keybindings.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { getEditorTheme } from "../src/modes/interactive/theme/theme.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("returned editor appearance setting lifetime", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-editor-appearance-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	const terminal: Terminal = {
++		start: () => {},
++		stop: () => {},
++		drainInput: async () => {},
++		write: () => {},
++		columns: 80,
++		rows: 24,
++		kittyProtocolActive: false,
++		moveBy: () => {},
++		hideCursor: () => {},
++		showCursor: () => {},
++		clearLine: () => {},
++		clearFromCursor: () => {},
++		clearScreen: () => {},
++		setTitle: () => {},
++		setProgress: () => {},
++		setProgramStatus: () => {},
++	};
++	const tui = new TuiMainScreen(terminal);
++	type Factory = NonNullable<Parameters<ExtensionUIContext["setEditorComponent"]>[0]>;
++	const editorTheme = getEditorTheme();
++	const keybindings = new KeybindingsManager();
++
++	async function register(session: AgentSession, factory: Factory) {
++		const host = vi.fn<ExtensionUIContext["setEditorComponent"]>();
++		await session.bindExtensions({
++			uiContext: {
++				...session.extensionRunner.getUIContext(),
++				setEditorComponent: host,
++				getEditorComponent: () => host.mock.calls.at(-1)?.[0],
++			},
++			mode: "tui",
++		});
++		const ui = session.createReplacedSessionContext().ui;
++		const { setEditorComponent } = ui;
++		const hostReceiver = { host: "editor" };
++		setEditorComponent.call(hostReceiver, factory);
++		const registered = ui.getEditorComponent()!;
++		const receiver = { factory: "editor" };
++		return {
++			ui,
++			host,
++			hostReceiver,
++			receiver,
++			invoke: () => registered.call(receiver, tui, editorTheme, keybindings),
++		};
++	}
++
++	function editor(action?: (value: number) => void) {
++		return {
++			render: () => [],
++			invalidate: () => {},
++			getText: () => "seed text",
++			handleInput: () => {},
++			setText: () => {},
++			setPaddingX: action,
++			setAutocompleteMaxVisible: action,
++		};
++	}
++
++	describe.each(["setPaddingX", "setAutocompleteMaxVisible"] as const)("%s", (method) => {
++		it.each(["reload", "failed reload", "dispose"] as const)(
++			"ignores retained settings after %s",
++			async (transition) => {
++				const { session, loader } = await createSession();
++				const action = vi.fn();
++				const bound = (await register(session, () => Object.freeze(editor(action)))).invoke();
++				const saved = bound[method]!;
++				const before = readFileSync(session.sessionFile!);
++				if (transition === "failed reload") {
++					const failure = new Error("appearance reload failed");
++					vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++					await expect(session.reload()).rejects.toBe(failure);
++				} else if (transition === "reload") await session.reload();
++				else session.dispose();
++				expect(saved.call(bound, 4)).toBeUndefined();
++				expect(bound[method]?.(4)).toBeUndefined();
++				expect(action).not.toHaveBeenCalled();
++				expect(bound.getText()).toBe("seed text");
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++				expect(readFileSync(session.sessionFile!)).toEqual(before);
++			},
++		);
++
++		it.each([new Error("appearance setting failed"), undefined])("preserves thrown value %s", async (failure) => {
++			const { session } = await createSession();
++			const action = (value: number) => {
++				expect(value).toBe(4);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				throw failure;
++			};
++			const bound = (await register(session, () => editor(action))).invoke();
++			let threw = false;
++			let received: unknown;
++			try {
++				bound[method]!(4);
++			} catch (error) {
++				threw = true;
++				received = error;
++			}
++			expect(threw).toBe(true);
++			expect(received).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		});
++
++		it("rejects new getters and saved calls after close without borrowing other work", async () => {
++			const { session } = await createSession();
++			const action = vi.fn();
++			const getter = vi.fn(() => action);
++			const original = editor();
++			Object.defineProperty(original, method, { get: getter });
++			const bound = (await register(session, () => original)).invoke();
++			const saved = bound[method]!;
++			getter.mockClear();
++			const other = session.sessionWork.registerOwner("unrelated appearance work", "managed").begin("notification");
++			session.sessionWork.close();
++			try {
++				expect(() => saved.call(bound, 4)).toThrow("admission is closed");
++				expect(() => bound[method]).toThrow("admission is closed");
++				expect(action).not.toHaveBeenCalled();
++				expect(getter).not.toHaveBeenCalled();
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++			} finally {
++				other.finish();
++			}
++		});
++
++		it("holds accepted settings through reentrant invalidation and close", async () => {
++			const { session } = await createSession();
++			const action = vi.fn((value: number) => {
++				expect(value).toBe(4);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				session.extensionRunner.invalidate("appearance setter stale");
++				session.sessionWork.close();
++				expect(session.sessionWork.snapshot().task).toBe(1);
++			});
++			const bound = (await register(session, () => editor(action))).invoke();
++			const saved = bound[method]!;
++			const before = readFileSync(session.sessionFile!);
++			expect(saved.call(bound, 4)).toBeUndefined();
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			expect(saved.call(bound, 4)).toBeUndefined();
++			expect(action).toHaveBeenCalledOnce();
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++		});
++
++		it("holds an asynchronous setting until actual exit after invalidation and close", async () => {
++			const { session } = await createSession();
++			let release!: () => void;
++			const blocked = new Promise<void>((resolve) => {
++				release = resolve;
++			});
++			const action = vi.fn(async (value: number) => {
++				expect(value).toBe(4);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				await blocked;
++				expect(session.sessionWork.snapshot().task).toBe(1);
++			});
++			const bound = (await register(session, () => editor(action))).invoke();
++			const saved = bound[method]!;
++			const running = saved.call(bound, 4);
++			try {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				session.extensionRunner.invalidate("async appearance setter stale");
++				session.sessionWork.close();
++				expect(saved.call(bound, 4)).toBeUndefined();
++				expect(action).toHaveBeenCalledOnce();
++			} finally {
++				release();
++				await running;
++			}
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		});
++
++		it("guards getters and preserves dynamic methods, receivers, private state and cleanup", async () => {
++			const { session } = await createSession();
++			class Editor {
++				#value = 0;
++				render() {
++					return [];
++				}
++				invalidate() {}
++				handleInput() {}
++				getText() {
++					return "seed text";
++				}
++				getExpandedText() {
++					return "seed expanded text";
++				}
++				setText() {}
++				setPaddingX(value: number) {
++					this.#value = value;
++				}
++				setAutocompleteMaxVisible(value: number) {
++					this.#value = value;
++				}
++				dispose() {
++					return this.#value;
++				}
++			}
++			const original = new Editor();
++			let action = vi.fn(function (this: unknown, value: number) {
++				expect(this).toBe(original);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				Editor.prototype[method].call(original, value);
++			});
++			const getter = vi.fn(function (this: unknown) {
++				expect(this).toBe(original);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				return action;
++			});
++			Object.defineProperty(original, method, { get: getter });
++			const bound = (await register(session, () => original)).invoke();
++			const saved = bound[method]!;
++			expect(bound[method]).toBe(saved);
++			saved.call(bound, 4);
++			expect(original.dispose()).toBe(4);
++			const alternate = { alternate: true };
++			action = vi.fn(function (this: unknown, value: number) {
++				expect(this).toBe(alternate);
++				expect(value).toBe(9);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++			});
++			expect(bound[method]).not.toBe(saved);
++			bound[method]!.call(alternate, 9);
++			saved.call(bound, 9);
++			expect(original.dispose()).toBe(9);
++			getter.mockClear();
++			session.extensionRunner.invalidate("appearance getter stale");
++			session.sessionWork.close();
++			expect(bound[method]?.(4)).toBeUndefined();
++			expect(saved.call(bound, 4)).toBeUndefined();
++			expect(getter).not.toHaveBeenCalled();
++			expect(bound.getExpandedText?.()).toBe("seed expanded text");
++			const cleanup: unknown = Reflect.get(bound, "dispose");
++			if (typeof cleanup !== "function") throw new Error("Missing appearance cleanup");
++			expect(cleanup.call(bound)).toBe(9);
++		});
++
++		it.each([new Error("appearance getter failed"), undefined])("preserves getter failure %s", async (failure) => {
++			const { session } = await createSession();
++			const original = editor();
++			Object.defineProperty(original, method, {
++				get() {
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					throw failure;
++				},
++			});
++			const bound = (await register(session, () => original)).invoke();
++			let threw = false;
++			let received: unknown;
++			try {
++				void bound[method];
++			} catch (error) {
++				threw = true;
++				received = error;
++			}
++			expect(threw).toBe(true);
++			expect(received).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		});
++
++		it("keeps optional settings absent and preserves draft reads after retirement", async () => {
++			const { session } = await createSession();
++			const bound = (await register(session, () => Object.freeze(editor()))).invoke();
++			expect(bound[method]).toBeUndefined();
++			session.extensionRunner.invalidate("read draft for host restoration");
++			session.sessionWork.close();
++			expect(bound[method]).toBeUndefined();
++			expect(bound.getText()).toBe("seed text");
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		});
++	});
++
++	it("keeps padding and completion limit settings independent", async () => {
++		const { session } = await createSession();
++		const padding = vi.fn((value: number) => {
++			expect(value).toBe(2);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++		});
++		const limit = vi.fn((value: number) => {
++			expect(value).toBe(8);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++		});
++		const original = Object.freeze({ ...editor(), setPaddingX: padding, setAutocompleteMaxVisible: limit });
++		const bound = (await register(session, () => original)).invoke();
++		bound.setPaddingX!(2);
++		expect(limit).not.toHaveBeenCalled();
++		bound.setAutocompleteMaxVisible!(8);
++		expect(padding).toHaveBeenCalledOnce();
++		expect(limit).toHaveBeenCalledOnce();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++});
