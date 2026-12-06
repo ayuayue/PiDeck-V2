@@ -109,8 +109,8 @@ func sessionParentOf(s *session, byID, byFile, byName map[string]string, links m
 // write an id instead, and a path copied through another platform keeps
 // the same file name, so the name answers when the path does not.
 func resolveSessionParent(raw string, byID, byFile, byName map[string]string) string {
-	if byID[raw] != "" {
-		return raw
+	if id := byID[raw]; id != "" {
+		return id
 	}
 	if id := byFile[pathKey(raw)]; id != "" {
 		return id

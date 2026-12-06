@@ -109,6 +109,41 @@ func TestSessionContinuationSegmentsAreNotAgentTreeNodes(t *testing.T) {
 	}
 }
 
+func TestSessionContinuationTreeResolvesParentHeaderIDs(t *testing.T) {
+	m := continuationFixture("logical")
+	m.Segments = append(m.Segments, continuationSegment{ID: "s2", Binding: continuationNativeBinding{
+		Driver: codexNativeID, Preset: codexNativeID, Cwd: m.Workspace,
+		Profile: "codex-home", NativeSessionID: "native-codex", NativePath: "/native/codex.jsonl",
+	}, Aliases: []string{"codex-archive"}})
+	m.ActiveSegmentID = "s2"
+	parent := &session{ID: m.SessionID, continuation: &m}
+	sibling := &session{ID: "other-agent"}
+	for _, tc := range []struct{ name, header, want string }{
+		{"pi-native-id", m.Segments[0].Binding.NativeSessionID, parent.ID},
+		{"registered-archive-alias", "codex-archive", parent.ID},
+		{"logical-id", parent.ID, parent.ID},
+		{"independent-session-id", sibling.ID, sibling.ID},
+		{"unregistered-provider-id", "native-codex", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			child := &session{ID: "child", Parent: tc.header}
+			list := []*session{parent, sibling, child}
+			parents := sessionParents(list, nil, nil)
+			if got := parents[child.ID]; got != tc.want {
+				t.Fatalf("parent for header %q = %q, want %q", tc.header, got, tc.want)
+			}
+			forest := buildSessionForest(list, parents)
+			if tc.want == "" {
+				if got := ids(forest.roots); !reflect.DeepEqual(got, []string{parent.ID, sibling.ID, child.ID}) {
+					t.Fatalf("unresolved child moved from the roots: %v", got)
+				}
+			} else if got := ids(forest.kids[tc.want]); !reflect.DeepEqual(got, []string{child.ID}) {
+				t.Fatalf("children under %q = %v, want [%s]", tc.want, got, child.ID)
+			}
+		})
+	}
+}
+
 func TestSessionContinuationHistoryReadsEveryPageWithStableSourceIDs(t *testing.T) {
 	st := &store{dir: t.TempDir()}
 	m := continuationFixture("logical")
