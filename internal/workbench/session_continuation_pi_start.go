@@ -38,19 +38,24 @@ type continuationPiStartupState struct {
 	Model               json.RawMessage `json:"model"`
 }
 
-// Native user entries can retain images even when a provider filters them from
-// model input. Require the actual target model's declaration before delivery.
+// An empty pi session needs a selected model before a prompt can start. Even
+// with one, native entries can retain images the model would filter out.
 func (state continuationPiStartupState) checkRequest(request continuationRequest) error {
-	if len(request.Images) == 0 {
-		return nil
-	}
 	var model struct {
-		ID       string   `json:"id"`
-		Provider string   `json:"provider"`
-		Input    []string `json:"input"`
+		ID       string          `json:"id"`
+		Provider string          `json:"provider"`
+		Input    json.RawMessage `json:"input"`
 	}
-	if json.Unmarshal(state.Model, &model) == nil && strings.TrimSpace(model.ID) != "" && strings.TrimSpace(model.Provider) != "" {
-		for _, input := range model.Input {
+	selected := json.Unmarshal(state.Model, &model) == nil && strings.TrimSpace(model.ID) != "" && strings.TrimSpace(model.Provider) != ""
+	if len(request.Images) == 0 {
+		if selected {
+			return nil
+		}
+		return errors.New("pi continuation requires a verified selected model")
+	}
+	var inputs []string
+	if selected && json.Unmarshal(model.Input, &inputs) == nil {
+		for _, input := range inputs {
 			if input == "image" {
 				return nil
 			}
