@@ -7,7 +7,8 @@ import "context"
 // Only a fresh native preparation on this continuously held writer proves
 // that no target has started. An unused command, a reopened manifest or a new
 // writer cannot recreate the receipt. Launchers consume it under lease.mu
-// before process creation, including attempts which return no runtime handle.
+// before process creation. A launcher may retain it only when it proves that
+// process creation was never attempted, not merely because no handle returned.
 func (st *store) cancelUnstartedContinuationSwitch(ctx context.Context, token continuationSwitchToken,
 	lease *continuationWriterLease) (c continuationSwitch, err error) {
 	if lease == nil || token.SessionID == "" {

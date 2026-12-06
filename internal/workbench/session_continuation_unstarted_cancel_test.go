@@ -126,7 +126,7 @@ func TestSessionContinuationCancelUnstartedDoesNotInferReceiptFromUnusedPlan(t *
 	}
 }
 
-func TestSessionContinuationCancelUnstartedLaunchAdmissionConsumesReceipt(t *testing.T) {
+func TestSessionContinuationCancelUnstartedLaunchAdmissionGuardsReceipt(t *testing.T) {
 	for _, driver := range []string{"pi", "codebuddy", "codex"} {
 		for _, stage := range []string{"preflight", "launch"} {
 			t.Run(driver+"/"+stage, func(t *testing.T) {
@@ -181,9 +181,9 @@ func TestSessionContinuationCancelUnstartedLaunchAdmissionConsumesReceipt(t *tes
 					t.Fatalf("startup boundary: used=%v runtime=%v err=%v", used(), hasRun, err)
 				}
 				_, err = f.st.cancelUnstartedContinuationSwitch(ctx, c.token(), f.lease)
-				if stage == "preflight" {
+				if stage == "preflight" || driver == "pi" {
 					if err != nil {
-						t.Fatalf("rejected preflight consumed receipt: %v", err)
+						t.Fatalf("failure before launch admission consumed receipt: %v", err)
 					}
 				} else {
 					if err == nil {

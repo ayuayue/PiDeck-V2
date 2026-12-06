@@ -299,7 +299,7 @@ func startPi(t target, piPath, dir, appSessions, id, sessionFile string, onEvent
 	if err != nil {
 		return nil, err
 	}
-	return startPiCommand(cmd, hooks{onEvent: onEvent, onUI: onUI, onExit: onExit})
+	return startPiCommand(cmd, hooks{onEvent: onEvent, onUI: onUI, onExit: onExit}, nil)
 }
 
 // Build once so continuation startup can freeze the same command and environment
@@ -358,7 +358,7 @@ func buildPiCommand(t target, piPath, dir, appSessions, id, sessionFile string, 
 	return cmd, nil
 }
 
-func startPiCommand(cmd *exec.Cmd, callbacks hooks) (*piClient, error) {
+func startPiCommand(cmd *exec.Cmd, callbacks hooks, beforeStart func()) (*piClient, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -370,6 +370,11 @@ func startPiCommand(cmd *exec.Cmd, callbacks hooks) (*piClient, error) {
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		return nil, err
+	}
+	// Transport setup cannot create a child. Consume launch admission only at
+	// the process boundary, while the continuation caller still holds its lease.
+	if beforeStart != nil {
+		beforeStart()
 	}
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("启动 pi 失败：%w", err)
