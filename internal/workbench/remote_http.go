@@ -84,7 +84,7 @@ func (h *remoteHost) handlePing(w http.ResponseWriter, r *http.Request) {
 	}
 	host, _ := os.Hostname()
 	writeRemoteJSON(w, http.StatusOK, map[string]any{
-		"name": "Pimoca", "version": appinfo.Version, "host": host, "os": runtime.GOOS,
+		"name": "Pinica", "version": appinfo.Version, "host": host, "os": runtime.GOOS,
 	})
 }
 

@@ -28,14 +28,14 @@ func logoMark(style string, custom brandImage, size core.Points, testID string) 
 	frame.AlignItems, frame.JustifyContent = core.AlignCenter, core.JustifyCenter
 	glyph := size * 0.65
 	glyphStyle := core.Style{Width: core.Pt(glyph), Height: core.Pt(glyph)}
-	mark, label := mocaLogo, apptext.T("Moca Logo")
+	mark, label := pinicaLogo, apptext.T("Pinica Logo")
 	switch style {
 	case logoStyleTUI:
 		mark, label = piTUILogo, apptext.T("pi TUI 彩色 Logo")
 	case logoStyleClassic:
 		mark, label = piClassicLogo, apptext.T("pi 经典 Logo")
 	default:
-		// Moca's currentColor must stay dark on its white tile in every theme.
+		// Pinica's currentColor must stay dark on its white tile in every theme.
 		glyphStyle.Color = core.RGB(0x18181b)
 	}
 	return core.View{TestID: testID, Style: frame, Children: []core.Node{
@@ -127,7 +127,7 @@ func (a *app) brandingGroup(colors ui.Colors) core.Node {
 	}
 	var options []core.Node
 	for _, choice := range []struct{ style, label string }{
-		{logoStyleMoca, "Moca"}, {logoStyleTUI, "pi TUI 彩色"}, {logoStyleClassic, "pi 经典"}, {logoStyleCustom, "自定义图片"},
+		{logoStylePinica, "Pinica"}, {logoStyleTUI, "pi TUI 彩色"}, {logoStyleClassic, "pi 经典"}, {logoStyleCustom, "自定义图片"},
 	} {
 		style, label := choice.style, choice.label
 		options = append(options, ui.Radio{
@@ -146,10 +146,10 @@ func (a *app) brandingGroup(colors ui.Colors) core.Node {
 			}})
 	}
 	return setGroup("应用标识",
-		setRow("Logo 风格", "用于侧栏左上角；默认使用 Moca，自定义图片可在下方选择。", ui.RadioGroup{
+		setRow("Logo 风格", "用于侧栏左上角；默认使用 Pinica，自定义图片可在下方选择。", ui.RadioGroup{
 			Label: apptext.T("Logo 风格"), Style: core.Style{Width: core.Pt(230), MaxWidth: core.Pct(100)}, Children: options}),
 		setDivider(),
-		setRow("应用显示名称", "最多 24 个字符；留空使用 Pimoca，结束编辑后保存。", core.Input{
+		setRow("应用显示名称", "最多 24 个字符；留空使用 Pinica，结束编辑后保存。", core.Input{
 			Value:    func() string { _ = a.brandInputRev.Get(); return a.cfg.AppDisplayName },
 			OnChange: func(value string) { nameDirty = true; a.setBrandName(value) },
 			OnSubmit: func(string) { saveName() }, OnBlur: saveName,
@@ -175,7 +175,7 @@ func (a *app) brandingGroup(colors ui.Colors) core.Node {
 						}},
 					}}),
 				core.Show{When: func() bool { return a.cfg.LogoCustomImage == "" }, Then: func(*core.Scope) core.Node {
-					return ui.Text(apptext.T("未选择图片时使用 Moca Logo。"), 11, ui.Regular, colors.Muted)
+					return ui.Text(apptext.T("未选择图片时使用 Pinica Logo。"), 11, ui.Regular, colors.Muted)
 				}},
 			}}
 		}),

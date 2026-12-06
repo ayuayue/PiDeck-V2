@@ -127,7 +127,7 @@ func TestRelayTunnelServesTheAPI(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&ping); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if ping.Name != "Pimoca" {
+	if ping.Name != "Pinica" {
 		t.Fatalf("ping = %+v", ping)
 	}
 

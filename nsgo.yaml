@@ -1,4 +1,4 @@
-name: Pimoca
+name: Pinica
 id: dev.nsgo.pideckv2
 version: 1.0.0
 appearance: light
@@ -36,8 +36,8 @@ dev:
 
 apple:
   info:
-    NSLocalNetworkUsageDescription: "连接同一局域网内电脑上的 Pimoca。"
-    NSCameraUsageDescription: "扫描你对准的二维码以连接电脑上的 Pimoca。"
+    NSLocalNetworkUsageDescription: "连接同一局域网内电脑上的 Pinica。"
+    NSCameraUsageDescription: "扫描你对准的二维码以连接电脑上的 Pinica。"
 
 i18n:
   dir: locales

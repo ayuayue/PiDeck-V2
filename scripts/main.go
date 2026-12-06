@@ -1,4 +1,4 @@
-// Pimoca 开发助手：一条命令列出开发、打包和 Android 相关的常用操作。
+// Pinica 开发助手：一条命令列出开发、打包和 Android 相关的常用操作。
 //
 // 不带参数时打开菜单，挑一个数字就行：
 //
@@ -187,7 +187,7 @@ func findRoot() (string, error) {
 
 // readManifest 从 nsgo.yaml 顶层读名字、id 和版本，读不到就用兜底值。
 func readManifest(root string) (name, id, version string) {
-	name, id, version = "Pimoca", fallbackID, appinfo.Version
+	name, id, version = "Pinica", fallbackID, appinfo.Version
 	raw, err := os.ReadFile(filepath.Join(root, "nsgo.yaml"))
 	if err != nil {
 		return name, id, version

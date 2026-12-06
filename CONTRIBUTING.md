@@ -1,4 +1,4 @@
-# Contributing to Pimoca
+# Contributing to Pinica
 
 Follow the implementation and test conventions when contributing code. Coding agents also follow the repository rules. [Coding and test standards](docs/CODING-STANDARDS.md) · [AGENTS.md](AGENTS.md)
 
@@ -32,7 +32,7 @@ Run NSGo build/check/test commands serially in one checkout. A Windows build wri
 
 ## Code review
 
-Pimoca development uses [ayuayue/PiDeck-V2](https://github.com/ayuayue/PiDeck-V2), with `main` as the default branch and pull request target. It is no longer described as the native `nsgo` branch of a repository shared with Electron. The [mirror workflow](.github/workflows/sync-atomgit.yml) still reads the legacy `nsgo` source branch; that wiring needs a separate correction and does not change the contribution target.
+Pinica development uses [ayuayue/PiDeck-V2](https://github.com/ayuayue/PiDeck-V2), with `main` as the default branch and pull request target. It is no longer described as the native `nsgo` branch of a repository shared with Electron. The [mirror workflow](.github/workflows/sync-atomgit.yml) still reads the legacy `nsgo` source branch; that wiring needs a separate correction and does not change the contribution target.
 
 ### PR description
 
@@ -104,7 +104,7 @@ go tool nsgo dev -automation -devtools
 
 Connect the MCP client with `go tool nsgo mcp` in the same directory. From the first screen, call `record {}`, perform a short UI-only flow with the MCP press/type/key tools, and use `wait` or `find` to add assertions. `record` captures automation steps, not an arbitrary manual interaction with the window. Prefer stable `id:` selectors; input completion uses `id:composer` and `id:composer-suggestions`, and the file editor uses `id:editor`.
 
-Call `export {"name":"TestRecordedComposer","file":"recorded_composer_test.go","root":"Root"}` to write a native Go test beside the main package. The explicit `root` binds the test to this application's `Root` view; the existing root-package `TestMain` already calls `nsgotest.Main`. Keep `overwrite` omitted so an existing test is not replaced. Review the generated file, add the same temporary-directory environment setup inside the test (including `PI_CODING_AGENT_SESSION_DIR`), and make its initial state reproducible before running it. The exported test has fresh NSGo storage, but that does not isolate PiDeck's own files or CLI processes. Do not send a model prompt merely to record a UI flow.
+Call `export {"name":"TestRecordedComposer","file":"recorded_composer_test.go","root":"Root"}` to write a native Go test beside the main package. The explicit `root` binds the test to this application's `Root` view; the existing root-package `TestMain` already calls `nsgotest.Main`. Keep `overwrite` omitted so an existing test is not replaced. Review the generated file, add the same temporary-directory environment setup inside the test (including `PI_CODING_AGENT_SESSION_DIR`), and make its initial state reproducible before running it. The exported test has fresh NSGo storage, but that does not isolate Pinica's own files or CLI processes. Do not send a model prompt merely to record a UI flow.
 
 Replay only the generated test with `go tool nsgo test -run '^TestRecordedComposer$' .`, or add `-target windows` before `-run` for native verification. NSGo build/check/test commands in this checkout remain serial. Export includes window size, reported locale and timing advances; saving Go source can reload the development app, so export once at the end and inspect any restart or unsupported-step warnings.
 

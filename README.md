@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/Icon.png" width="96" alt="Pimoca 应用图标">
+  <img src="assets/Icon.png" width="96" alt="Pinica 应用图标">
 </p>
 
-<h1 align="center">Pimoca</h1>
+<h1 align="center">Pinica</h1>
 
 <p align="center">以本地 pi 为底座的多 Agent 桌面工作台</p>
 
@@ -13,17 +13,17 @@
   <a href="docs/ROADMAP.md">路线图</a>
 </p>
 
-Pimoca 把项目、会话、文件和工具放在同一个桌面工作区。
+Pinica 把项目、会话、文件和工具放在同一个桌面工作区。
 你可以使用 pi RPC、ACP 或原生 Codex App Server，管理不同 Agent 的会话，在任务之间切换，并按固定工作流组织实现与评审。
 
-吉祥物是一只名叫 **Moca** 的猫。**1.0.0 是 Pimoca 新品牌的首个版本，安装包尚未发布。**
+吉祥物是 **Pinica 小猫**。名称灵感是把“莫妮卡”（Monica）的“莫”替换为 pi，形成 Monica→Pinica 的自创品牌名。**1.0.0 是 Pinica 新品牌的首个版本，安装包尚未发布。**
 名称变化与旧安装的兼容策略见[品牌说明](docs/BRANDING.md)。
 
 <p align="center">
   <img src="assets/screenshot.png" width="960" alt="旧品牌 PiDeck 桌面工作台截图">
 </p>
 
-<p align="center"><em>以上为旧品牌 PiDeck 截图，用于展示工作区布局，并非 Pimoca 新界面截图。</em></p>
+<p align="center"><em>以上为旧品牌 PiDeck 截图，用于展示工作区布局，并非 Pinica 新界面截图。</em></p>
 
 ## 在一个工作区里推进任务
 
@@ -83,7 +83,7 @@ Go 与 NSGo 版本以 [go.mod](go.mod) 为准。桌面原生依赖、单目标�
 
 ## 下载
 
-Pimoca 1.0.0 尚未发布。本次品牌变更不代表已生成或分发新安装包；现有发布入口保留旧品牌与旧通道名：
+Pinica 1.0.0 尚未发布。本次品牌变更不代表已生成或分发新安装包；现有发布入口保留旧品牌与旧通道名：
 
 | 通道 | 入口 | 选择建议 |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ Pimoca 1.0.0 尚未发布。本次品牌变更不代表已生成或分发新安�
 
 ### 从旧品牌安装迁入
 
-- 旧安装可能显示 `2.0.0`。新品牌从 `1.0.0` 起步，旧语义版本更新器可能不会识别它为更新；**首个 Pimoca 包发布后需手动安装**。
+- 旧安装可能显示 `2.0.0`。新品牌从 `1.0.0` 起步，旧语义版本更新器可能不会识别它为更新；**首个 Pinica 包发布后需手动安装**。
 - 安装前正常退出应用，备份应用数据、pi 配置与会话、项目文件。设置导出不等于完整数据备份，并可能包含凭据。
 - 品牌变更保留应用 ID、数据位置、URL scheme 与签名公钥；覆盖安装仍依赖正确的通道、平台签名和系统版本规则。
 - Android 等移动平台可能拒绝低 `versionCode` 覆盖。遇到拒绝时保留现有安装与数据，不要靠卸载绕过；等待满足系统要求的安装包或明确迁移方案。
@@ -127,10 +127,10 @@ Android 可选本机运行环境有独立的安装与设备限制，见 [Android
 | --- | --- |
 | [使用指南](docs/USER-GUIDE.md) | 会话、输入框、项目工具、设置与已知限制 |
 | [自定义与扩展](docs/CUSTOMIZATION.md) | 主题、提示词、键位和插件 |
-| [品牌说明](docs/BRANDING.md) | Pimoca、Moca、1.0.0 与旧安装兼容 |
+| [品牌说明](docs/BRANDING.md) | Pinica、Pinica 小猫、1.0.0 与旧安装兼容 |
 | [开发指南](docs/DEVELOPMENT.md) | 源码上手、构建目标、签名与更新通道 |
 | [架构说明](ARCHITECTURE.md) | 桌面宿主、客户端与状态边界 |
 | [路线图](docs/ROADMAP.md) | 已实现能力、规划和待验收项 |
 
 问题与建议请提交到 [PiDeck-V2 Issues](https://github.com/ayuayue/PiDeck-V2/issues)，贡献从 [CONTRIBUTING.md](CONTRIBUTING.md) 开始，PR 目标分支为 `main`。
-Pimoca 使用 NSGo 构建原生界面；感谢 pi、NSGo 和各 Agent 协议生态的维护者。
+Pinica 使用 NSGo 构建原生界面；感谢 pi、NSGo 和各 Agent 协议生态的维护者。

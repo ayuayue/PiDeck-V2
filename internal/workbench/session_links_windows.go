@@ -20,7 +20,7 @@ func registerSessionLinks(scheme string) error {
 		return err
 	}
 	defer key.Close()
-	if err := key.SetStringValue("", "URL:Pimoca"); err != nil {
+	if err := key.SetStringValue("", "URL:Pinica"); err != nil {
 		return err
 	}
 	if err := key.SetStringValue("URL Protocol", ""); err != nil {

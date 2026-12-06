@@ -117,7 +117,7 @@ func (a *app) exportTheme() {
 		appearance = spec.Appearance
 	}
 	id := "exported-" + time.Now().Format("20060102-150405") + "-" + newSessionID()
-	f := themeFile{ID: id, Name: name, Author: "Pimoca", Appearance: appearance,
+	f := themeFile{ID: id, Name: name, Author: "Pinica", Appearance: appearance,
 		Light: paletteRoleMap(base.Light), Dark: paletteRoleMap(base.Dark), Tokens: base.Tokens,
 		Sans: base.Sans, Mono: base.Mono}
 	if base.Radius > 0 {

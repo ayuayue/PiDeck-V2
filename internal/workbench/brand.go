@@ -26,11 +26,12 @@ import (
 )
 
 const (
-	logoStyleMoca    = "moca"
+	// Keep the stored preset value so existing brand preferences need no migration.
+	logoStylePinica  = "moca"
 	logoStyleTUI     = "pi-tui"
 	logoStyleClassic = "classic"
 	logoStyleCustom  = "custom"
-	brandNameDefault = "Pimoca"
+	brandNameDefault = "Pinica"
 	brandNameMax     = 24
 	logoSourceMax    = 12 << 20
 	logoDataMax      = 1_500_000
@@ -38,8 +39,8 @@ const (
 	appRepoURL       = "https://github.com/ayuayue/PiDeck-V2"
 )
 
-// mocaLogo shares the vector master used by the packaged icons.
-var mocaLogo = core.MustParseSVG(assets.MocaSVG)
+// pinicaLogo shares the vector master used by the packaged icons.
+var pinicaLogo = core.MustParseSVG(assets.PinicaSVG)
 
 // These are pi's official 4×4 TUI pixels and fixed brand colors. Keep the
 // aspect square: two rows of terminal half-block characters are four pixels.
@@ -75,7 +76,7 @@ func resolveLogoStyle(value string) string {
 	case logoStyleCustom:
 		return logoStyleCustom
 	default:
-		return logoStyleMoca
+		return logoStylePinica
 	}
 }
 

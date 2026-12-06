@@ -72,7 +72,7 @@ func (a *app) remoteTailcatSetup(remoteRunning bool) core.Node {
 				action(apptext.T("停止"), "stop", func() { h.setTailcatEnabled(false) }),
 			}
 		default:
-			note = apptext.T("已安装 Tailcat，可以为 Pimoca 远程服务启动隧道。")
+			note = apptext.T("已安装 Tailcat，可以为 Pinica 远程服务启动隧道。")
 			switch {
 			case !remoteRunning:
 				note = apptext.T("已安装 Tailcat。先在上方开启「允许手机连接」，再启动隧道。")
@@ -95,7 +95,7 @@ func (a *app) remoteTailcatSetup(remoteRunning bool) core.Node {
 			rows = append(rows, core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: actions})
 		}
 		if state.enabled {
-			rows = append(rows, ui.Text(apptext.T("已记住启用状态；下次打开 Pimoca 并开启远程服务时会恢复隧道。停止后仍保留配对身份。"), 10.5, ui.Regular, colors.Faint))
+			rows = append(rows, ui.Text(apptext.T("已记住启用状态；下次打开 Pinica 并开启远程服务时会恢复隧道。停止后仍保留配对身份。"), 10.5, ui.Regular, colors.Faint))
 			if state.phase == tailcatIdle && !state.resetting {
 				rows = append(rows, action(apptext.T("停止"), "disable", func() { h.setTailcatEnabled(false) }))
 			}

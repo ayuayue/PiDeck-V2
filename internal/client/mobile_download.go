@@ -41,7 +41,7 @@ func (a *mobileApp) mobileDownloadSection(cx *core.Scope) core.Node {
 	}
 	return core.View{TestID: "mobile-download-section", Style: core.Style{Gap: 8}, Children: []core.Node{
 		ui.Text(apptext.T("下载手机端"), 12, ui.Semibold, colors.Text),
-		ui.Text(apptext.T("Android 64 位 APK 随 Pimoca 版本发布；iPhone / iPad 请继续使用网页版。"), 11, ui.Regular, colors.Muted),
+		ui.Text(apptext.T("Android 64 位 APK 随 Pinica 版本发布；iPhone / iPad 请继续使用网页版。"), 11, ui.Regular, colors.Muted),
 		core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 6}, Children: []core.Node{
 			ui.Button{Text: apptext.T("下载 Android APK"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
 				TestID: "mobile-download-android", OnPress: func() { open(link) }},

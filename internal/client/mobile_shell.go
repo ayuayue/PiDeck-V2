@@ -113,11 +113,11 @@ func (a *mobileApp) railBrand(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 9, Padding: core.Edges{Top: 2, Right: 0, Bottom: 2, Left: 4}},
 		Children: []core.Node{
-			core.Image{Source: core.ImageSource{Data: assets.LogoPNG}, ResizeMode: core.Contain, Label: "Pimoca",
+			core.Image{Source: core.ImageSource{Data: assets.LogoPNG}, ResizeMode: core.Contain, Label: "Pinica",
 				Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), CornerRadius: 9}},
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5}, Children: []core.Node{
-					core.Text{Content: "Pimoca", Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 14.5, FontWeight: ui.Bold, LetterSpacing: 0.4},
+					core.Text{Content: "Pinica", Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 14.5, FontWeight: ui.Bold, LetterSpacing: 0.4},
 						StyleFunc: ui.Colored(colors.Text)},
 					core.View{StyleFunc: func() core.Style {
 						return core.Style{Padding: core.Symmetric(1, 5), CornerRadius: 4, BorderWidth: 1, BorderColor: colors.Border()}
@@ -128,7 +128,7 @@ func (a *mobileApp) railBrand(cx *core.Scope) core.Node {
 				core.Text{ContentFunc: func() string {
 					name := strings.TrimSpace(a.serverName.Get())
 					if name == "" {
-						name = "Pimoca"
+						name = "Pinica"
 					}
 					return apptext.T("电脑") + " · " + name
 				}, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: 10},
@@ -343,14 +343,14 @@ func (a *mobileApp) pageHeader(cx *core.Scope, title, subtitle string, actions .
 func (a *mobileApp) initView(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{Style: ui.FillRest, StyleFunc: ui.Filled(colors.Background), Children: []core.Node{
-		a.pageHeader(cx, "Pimoca", a.serverName.Get()),
+		a.pageHeader(cx, "Pinica", a.serverName.Get()),
 		a.appNotice(cx),
 		core.Scroll{Style: ui.FillRest, Children: []core.Node{
 			core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pct(100), Padding: core.Edges{Top: 24, Right: 20, Bottom: 6, Left: 20},
 				AlignItems: core.AlignCenter}, Children: []core.Node{
 				core.View{Style: core.Style{FlexGrow: 1, Width: core.Pct(100), MaxWidth: core.Pt(520), AlignItems: core.AlignCenter,
 					JustifyContent: core.JustifyCenter, Gap: 12}, Children: []core.Node{
-					core.Image{Source: core.ImageSource{Data: assets.LogoPNG}, ResizeMode: core.Contain, Label: "Pimoca",
+					core.Image{Source: core.ImageSource{Data: assets.LogoPNG}, ResizeMode: core.Contain, Label: "Pinica",
 						Style: core.Style{Width: core.Pt(56), Height: core.Pt(56), CornerRadius: 16}},
 					core.View{Style: core.Style{Gap: 5, AlignItems: core.AlignCenter}, Children: []core.Node{
 						ui.Text(apptext.T("开始新的会话"), 21, ui.Semibold, colors.Text),

@@ -1,4 +1,4 @@
-// Command iconassets regenerates Pimoca's artwork from assets/moca.svg.
+// Command iconassets regenerates Pinica's artwork from assets/pinica.svg.
 // Run from the repository root: go run ./scripts/iconassets
 package main
 
@@ -29,7 +29,7 @@ func main() {
 }
 
 func generate(dir string) error {
-	raw, err := os.ReadFile(filepath.Join(dir, "moca.svg"))
+	raw, err := os.ReadFile(filepath.Join(dir, "pinica.svg"))
 	if err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func generate(dir string) error {
 		return err
 	}
 	if svg.ViewBox != "0 0 256 256" || len(svg.Paths) != 1 {
-		return fmt.Errorf("moca.svg must have viewBox 0 0 256 256 and one path")
+		return fmt.Errorf("pinica.svg must have viewBox 0 0 256 256 and one path")
 	}
 	path := svg.Paths[0].D
 	for _, spec := range []struct {

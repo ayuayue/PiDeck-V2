@@ -98,7 +98,7 @@ type codexTurn struct {
 }
 
 func (c *acpClient) initializeCodex(ctx context.Context) error {
-	params := map[string]any{"clientInfo": map[string]string{"name": "pideck", "title": "Pimoca", "version": "1.0.0"}}
+	params := map[string]any{"clientInfo": map[string]string{"name": "pideck", "title": "Pinica", "version": "1.0.0"}}
 	if err := c.callContext(ctx, "initialize", params, nil, 30*time.Second); err != nil {
 		return err
 	}

@@ -22,15 +22,15 @@ import (
 )
 
 func TestBrandDefaultsAndNormalization(t *testing.T) {
-	if brandNameDefault != "Pimoca" {
-		t.Fatalf("default brand = %q, want Pimoca", brandNameDefault)
+	if brandNameDefault != "Pinica" {
+		t.Fatalf("default brand = %q, want Pinica", brandNameDefault)
 	}
 	if appRepoURL != "https://github.com/ayuayue/PiDeck-V2" {
 		t.Fatalf("project homepage = %q", appRepoURL)
 	}
 	for _, tt := range []struct{ value, want string }{
-		{"", logoStyleMoca}, {"  ", logoStyleMoca}, {"bogus", logoStyleMoca},
-		{"moca", logoStyleMoca}, {" moca ", logoStyleMoca},
+		{"", logoStylePinica}, {"  ", logoStylePinica}, {"bogus", logoStylePinica},
+		{"moca", logoStylePinica}, {" moca ", logoStylePinica},
 		{"pi-tui", logoStyleTUI}, {" pi-tui ", logoStyleTUI},
 		{"classic", logoStyleClassic}, {" classic ", logoStyleClassic},
 		{"custom", logoStyleCustom}, {" custom ", logoStyleCustom},
@@ -56,7 +56,7 @@ func TestBrandDefaultsAndNormalization(t *testing.T) {
 			t.Fatalf("name %q resolved to %q", name, got)
 		}
 	}
-	for _, name := range []string{"我的工作台", "PiDeck", "Pimoca Labs"} {
+	for _, name := range []string{"我的工作台", "PiDeck", "Pimoca", "Pimoca Labs"} {
 		if got := resolveBrandName("  " + name + "  "); got != name {
 			t.Fatalf("custom name %q resolved to %q", name, got)
 		}
@@ -67,7 +67,7 @@ func TestBrandDefaultsAndNormalization(t *testing.T) {
 		}
 	}
 	c := config{LogoStyle: " unknown ", AppDisplayName: "  工作\n台  ", LogoCustomImage: "file:///missing.png"}
-	if !normalizeConfig(&c) || c.LogoStyle != logoStyleMoca || c.AppDisplayName != "工作 台" || c.LogoCustomImage != "" {
+	if !normalizeConfig(&c) || c.LogoStyle != logoStylePinica || c.AppDisplayName != "工作 台" || c.LogoCustomImage != "" {
 		t.Fatalf("normalized branding = %q / %q / %q", c.LogoStyle, c.AppDisplayName, c.LogoCustomImage)
 	}
 	if normalizeConfig(&c) {
@@ -159,8 +159,8 @@ func TestBrandPopoverAndSettings(t *testing.T) {
 		return built.view()
 	}, nsgotest.Size(1200, 800))
 	t.Cleanup(built.closeDiag)
-	if mark := screen.Find("id:rail-brand-logo"); mark.Kind != nsgotest.KindView || len(mark.Children) != 1 || mark.Children[0].Props.Label != apptext.T("Moca Logo") {
-		t.Fatal("the default rail logo is not Moca")
+	if mark := screen.Find("id:rail-brand-logo"); mark.Kind != nsgotest.KindView || len(mark.Children) != 1 || mark.Children[0].Props.Label != apptext.T("Pinica Logo") {
+		t.Fatal("the default rail logo is not Pinica")
 	}
 	if got, want := screen.Find("id:rail-brand-version").Text, "v"+brandVersion(); got != want {
 		t.Fatalf("rail version = %q, want %q", got, want)
@@ -185,15 +185,15 @@ func TestBrandPopoverAndSettings(t *testing.T) {
 	screen.WaitFor("id:brand-display-name", 5*time.Second)
 	screen.WaitForGone("id:brand-info", 5*time.Second)
 	if !screen.Find("id:brand-logo-moca").Props.Checked {
-		t.Fatal("Moca is not selected by default")
+		t.Fatal("Pinica is not selected by default")
 	}
 	screen.Press("id:brand-logo-pi-tui")
 	if built.cfg.LogoStyle != logoStyleTUI {
 		t.Fatal("the explicit TUI choice was not preserved")
 	}
 	screen.Press("id:brand-logo-moca")
-	if built.cfg.LogoStyle != logoStyleMoca {
-		t.Fatal("the Moca choice did not reach the config")
+	if built.cfg.LogoStyle != logoStylePinica {
+		t.Fatal("the Pinica choice did not reach the config")
 	}
 	inputID := screen.Find("id:brand-display-name").ID
 	screen.Type("id:brand-display-name", "我的 Pi 工作台")
@@ -241,8 +241,8 @@ func TestBrandPopoverAndSettings(t *testing.T) {
 	}
 	screen.Press("id:brand-image-clear")
 	screen.WaitForGone("id:brand-image-error", 5*time.Second)
-	if mark := screen.Find("id:rail-brand-logo"); mark.Kind != nsgotest.KindView || len(mark.Children) != 1 || mark.Children[0].Props.Label != apptext.T("Moca Logo") || built.cfg.LogoCustomImage != "" {
-		t.Fatal("clearing an image did not fall back to Moca")
+	if mark := screen.Find("id:rail-brand-logo"); mark.Kind != nsgotest.KindView || len(mark.Children) != 1 || mark.Children[0].Props.Label != apptext.T("Pinica Logo") || built.cfg.LogoCustomImage != "" {
+		t.Fatal("clearing an image did not fall back to Pinica")
 	}
 	screen.Press("id:brand-reset")
 	screen.WaitUntil(5*time.Second, func() bool {
@@ -255,8 +255,8 @@ func TestBrandPopoverAndSettings(t *testing.T) {
 	if screen.Find("id:rail-brand-name").Text != brandNameDefault {
 		t.Fatal("reset name did not reach the rail")
 	}
-	if mark := screen.Find("id:rail-brand-logo"); mark.Kind != nsgotest.KindView || len(mark.Children) != 1 || mark.Children[0].Props.Label != apptext.T("Moca Logo") {
-		t.Fatal("reset logo did not fall back to Moca")
+	if mark := screen.Find("id:rail-brand-logo"); mark.Kind != nsgotest.KindView || len(mark.Children) != 1 || mark.Children[0].Props.Label != apptext.T("Pinica Logo") {
+		t.Fatal("reset logo did not fall back to Pinica")
 	}
 	built.importSettings(backupPath)
 	screen.WaitFor("id:confirm-ok", 5*time.Second)

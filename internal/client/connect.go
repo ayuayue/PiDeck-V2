@@ -111,10 +111,10 @@ func (a *mobileApp) connectView(cx *core.Scope) core.Node {
 			Disabled: a.connectionInputDisabled, OnPress: a.scanImage},
 	}}
 	column := core.View{Style: core.Style{Width: core.Pct(100), MaxWidth: core.Pt(480), Gap: 16}, Children: []core.Node{
-		core.Image{Source: core.ImageSource{Data: assets.LogoPNG}, ResizeMode: core.Contain, Label: "Pimoca",
+		core.Image{Source: core.ImageSource{Data: assets.LogoPNG}, ResizeMode: core.Contain, Label: "Pinica",
 			Style: core.Style{Width: core.Pt(64), Height: core.Pt(64), CornerRadius: 18, AlignSelf: core.AlignCenter}},
 		core.View{Style: core.Style{Gap: 4, AlignItems: core.AlignCenter}, Children: []core.Node{
-			ui.Text("Pimoca", 24, ui.Bold, colors.Text),
+			ui.Text("Pinica", 24, ui.Bold, colors.Text),
 			ui.Text(apptext.T("连接电脑上的会话"), 13, ui.Regular, colors.Muted),
 		}},
 		card,

@@ -32,7 +32,7 @@ func (a *app) settingsAbout() core.Node {
 					core.View{Style: core.Style{Gap: 2}, Children: []core.Node{
 						core.Text{ContentFunc: func() string { _ = a.brandNameRev.Get(); return resolveBrandName(a.cfg.AppDisplayName) },
 							Style: core.Style{FontSize: 15, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
-						ui.Text("Pimoca · "+brandVersion(), 11, ui.Regular, colors.Muted),
+						ui.Text("Pinica · "+brandVersion(), 11, ui.Regular, colors.Muted),
 					}},
 				}},
 				setGroup("更新",

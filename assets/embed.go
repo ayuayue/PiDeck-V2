@@ -5,18 +5,18 @@ import (
 	_ "embed"
 )
 
-// MocaSVG is the editable vector master for Pimoca's seated cat mark.
+// PinicaSVG is the editable vector master for Pinica's walking cat mark.
 // Its currentColor fill lets each host choose ink with suitable contrast.
 //
-//go:embed moca.svg
-var MocaSVG []byte
+//go:embed pinica.svg
+var PinicaSVG []byte
 
 // LogoPNG is the app's mark in the window, the rail, the welcome page and
 // the phone: the same artwork the installer and the store icons show.
 //
 // logo.png is Icon.png — the packaged icon — at 512 pixels, so the app and
 // its package cannot drift apart. Both it and the two tray files follow the
-// icon through go run ./scripts/iconassets, using assets/moca.svg as the
+// icon through go run ./scripts/iconassets, using assets/pinica.svg as the
 // editable master.
 //
 //go:embed logo.png

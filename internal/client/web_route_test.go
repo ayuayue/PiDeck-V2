@@ -49,14 +49,14 @@ func TestWebPageTitle(t *testing.T) {
 		session   string
 		want      string
 	}{
-		{false, "", "Pimoca"},
-		{true, "", "Pimoca"},
-		{true, "   ", "Pimoca"},
-		{true, "修一下导入", "修一下导入 · Pimoca"},
-		{true, "  PiDeck  ", "PiDeck · Pimoca"},
+		{false, "", "Pinica"},
+		{true, "", "Pinica"},
+		{true, "   ", "Pinica"},
+		{true, "修一下导入", "修一下导入 · Pinica"},
+		{true, "  PiDeck  ", "PiDeck · Pinica"},
 		// A session open on a connection that has since dropped keeps the
 		// app's name alone: the page is back on the connect screen.
-		{false, "修一下导入", "Pimoca"},
+		{false, "修一下导入", "Pinica"},
 	}
 	for _, tt := range cases {
 		if got := webPageTitle(tt.connected, tt.session); got != tt.want {

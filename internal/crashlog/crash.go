@@ -42,7 +42,7 @@ func WriteReport(dataDir string, recovered any, stack []byte) (string, error) {
 		stack = stack[:64<<10]
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Pimoca %s\n", appinfo.Version)
+	fmt.Fprintf(&b, "Pinica %s\n", appinfo.Version)
 	fmt.Fprintf(&b, "time: %s\n", time.Now().Format(time.RFC3339))
 	fmt.Fprintf(&b, "platform: %s/%s\n", runtime.GOOS, runtime.GOARCH)
 	fmt.Fprintf(&b, "go: %s\n\n", runtime.Version())

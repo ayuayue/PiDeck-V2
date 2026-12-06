@@ -24,7 +24,7 @@ var SkillMCPSetup []byte
 //go:embed skills/pideck/SKILL.md
 var SkillPiDeck []byte
 
-// OfficialPrompts is Pimoca's prompt-template pack, offered in the prompt
+// OfficialPrompts is Pinica's prompt-template pack, offered in the prompt
 // store instead of being written into the user's library unasked.
 //
 //go:embed prompts/official.json

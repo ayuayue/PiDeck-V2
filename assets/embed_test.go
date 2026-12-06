@@ -73,7 +73,7 @@ func TestArtwork(t *testing.T) {
 	}
 
 	// The notification area's copper silhouette fills its canvas without a
-	// tile. Detect its alpha, not saturation: Moca also has monochrome variants.
+	// tile. Detect its alpha, not saturation: Pinica also has monochrome variants.
 	trayLogo, err2 := png.Decode(bytes.NewReader(TrayLogoPNG))
 	if err2 != nil {
 		t.Fatalf("tray logo: %v", err2)

@@ -356,7 +356,7 @@ func (a *app) settingsRemote() core.Node {
 					),
 					setGroup("手机端",
 						core.View{Style: core.Style{Gap: 4, Padding: core.Symmetric(4, 2)}, Children: []core.Node{
-							core.Text{Content: apptext.T("手机打开 Pimoca，把上面的「复制链接」粘贴到地址栏并连接。手机端当前可浏览项目和会话历史。"),
+							core.Text{Content: apptext.T("手机打开 Pinica，把上面的「复制链接」粘贴到地址栏并连接。手机端当前可浏览项目和会话历史。"),
 								Style: core.Style{FontSize: 11, LineHeight: 17}, StyleFunc: ui.Colored(colors.Muted)},
 							core.Text{Content: apptext.T("链接里包含访问令牌，不要转发给不可信的设备。"), Style: core.Style{FontSize: 10.5, LineHeight: 16},
 								StyleFunc: ui.Colored(colors.Faint)},
@@ -387,7 +387,7 @@ func (a *app) remoteQRDialog() core.Node {
 		Open:         a.qrOpen.Get,
 		OnOpenChange: func(open bool, _ base.Reason) { a.qrOpen.Set(open) },
 		Title:        apptext.T("扫码连接"),
-		Description:  apptext.T("手机端打开 Pimoca，点「扫码连接」对着这里扫。"),
+		Description:  apptext.T("手机端打开 Pinica，点「扫码连接」对着这里扫。"),
 		TestID:       "remote-qr",
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {

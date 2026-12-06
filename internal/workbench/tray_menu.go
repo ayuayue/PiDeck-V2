@@ -32,13 +32,13 @@ const (
 // trayMenu is what the tray icon's menu shows.
 func (a *app) trayMenu() []desktop.MenuItem {
 	items := []desktop.MenuItem{
-		{Label: apptext.T("Pimoca %s", appinfo.Version), Disabled: true},
+		{Label: apptext.T("Pinica %s", appinfo.Version), Disabled: true},
 		{Label: apptext.T("检查更新…"), OnSelect: func() {
 			a.showMainWindow()
 			updater.Check(a.cx)
 		}},
 		{Separator: true},
-		{Label: apptext.T("显示 Pimoca"), OnSelect: a.showMainWindow},
+		{Label: apptext.T("显示 Pinica"), OnSelect: a.showMainWindow},
 		{Label: apptext.T("新建会话"), OnSelect: func() {
 			a.showMainWindow()
 			a.newSession(a.activeWS.GetUntracked())

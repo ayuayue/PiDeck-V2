@@ -1,6 +1,6 @@
-# Pimoca architecture
+# Pinica architecture
 
-Pimoca is a multi-Agent workbench built on local pi, with native Codex App Server, ACP and fixed desktop workflows. It has one Go program with two hosts. The desktop host owns pi, native Codex and ACP processes, files, Git, terminals and the HTTP service. Android, iOS and Web run the client host and use that HTTP API. Both hosts render with NSGo. The rebrand retains existing application, module, storage and protocol identifiers; see the [brand and compatibility policy](docs/BRANDING.md).
+Pinica is a multi-Agent workbench built on local pi, with native Codex App Server, ACP and fixed desktop workflows. It has one Go program with two hosts. The desktop host owns pi, native Codex and ACP processes, files, Git, terminals and the HTTP service. Android, iOS and Web run the client host and use that HTTP API. Both hosts render with NSGo. The rebrand retains existing application, module, storage and protocol identifiers; see the [brand and compatibility policy](docs/BRANDING.md).
 
 ## Package boundaries
 
@@ -60,7 +60,7 @@ Every Go file in `internal/sessionimport` and every production Go file in `inter
 Signals are the source of truth for observable state. Each fact has one owner:
 
 * `turn.running()` decides whether a turn is running.
-* Session files, config and pi responses own their respective values. PiDeck keeps its config in app data and writes pi sessions into pi's default session directory, so other pi clients share the same files. ACP archives are a projection of backend state.
+* Session files, config and pi responses own their respective values. Pinica keeps its config in app data and writes pi sessions into pi's default session directory, so other pi clients share the same files. ACP archives are a projection of backend state.
 * Views may read signals; they do not own or mutate durable application state while constructing a tree.
 * Read a signal inside `ContentFunc`, `StyleFunc`, `When`, `Count` or another reactive callback when it should update. A `Get()` in a one-shot component constructor captures one value.
 * Use `Untracked()` in handlers only when intentionally avoiding a dependency.
@@ -86,7 +86,7 @@ A production Go file may not exceed 800 lines; a test file may not exceed 1000. 
 
 ## APIs and data formats
 
-External interfaces such as pi session JSONL, `models.json`, the remote API and backups use JSON. Use YAML for human-maintained configuration when PiDeck defines the format. Follow the storage and migration requirements when touching existing formats. [Persistence and compatibility](docs/CODING-STANDARDS.md#持久化与兼容)
+External interfaces such as pi session JSONL, `models.json`, the remote API and backups use JSON. Use YAML for human-maintained configuration when Pinica defines the format. Follow the storage and migration requirements when touching existing formats. [Persistence and compatibility](docs/CODING-STANDARDS.md#持久化与兼容)
 
 ## Tests and commands
 

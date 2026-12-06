@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate Pimoca icons from assets/moca.svg (no Pillow required).
+"""Regenerate Pinica icons from assets/pinica.svg (no Pillow required).
 
 Preferred entry point: go run ./scripts/iconassets
 """

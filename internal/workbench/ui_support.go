@@ -250,7 +250,7 @@ func (a *app) supportDialog() core.Node {
 			Open:         a.supportOpen.Get,
 			OnOpenChange: func(open bool, _ base.Reason) { a.supportClose() },
 			Title:        apptext.T("请作者喝咖啡"),
-			Description:  apptext.T("Pimoca 是免费的。如果它帮到了你，可以请作者喝杯咖啡——纯打赏，不绑定会话和用量，点一次就完事。"),
+			Description:  apptext.T("Pinica 是免费的。如果它帮到了你，可以请作者喝杯咖啡——纯打赏，不绑定会话和用量，点一次就完事。"),
 			TestID:       "support",
 			Style:        core.Style{Width: core.Pt(400)},
 			Children:     []core.Node{core.View{Style: core.Style{Gap: 10, AlignItems: core.AlignCenter}, Children: append([]core.Node{code}, notes...)}},

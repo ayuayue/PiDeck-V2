@@ -18,24 +18,24 @@ import (
 // TestLogoStylesAreDistinct checks each built-in preset draws its own
 // mark, so the settings offer a real choice.
 func TestLogoStylesAreDistinct(t *testing.T) {
-	moca := svgOf(t, logoMark(logoStyleMoca, brandImage{}, 30, ""))
+	pinica := svgOf(t, logoMark(logoStylePinica, brandImage{}, 30, ""))
 	tui := svgOf(t, logoMark(logoStyleTUI, brandImage{}, 30, ""))
 	classic := svgOf(t, logoMark(logoStyleClassic, brandImage{}, 30, ""))
-	if moca == nil || tui == nil || classic == nil {
+	if pinica == nil || tui == nil || classic == nil {
 		t.Fatal("a preset draws no vector mark")
 	}
-	if moca != mocaLogo || tui != piTUILogo || classic != piClassicLogo {
+	if pinica != pinicaLogo || tui != piTUILogo || classic != piClassicLogo {
 		t.Fatal("a preset does not draw its own artwork")
 	}
-	if moca == tui || moca == classic || tui == classic {
+	if pinica == tui || pinica == classic || tui == classic {
 		t.Fatal("built-in presets share one mark")
 	}
 }
 
 func TestLogoDefaultsAndCustomFallback(t *testing.T) {
-	for _, style := range []string{"", "unknown", logoStyleMoca, logoStyleCustom} {
-		if got := svgOf(t, logoMark(style, brandImage{}, 30, "")); got != mocaLogo {
-			t.Errorf("style %q draws %p, want Moca %p", style, got, mocaLogo)
+	for _, style := range []string{"", "unknown", logoStylePinica, logoStyleCustom} {
+		if got := svgOf(t, logoMark(style, brandImage{}, 30, "")); got != pinicaLogo {
+			t.Errorf("style %q draws %p, want Pinica %p", style, got, pinicaLogo)
 		}
 	}
 }
@@ -51,7 +51,7 @@ func TestLogoCustomImagesKeepArtwork(t *testing.T) {
 	}
 }
 
-func TestLogoMocaUsesEmbeddedVector(t *testing.T) {
+func TestLogoPinicaUsesEmbeddedVector(t *testing.T) {
 	var source struct {
 		XMLName xml.Name `xml:"svg"`
 		ViewBox string   `xml:"viewBox,attr"`
@@ -61,29 +61,29 @@ func TestLogoMocaUsesEmbeddedVector(t *testing.T) {
 		} `xml:"path"`
 		Images []struct{} `xml:"image"`
 	}
-	if err := xml.Unmarshal(assets.MocaSVG, &source); err != nil {
+	if err := xml.Unmarshal(assets.PinicaSVG, &source); err != nil {
 		t.Fatal(err)
 	}
 	if source.ViewBox != "0 0 256 256" || len(source.Paths) != 1 || len(source.Images) != 0 {
-		t.Fatalf("Moca SVG must be a square vector silhouette: %+v", source)
+		t.Fatalf("Pinica SVG must be a square vector silhouette: %+v", source)
 	}
 	if path := source.Paths[0]; path.Fill != "currentColor" || path.Data == "" {
-		t.Fatalf("Moca silhouette must have a currentColor path: %+v", path)
+		t.Fatalf("Pinica silhouette must have a currentColor path: %+v", path)
 	}
-	want, err := core.ParseSVG(assets.MocaSVG)
+	want, err := core.ParseSVG(assets.PinicaSVG)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(mocaLogo, want) {
-		t.Fatal("Moca does not use the embedded vector master")
+	if !reflect.DeepEqual(pinicaLogo, want) {
+		t.Fatal("Pinica does not use the embedded vector master")
 	}
 }
 
-func TestLogoMocaUsesDarkInkOnWhiteTile(t *testing.T) {
-	view := logoMark(logoStyleMoca, brandImage{}, 40, "").(core.View)
+func TestLogoPinicaUsesDarkInkOnWhiteTile(t *testing.T) {
+	view := logoMark(logoStylePinica, brandImage{}, 40, "").(core.View)
 	mark := view.Children[0].(core.SVGView)
 	if view.Style.Background != core.RGB(0xffffff) || mark.Style.Color != core.RGB(0x18181b) {
-		t.Fatalf("Moca must set dark currentColor ink on white: ink %v, tile %v", mark.Style.Color, view.Style.Background)
+		t.Fatalf("Pinica must set dark currentColor ink on white: ink %v, tile %v", mark.Style.Color, view.Style.Background)
 	}
 	linear := func(v float64) float64 {
 		if v <= 0.04045 {
@@ -94,7 +94,7 @@ func TestLogoMocaUsesDarkInkOnWhiteTile(t *testing.T) {
 	r, g, b, alpha := mark.Style.Color.Components()
 	contrast := 1.05 / (0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b) + 0.05)
 	if alpha != 1 || contrast < 7 {
-		t.Errorf("Moca ink alpha = %v, contrast on white = %.2f:1, want opaque and at least 7:1", alpha, contrast)
+		t.Errorf("Pinica ink alpha = %v, contrast on white = %.2f:1, want opaque and at least 7:1", alpha, contrast)
 	}
 }
 
@@ -115,7 +115,7 @@ func TestLogoClassicIsDark(t *testing.T) {
 
 func TestLogoMarksUseWhiteTileAnd65PercentGlyph(t *testing.T) {
 	const size core.Points = 40
-	for _, style := range []string{logoStyleMoca, logoStyleTUI, logoStyleClassic, logoStyleCustom} {
+	for _, style := range []string{logoStylePinica, logoStyleTUI, logoStyleClassic, logoStyleCustom} {
 		view, ok := logoMark(style, brandImage{}, size, "").(core.View)
 		if !ok {
 			t.Fatalf("style %q did not render a tile", style)
