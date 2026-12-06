@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"example.com/pideck/internal/apptext"
+	"example.com/pideck/internal/viewkit"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -45,7 +46,11 @@ func (a *app) reviewPatchPane() core.Node {
 				if s.PatchError != "" && !s.PatchBusy {
 					return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 12, Padding: core.All(24)}, Children: []core.Node{
 						ui.Icon(lucide.TriangleAlert, 24, colors.Danger),
-						core.Text{Content: s.PatchError, MaxLines: 5, Style: core.Style{FontSize: 12, LineHeight: 18, MaxWidth: core.Pt(560)}, StyleFunc: ui.Colored(colors.Danger)},
+						core.Scroll{TestID: "review-patch-error-scroll", Style: core.Style{MaxHeight: core.Pt(180), MinHeight: core.Pt(0), MinWidth: core.Pt(0), Width: core.Pct(100), MaxWidth: core.Pt(560)}, Children: []core.Node{
+							selectableDetails(core.View{TestID: "review-patch-error-text", Style: core.Style{MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
+								core.Text{Content: s.PatchError, TestID: "review-patch-error-content", Style: core.Style{FontSize: 12, LineHeight: 18}, StyleFunc: ui.Colored(colors.Danger)},
+							}}),
+						}},
 						ui.Button{Text: apptext.T("重试"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "review-patch-retry", OnPress: a.review.loadPatch},
 					}}
 				}
@@ -77,7 +82,11 @@ func (a *app) reviewPatchPane() core.Node {
 					return ui.Text(apptext.T("正在读取补丁…"), 11, ui.Regular, colors.Muted)
 				}},
 				core.Show{When: func() bool { s := a.review.state.Get(); return s.PatchLoaded && s.PatchError != "" }, Then: func(*core.Scope) core.Node {
-					return core.Text{ContentFunc: func() string { return a.review.state.Get().PatchError }, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11}, StyleFunc: ui.Colored(colors.Danger)}
+					return core.Scroll{TestID: "review-patch-error-scroll", Style: core.Style{MaxHeight: core.Pt(48), MinHeight: core.Pt(0), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+						selectableDetails(core.View{TestID: "review-patch-error-text", Style: core.Style{MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
+							core.Text{ContentFunc: func() string { return a.review.state.Get().PatchError }, TestID: "review-patch-error-content", Style: core.Style{FontSize: 11, LineHeight: 16}, StyleFunc: ui.Colored(colors.Danger)},
+						}}),
+					}}
 				}},
 			}},
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), BorderWidth: 1, BorderColor: colors.Border(), CornerRadius: 8, Overflow: core.Hidden}, Children: []core.Node{body}},

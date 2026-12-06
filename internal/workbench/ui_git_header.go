@@ -286,9 +286,13 @@ func (a *app) gitError(cx *core.Scope) core.Node {
 			Background: ui.Alpha(colors.Danger(), 0.08)}
 	}, Children: []core.Node{
 		ui.Icon(lucide.TriangleAlert, viewkit.PanelDetailIconSize, colors.Danger),
-		core.Text{ContentFunc: a.git.err.Get, MaxLines: 3, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight},
-			StyleFunc: ui.Colored(colors.Danger)},
-		core.View{OnPress: func(core.PressEvent) { a.git.err.Set("") }, Role: core.RoleButton, Label: apptext.T("关闭错误"),
+		core.Scroll{TestID: "git-error-scroll", Style: core.Style{MaxHeight: core.Pt(3 * viewkit.PanelLineHeight), MinHeight: core.Pt(0), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+			selectableDetails(core.View{TestID: "git-error-text", Style: core.Style{MinWidth: core.Pt(0), Padding: core.Edges{Right: viewkit.PanelInset}}, Children: []core.Node{
+				core.Text{ContentFunc: a.git.err.Get, TestID: "git-error-content", Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight},
+					StyleFunc: ui.Colored(colors.Danger)},
+			}}),
+		}},
+		core.View{OnPress: func(core.PressEvent) { a.git.err.Set("") }, Role: core.RoleButton, Label: apptext.T("关闭错误"), TestID: "git-error-dismiss",
 			StyleFunc: func() core.Style {
 				return core.Style{Width: core.Pt(viewkit.PanelActionSize), Height: core.Pt(viewkit.PanelActionSize), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 					CornerRadius: 4, Hover: &core.Style{Background: colors.Hover()}}
