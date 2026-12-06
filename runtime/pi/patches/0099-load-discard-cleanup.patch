@@ -1,0 +1,235 @@
+diff --git a/packages/coding-agent/src/core/extensions/loader.ts b/packages/coding-agent/src/core/extensions/loader.ts
+index 7dcd2352f808d977a6c6d18b989056cd106038de..34e8479c6d972b1ef94ddb6ed07aff4c6bf8f672 100644
+--- a/packages/coding-agent/src/core/extensions/loader.ts
++++ b/packages/coding-agent/src/core/extensions/loader.ts
+@@ -610 +610,12 @@ function createExtensionAPI(
+-			for (const unsubscribe of loadingUnsubscribers) unsubscribe();
++			let failed = false;
++			let firstError: unknown;
++			for (const unsubscribe of loadingUnsubscribers) {
++				try {
++					unsubscribe();
++				} catch (error) {
++					if (!failed) {
++						failed = true;
++						firstError = error;
++					}
++				}
++			}
+@@ -611,0 +623 @@ function createExtensionAPI(
++			if (failed) throw firstError;
+diff --git a/packages/coding-agent/test/extension-load-discard-cleanup.test.ts b/packages/coding-agent/test/extension-load-discard-cleanup.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d20b988f640c4fc469ad2b28925ee601c4d3e8b8
+--- /dev/null
++++ b/packages/coding-agent/test/extension-load-discard-cleanup.test.ts
+@@ -0,0 +1,209 @@
++import { describe, expect, it } from "vitest";
++import { createEventBus, type EventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionAPI } from "../src/core/extensions/types.ts";
++
++async function createFixture(
++	failures: Map<string, unknown>,
++	loadError: unknown,
++	options: { failBeforeRemoval?: boolean; failDuringCommit?: boolean } = {},
++) {
++	const runtime = createExtensionRuntime();
++	const bus = createEventBus();
++	const active = new Set<string>();
++	const removals: string[] = [];
++	const received: string[] = [];
++	const unsubscribers: Array<() => void> = [];
++	let failedApi: ExtensionAPI | undefined;
++	let workingApi: ExtensionAPI | undefined;
++	let workingCalls = 0;
++	let hostCalls = 0;
++	bus.on("host", () => hostCalls++);
++	const extensionBus: EventBus = {
++		emit: bus.emit,
++		on(channel, handler) {
++			const unsubscribe = bus.on(channel, handler);
++			active.add(channel);
++			return () => {
++				removals.push(channel);
++				if (options.failBeforeRemoval && failures.has(channel)) throw failures.get(channel);
++				unsubscribe();
++				active.delete(channel);
++				if (failures.has(channel)) throw failures.get(channel);
++			};
++		},
++	};
++	await loadExtensionFromFactory(
++		(pi) => {
++			workingApi = pi;
++			pi.events.on("working", () => workingCalls++);
++			pi.registerProvider("working-provider", { baseUrl: "https://provider.test/v1" });
++		},
++		process.cwd(),
++		extensionBus,
++		runtime,
++		"<working>",
++	);
++	if (options.failDuringCommit)
++		runtime.registerProvider = () => {
++			throw loadError;
++		};
++	let outcome: { threw: boolean; error?: unknown };
++	try {
++		await loadExtensionFromFactory(
++			async (pi) => {
++				failedApi = pi;
++				for (const channel of ["first", "middle", "last"]) {
++					unsubscribers.push(pi.events.on(channel, () => received.push(channel)));
++				}
++				pi.registerFlag("failed-flag", { type: "boolean", default: true });
++				pi.registerProvider("failed-provider", { baseUrl: "https://provider.test/v1" });
++				await Promise.resolve();
++				if (!options.failDuringCommit) throw loadError;
++			},
++			process.cwd(),
++			extensionBus,
++			runtime,
++			"<failing>",
++		);
++		outcome = { threw: false };
++	} catch (error) {
++		outcome = { threw: true, error };
++	}
++	return {
++		runtime,
++		active,
++		removals,
++		received,
++		unsubscribers,
++		outcome,
++		get failedApi() {
++			return failedApi!;
++		},
++		get workingApi() {
++			return workingApi!;
++		},
++		get workingCalls() {
++			return workingCalls;
++		},
++		get hostCalls() {
++			return hostCalls;
++		},
++		async emit() {
++			for (const channel of ["first", "middle", "last", "working", "host"]) bus.emit(channel, undefined);
++			await new Promise<void>((resolve) => setImmediate(resolve));
++		},
++		cleanup() {
++			bus.clear();
++		},
++	};
++}
++
++describe("failed extension load subscription cleanup", () => {
++	for (const channel of ["first", "middle", "last"]) {
++		for (const error of [new Error("unsubscribe failed"), undefined]) {
++			it(`cleans the failed load when ${channel} throws ${String(error)}`, async () => {
++				const fixture = await createFixture(new Map([[channel, error]]), new Error("factory failed"));
++				try {
++					expect(fixture.outcome.threw).toBe(true);
++					expect(fixture.outcome.error).toBe(error);
++					expect(fixture.removals).toEqual(["first", "middle", "last"]);
++					expect([...fixture.active]).toEqual(["working"]);
++					expect(() => fixture.failedApi.getFlag("failed-flag")).toThrow('Extension "<failing>" failed to load');
++					expect(fixture.runtime.flagValues.has("failed-flag")).toBe(false);
++					expect(fixture.runtime.pendingProviderRegistrations.map(({ name }) => name)).toEqual([
++						"working-provider",
++					]);
++					await fixture.emit();
++					expect(fixture.received).toEqual([]);
++					expect(fixture.workingCalls).toBe(1);
++					expect(fixture.hostCalls).toBe(1);
++					fixture.workingApi.registerFlag("still-active", { type: "boolean", default: true });
++					expect(fixture.workingApi.getFlag("still-active")).toBe(true);
++					for (const unsubscribe of fixture.unsubscribers) unsubscribe();
++					fixture.runtime.invalidate();
++					expect(fixture.removals).toEqual(["first", "middle", "last", "working"]);
++					expect([...fixture.active]).toEqual([]);
++				} finally {
++					fixture.cleanup();
++				}
++			});
++		}
++	}
++
++	for (const firstError of [new Error("first cleanup failure"), undefined]) {
++		it(`preserves the first cleanup error ${String(firstError)} after multiple failures`, async () => {
++			const fixture = await createFixture(
++				new Map([
++					["first", firstError],
++					["middle", new Error("later failure")],
++					["last", new Error("last failure")],
++				]),
++				new Error("factory failed"),
++			);
++			try {
++				expect(fixture.outcome.threw).toBe(true);
++				expect(fixture.outcome.error).toBe(firstError);
++				expect(fixture.removals).toEqual(["first", "middle", "last"]);
++				expect([...fixture.active]).toEqual(["working"]);
++			} finally {
++				fixture.cleanup();
++			}
++		});
++	}
++
++	for (const error of [new Error("factory failed"), undefined]) {
++		it(`preserves the original factory error ${String(error)} when cleanup succeeds`, async () => {
++			const fixture = await createFixture(new Map(), error);
++			try {
++				expect(fixture.outcome.threw).toBe(true);
++				expect(fixture.outcome.error).toBe(error);
++				expect(fixture.removals).toEqual(["first", "middle", "last"]);
++				expect([...fixture.active]).toEqual(["working"]);
++			} finally {
++				fixture.cleanup();
++			}
++		});
++	}
++
++	it("continues after a removal failure without replaying the failed cleanup", async () => {
++		const error = new Error("removal did not complete");
++		const fixture = await createFixture(new Map([["first", error]]), new Error("factory failed"), {
++			failBeforeRemoval: true,
++		});
++		try {
++			expect(fixture.outcome.error).toBe(error);
++			expect(fixture.removals).toEqual(["first", "middle", "last"]);
++			expect([...fixture.active]).toEqual(["working", "first"]);
++			await fixture.emit();
++			expect(fixture.received).toEqual(["first"]);
++			for (const unsubscribe of fixture.unsubscribers) unsubscribe();
++			fixture.runtime.invalidate();
++			expect(fixture.removals).toEqual(["first", "middle", "last", "working"]);
++			expect([...fixture.active]).toEqual(["first"]);
++		} finally {
++			fixture.cleanup();
++		}
++	});
++
++	for (const cleanupFails of [false, true]) {
++		it(`cleans subscriptions after commit failure with cleanup failure ${cleanupFails}`, async () => {
++			const loadError = new Error("provider registration failed");
++			const cleanupError = new Error("cleanup failed");
++			const fixture = await createFixture(cleanupFails ? new Map([["first", cleanupError]]) : new Map(), loadError, {
++				failDuringCommit: true,
++			});
++			try {
++				expect(fixture.outcome.threw).toBe(true);
++				expect(fixture.outcome.error).toBe(cleanupFails ? cleanupError : loadError);
++				expect(fixture.removals).toEqual(["first", "middle", "last"]);
++				expect([...fixture.active]).toEqual(["working"]);
++				expect(() => fixture.failedApi.getFlag("failed-flag")).toThrow("failed to load");
++				// The flag was committed before the provider failed; discard does not roll back applied changes.
++				expect(fixture.runtime.flagValues.get("failed-flag")).toBe(true);
++			} finally {
++				fixture.cleanup();
++			}
++		});
++	}
++});
