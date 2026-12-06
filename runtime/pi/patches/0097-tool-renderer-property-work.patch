@@ -1,0 +1,222 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index a83ee8af0bd8a03260bd485e34add3846a9e85ab..bdcf070d6521c0a34e27feae91438363271f565d 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -1078,0 +1079,4 @@ export class ExtensionRunner {
++		const read = <T>(action: () => T): T => {
++			this.assertActive();
++			return withExtensionHandlerWork(this.runtime, action);
++		};
+@@ -1081 +1085 @@ export class ExtensionRunner {
+-				return renderers.renderShell;
++				return read(() => renderers.renderShell);
+@@ -1084,6 +1088,8 @@ export class ExtensionRunner {
+-				const current = renderers.renderCall;
+-				if (current !== call) {
+-					call = current;
+-					boundCall = current ? bind(current) : undefined;
+-				}
+-				return boundCall;
++				return read(() => {
++					const current = renderers.renderCall;
++					if (current !== call) {
++						call = current;
++						boundCall = current ? bind(current) : undefined;
++					}
++					return boundCall;
++				});
+@@ -1092,6 +1098,8 @@ export class ExtensionRunner {
+-				const current = renderers.renderResult;
+-				if (current !== result) {
+-					result = current;
+-					boundResult = current ? bind(current) : undefined;
+-				}
+-				return boundResult;
++				return read(() => {
++					const current = renderers.renderResult;
++					if (current !== result) {
++						result = current;
++						boundResult = current ? bind(current) : undefined;
++					}
++					return boundResult;
++				});
+diff --git a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
+index f043d08661f513cb895728a3f78d392b4ed26330..79de0e2b095b4c7f30b4a5675540bc33ab93197f 100644
+--- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
++++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
+@@ -107 +107,5 @@ export class ToolExecutionComponent extends Container {
+-		return this.toolDefinition?.renderCall;
++		try {
++			return this.toolDefinition?.renderCall;
++		} catch {
++			return undefined;
++		}
+@@ -111 +115,5 @@ export class ToolExecutionComponent extends Container {
+-		return this.toolDefinition?.renderResult;
++		try {
++			return this.toolDefinition?.renderResult;
++		} catch {
++			return undefined;
++		}
+@@ -119 +127,5 @@ export class ToolExecutionComponent extends Container {
+-		return this.toolDefinition?.renderShell ?? "default";
++		try {
++			return this.toolDefinition?.renderShell ?? "default";
++		} catch {
++			return "default";
++		}
+diff --git a/packages/coding-agent/test/agent-session-tool-renderer-work.test.ts b/packages/coding-agent/test/agent-session-tool-renderer-work.test.ts
+index c1e704f17615bee8ebf2375d7b1b958da5c84fa3..3091df996c9328cb54e187c32a42dab0738e6745 100644
+--- a/packages/coding-agent/test/agent-session-tool-renderer-work.test.ts
++++ b/packages/coding-agent/test/agent-session-tool-renderer-work.test.ts
+@@ -333,0 +334,150 @@ describe("saved tool rendering lifetime", () => {
++	describe.each(["renderShell", "renderCall", "renderResult"] as const)("saved %s property", (property) => {
++		async function registerProperty() {
++			let onRead: (receiver: unknown) => void = () => {};
++			let available = true;
++			const original: ToolRenderers = Object.freeze({
++				get renderShell() {
++					if (property === "renderShell") onRead(this);
++					return available ? "default" : undefined;
++				},
++				get renderCall() {
++					if (property === "renderCall") onRead(this);
++					return available ? () => component : undefined;
++				},
++				get renderResult() {
++					if (property === "renderResult") onRead(this);
++					return available ? () => component : undefined;
++				},
++			});
++			const fixture = await register(original);
++			return {
++				...fixture,
++				original,
++				read: () => fixture.bound[property],
++				observe: (action: (receiver: unknown) => void) => {
++					onRead = action;
++				},
++				remove: () => {
++					available = false;
++				},
++			};
++		}
++
++		it.each(["reload", "failed reload", "dispose"] as const)(
++			"rejects saved reads after %s before touching the getter",
++			async (transition) => {
++				const { session, loader, bound, read, observe } = await registerProperty();
++				const onRead = vi.fn();
++				observe(onRead);
++				const before = readFileSync(session.sessionFile!);
++				if (transition === "failed reload") {
++					const failure = new Error("property reload failed");
++					vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++					await expect(session.reload()).rejects.toBe(failure);
++				} else if (transition === "reload") await session.reload();
++				else session.dispose();
++				expect(read).toThrow("stale");
++				const actual = new ToolExecutionComponent("native", "call", args, { showImages: false }, bound, tui, ".");
++				actual.updateResult({ ...result, isError: false });
++				const rendered = stripAnsi(actual.render(80).join("\n"));
++				expect(rendered).toContain("native query");
++				expect(rendered).toContain("native result");
++				expect(onRead).not.toHaveBeenCalled();
++				expect(readFileSync(session.sessionFile!)).toEqual(before);
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++			},
++		);
++
++		it("registers every real read with the original receiver and preserves dynamic absence", async () => {
++			const { session, original, read, observe, remove } = await registerProperty();
++			const tasks: number[] = [];
++			const receivers: unknown[] = [];
++			observe((receiver) => {
++				tasks.push(session.sessionWork.snapshot().task);
++				receivers.push(receiver);
++			});
++			const first = read();
++			expect(property === "renderShell" ? first : typeof first).toBe(
++				property === "renderShell" ? "default" : "function",
++			);
++			remove();
++			expect(read()).toBeUndefined();
++			expect(tasks).toEqual([1, 1]);
++			expect(receivers).toEqual([original, original]);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		});
++
++		it.each([new Error("renderer getter failed"), undefined])(
++			"preserves getter failure %s and the ordinary component fallback",
++			async (failure) => {
++				const { session, bound, read, observe } = await registerProperty();
++				const tasks: number[] = [];
++				observe(() => {
++					tasks.push(session.sessionWork.snapshot().task);
++					throw failure;
++				});
++				let failed = false;
++				let caught: unknown;
++				try {
++					read();
++				} catch (error) {
++					failed = true;
++					caught = error;
++				}
++				expect(failed).toBe(true);
++				expect(caught).toBe(failure);
++				expect(tasks).toEqual([1]);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++				const actual = new ToolExecutionComponent("native", "call", args, { showImages: false }, bound, tui, ".");
++				actual.updateResult({ ...result, isError: false });
++				expect(stripAnsi(actual.render(80).join("\n"))).toContain(
++					property === "renderCall"
++						? "native query"
++						: property === "renderResult"
++							? "native result"
++							: "extension rendering",
++				);
++				expect(tasks.every((task) => task === 1)).toBe(true);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++			},
++		);
++
++		it("rejects closed reads without borrowing an unrelated notification or breaking display", async () => {
++			const { session, bound, read, observe } = await registerProperty();
++			const onRead = vi.fn();
++			observe(onRead);
++			const other = session.sessionWork.registerOwner("property-other", "managed").begin("notification");
++			session.sessionWork.close();
++			try {
++				expect(read).toThrow("admission is closed");
++				const actual = new ToolExecutionComponent("native", "call", args, { showImages: false }, bound, tui, ".");
++				actual.updateResult({ ...result, isError: false });
++				const rendered = stripAnsi(actual.render(80).join("\n"));
++				expect(rendered).toContain("native query");
++				expect(rendered).toContain("native result");
++				expect(onRead).not.toHaveBeenCalled();
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++			} finally {
++				other.finish();
++			}
++		});
++
++		it("holds an accepted read through synchronous invalidation and close without replay", async () => {
++			const { session, runner, read, observe } = await registerProperty();
++			const tasks: number[] = [];
++			observe(() => {
++				tasks.push(session.sessionWork.snapshot().task);
++				runner.invalidate("renderer property is stale");
++				session.sessionWork.close();
++				tasks.push(session.sessionWork.snapshot().task);
++			});
++			const before = readFileSync(session.sessionFile!);
++			expect(read()).toBeDefined();
++			expect(tasks).toEqual([1, 1]);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			expect(read).toThrow("stale");
++			expect(tasks).toEqual([1, 1]);
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++		});
++	});
++
