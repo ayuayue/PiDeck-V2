@@ -1,0 +1,270 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index d5691e42d10fa8d1329acaa2a806cc555f1562d4..ecda17f9a82d314e979e02e0d4e0bdca9b0ea477 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -255,6 +255,19 @@ export class AgentSessionRuntime {
+-	private async finishSessionReplacement(withSession?: (ctx: ReplacedSessionContext) => Promise<void>): Promise<void> {
+-		if (this.rebindSession) {
+-			await this.rebindSession(this.session);
+-		}
+-		if (withSession) {
+-			await withSession(this.session.createReplacedSessionContext());
++	private async finishSessionReplacement(
++		withSession?: (ctx: ReplacedSessionContext) => Promise<void>,
++		setup?: (sessionManager: SessionManager) => Promise<void>,
++	): Promise<void> {
++		const session = this.session;
++		const work = this._lifecycleWork.begin("continuation");
++		try {
++			if (setup) {
++				await setup(session.sessionManager);
++				session.refreshContext();
++			}
++			if (this.rebindSession) {
++				await this.rebindSession(session);
++			}
++			if (withSession) {
++				await withSession(session.createReplacedSessionContext());
++			}
++		} finally {
++			work.finish();
+@@ -326,5 +339 @@ export class AgentSessionRuntime {
+-		if (options?.setup) {
+-			await options.setup(this.session.sessionManager);
+-			this.session.refreshContext();
+-		}
+-		await this.finishSessionReplacement(options?.withSession);
++		await this.finishSessionReplacement(options?.withSession, options?.setup);
+diff --git a/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts b/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..689679a61c114b5c9955911e54eabfd22bfc5a2a
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts
+@@ -0,0 +1,227 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime, type CreateAgentSessionRuntimeFactory } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("AgentSessionRuntime incoming replacement work", () => {
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		for (const gate of gates.splice(0)) gate.resolve();
++		await Promise.allSettled(operations.splice(0));
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createHost() {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-incoming-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory({ faux: { type: "api_key", key: "test-key" } }),
++			modelsPath: null,
++			modelsStore: new InMemoryModelsStore(),
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(fauxProvider({ models: [{ id: "test" }] }).provider);
++		await modelRuntime.refresh({ allowNetwork: false });
++		await modelRuntime.settleCredentialWrites();
++		const model = modelRuntime.getModel("faux", "test")!;
++		const factory = vi.fn<CreateAgentSessionRuntimeFactory>(async ({ sessionManager, sessionStartEvent }) => {
++			const settingsManager = SettingsManager.inMemory();
++			const resourceLoader = createTestResourceLoader();
++			const session = new AgentSession({
++				agent: new Agent({
++					initialState: { model, tools: [] },
++					streamFn: () => {
++						throw new Error("Unexpected model request");
++					},
++				}),
++				cwd,
++				modelRuntime,
++				settingsManager,
++				resourceLoader,
++				sessionManager,
++				sessionStartEvent,
++			});
++			cleanups.push(() => session.dispose());
++			if (sessionManager.getEntries().length === 0) {
++				sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++				sessionManager.appendMessage({
++					...fauxAssistantMessage("seed"),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				});
++				session.refreshContext();
++			}
++			return {
++				session,
++				extensionsResult: resourceLoader.getExtensions(),
++				diagnostics: [],
++				services: { cwd, agentDir: cwd, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
++			};
++		});
++		const initial = await factory({
++			cwd,
++			agentDir: cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++		});
++		const host = new AgentSessionRuntime(initial.session, initial.services, factory);
++		return { host, factory };
++	}
++
++	it.each(["new", "resume", "fork", "import"] as const)(
++		"keeps the incoming %s rebind accepted until actual exit, including after close",
++		async (operation) => {
++			const { host, factory } = await createHost();
++			const outgoing = host.session;
++			const outgoingWork = host.sessionWork;
++			const source = readFileSync(outgoing.sessionFile!, "utf8");
++			const assistant = outgoing.sessionManager
++				.getEntries()
++				.find((entry) => entry.type === "message" && entry.message.role === "assistant")!;
++			const entered = Promise.withResolvers<void>();
++			const release = Promise.withResolvers<void>();
++			gates.push(release);
++			const counts: number[] = [];
++			host.setRebindSession(async (session) => {
++				expect(session).toBe(host.session);
++				counts.push(session.sessionWork.snapshot().continuation);
++				entered.resolve();
++				await release.promise;
++				counts.push(session.sessionWork.snapshot().continuation);
++			});
++			let replacing: Promise<{ cancelled: boolean }>;
++			switch (operation) {
++				case "new":
++					replacing = host.newSession();
++					break;
++				case "resume":
++					replacing = host.switchSession(outgoing.sessionFile!);
++					break;
++				case "fork":
++					replacing = host.fork(assistant.id, { position: "at" });
++					break;
++				case "import":
++					replacing = host.importFromJsonl(outgoing.sessionFile!);
++					break;
++			}
++			operations.push(replacing);
++			await entered.promise;
++			expect(host.session).not.toBe(outgoing);
++			expect(host.sessionWork).not.toBe(outgoingWork);
++			expect(outgoingWork.snapshot()).toMatchObject({ closed: true, continuation: 0 });
++			expect(host.sessionWork.snapshot()).toMatchObject({ continuation: 1, task: 0, backgroundKnown: false });
++			const other = host.sessionWork.registerOwner("unrelated-incoming-work", "managed").begin("notification");
++			host.sessionWork.close();
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 1, notification: 1 });
++			release.resolve();
++			expect(await replacing).toMatchObject({ cancelled: false });
++			expect(counts).toEqual([1, 1]);
++			expect(host.sessionWork.snapshot()).toMatchObject({
++				continuation: 0,
++				notification: 1,
++				backgroundKnown: false,
++			});
++			other.finish();
++			expect(factory).toHaveBeenCalledTimes(2);
++			expect(readFileSync(outgoing.sessionFile!, "utf8")).toBe(source);
++		},
++	);
++
++	it("holds one incoming continuation across setup, context refresh, rebind and withSession in order", async () => {
++		const { host } = await createHost();
++		const sourceFile = host.session.sessionFile!;
++		const source = readFileSync(sourceFile, "utf8");
++		const phases: string[] = [];
++		const counts: number[] = [];
++		const refreshCounts: number[] = [];
++		host.setRebindSession(async () => {
++			phases.push("rebind");
++			counts.push(host.sessionWork.snapshot().continuation);
++			expect(refreshCounts).toEqual([1]);
++		});
++		await host.newSession({
++			setup: async (sessionManager) => {
++				phases.push("setup");
++				expect(sessionManager).toBe(host.session.sessionManager);
++				counts.push(host.sessionWork.snapshot().continuation);
++				const refresh = host.session.refreshContext.bind(host.session);
++				vi.spyOn(host.session, "refreshContext").mockImplementation(() => {
++					refreshCounts.push(host.sessionWork.snapshot().continuation);
++					refresh();
++				});
++				await Promise.resolve();
++			},
++			withSession: async (ctx) => {
++				phases.push("withSession");
++				counts.push(host.sessionWork.snapshot().continuation);
++				expect(ctx.sessionManager).toBe(host.session.sessionManager);
++				await Promise.resolve();
++				counts.push(host.sessionWork.snapshot().continuation);
++			},
++		});
++		expect(phases).toEqual(["setup", "rebind", "withSession"]);
++		expect(counts).toEqual([1, 1, 1, 1]);
++		expect(host.sessionWork.snapshot()).toMatchObject({ continuation: 0, task: 0, backgroundKnown: false });
++		expect(readFileSync(sourceFile, "utf8")).toBe(source);
++		await host.dispose();
++	});
++
++	it.each(["setup", "rebind", "withSession"] as const)(
++		"releases only its own incoming work after %s rejects with the original value",
++		async (stage) => {
++			const { host, factory } = await createHost();
++			const failure = new Error(`${stage} failed`);
++			const entered = Promise.withResolvers<void>();
++			const release = Promise.withResolvers<void>();
++			gates.push(release);
++			const phases: string[] = [];
++			const run = async (phase: typeof stage) => {
++				phases.push(phase);
++				if (phase !== stage) return;
++				expect(host.sessionWork.snapshot().continuation).toBe(1);
++				entered.resolve();
++				await release.promise;
++				throw failure;
++			};
++			host.setRebindSession(() => run("rebind"));
++			const observed = host
++				.newSession({ setup: () => run("setup"), withSession: () => run("withSession") })
++				.catch((error: unknown) => error);
++			operations.push(observed);
++			const state = await Promise.race([entered.promise.then(() => "entered"), observed.then(() => "finished")]);
++			expect(state).toBe("entered");
++			const other = host.sessionWork.registerOwner("other-incoming-task", "managed").begin("notification");
++			release.resolve();
++			expect(await observed).toBe(failure);
++			expect(phases).toEqual(
++				stage === "setup"
++					? ["setup"]
++					: stage === "rebind"
++						? ["setup", "rebind"]
++						: ["setup", "rebind", "withSession"],
++			);
++			expect(host.sessionWork.snapshot()).toMatchObject({
++				continuation: 0,
++				notification: 1,
++				backgroundKnown: false,
++			});
++			expect(factory).toHaveBeenCalledTimes(2);
++			other.finish();
++			await host.dispose();
++		},
++	);
++});
