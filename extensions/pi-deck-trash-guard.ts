@@ -422,7 +422,7 @@ function runCommand(
 	return new Promise((resolvePromise) => {
 		let stderr = "";
 		let settled = false;
-		const child = spawn(file, args, { stdio: ["ignore", "ignore", "pipe"] });
+		const child = spawn(file, args, { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
 		const finish = (code: number) => {
 			if (settled) return;
 			settled = true;

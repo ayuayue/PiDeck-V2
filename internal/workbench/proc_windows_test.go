@@ -9,11 +9,44 @@ package workbench
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
+
+func TestWindowsBackgroundCommandDoesNotCreateConsole(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		configure  func(*exec.Cmd)
+		hideWindow bool
+	}{
+		{"background tool", hideWindow, true},
+		{"GUI launcher", hideConsole, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := batchCommand(`C:\tools\example.cmd`, []string{"argument with spaces"})
+			line := cmd.SysProcAttr.CmdLine
+			cmd.SysProcAttr.CreationFlags = windows.CREATE_NEW_PROCESS_GROUP
+			tt.configure(cmd)
+			attr := cmd.SysProcAttr
+			if want := uint32(windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP); attr.CreationFlags != want {
+				t.Errorf("creation flags = %#x, want %#x", attr.CreationFlags, want)
+			}
+			if attr.HideWindow != tt.hideWindow || attr.CmdLine != line {
+				t.Errorf("startup attributes = %+v, want HideWindow=%v and CmdLine=%q", attr, tt.hideWindow, line)
+			}
+		})
+	}
+	cmd := exec.Command("taskkill.exe")
+	hideWindow(cmd)
+	if attr := cmd.SysProcAttr; attr == nil || !attr.HideWindow || attr.CreationFlags != windows.CREATE_NO_WINDOW {
+		t.Fatalf("direct command startup attributes = %+v, want CREATE_NO_WINDOW and HideWindow", attr)
+	}
+}
 
 // writeShim writes a .cmd that echoes the arguments it was given. The name
 // holds a space, so an unquoted path fails the same way a real one would.

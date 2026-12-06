@@ -11,11 +11,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// hideWindow keeps the child's console window from flashing.
+// hideWindow prevents background console tools from creating a console and
+// retains SW_HIDE for programs that honor the startup window state.
 func hideWindow(cmd *exec.Cmd) {
-	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = &syscall.SysProcAttr{}
-	}
+	hideConsole(cmd)
 	cmd.SysProcAttr.HideWindow = true
 }
 
