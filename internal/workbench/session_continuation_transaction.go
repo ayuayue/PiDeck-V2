@@ -106,7 +106,11 @@ func (s *store) prepareContinuationSwitchWithCheck(ctx context.Context, revision
 // Publish the native binding before target_ready. A crash between these writes
 // leaves a prepared, bound transaction which recovery can finish without any
 // native create or prompt call. Never delete the abandoned native session.
-func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSwitchToken, segment continuationSegment) (continuationSwitch, error) {
+// check revalidates live evidence at publication and must not reenter store or lease.
+func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSwitchToken, segment continuationSegment, check func() error) (continuationSwitch, error) {
+	if check == nil {
+		return continuationSwitch{}, errContinuationSourceBusy
+	}
 	c, root, release, err := s.lockContinuationSwitch(ctx, token)
 	if err != nil {
 		return c, err
@@ -126,6 +130,12 @@ func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSw
 		if existing.ID == segment.ID {
 			return c, errContinuationConflict
 		}
+	}
+	if err := check(); err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
+		return c, err
 	}
 	m := c.Manifest
 	m.Segments = append(m.Segments, segment)

@@ -101,7 +101,7 @@ func TestSessionContinuationSwitchRecoversInterruptedMetadataCommit(t *testing.T
 					t.Fatalf("bound prepared recovery = %+v", got)
 				}
 				// Reopening the same transaction cannot create another native target.
-				if _, err := st.bindContinuationSwitch(context.Background(), got.token(), segment); err == nil {
+				if _, err := st.bindContinuationSwitch(context.Background(), got.token(), segment, context.Background().Err); err == nil {
 					t.Fatal("recovered target was recreated")
 				}
 			case continuationFailed:
@@ -196,7 +196,7 @@ func TestSessionContinuationSwitchCancellationDoesNotMutateDurableState(t *testi
 	st, c, segment := continuationSwitchFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := st.bindContinuationSwitch(ctx, c.token(), segment); !errors.Is(err, context.Canceled) {
+	if _, err := st.bindContinuationSwitch(ctx, c.token(), segment, ctx.Err); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled bind = %v", err)
 	}
 	if _, err := st.advanceContinuationSwitch(ctx, c.token(), continuationFailed, ""); !errors.Is(err, context.Canceled) {

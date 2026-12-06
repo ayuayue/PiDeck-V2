@@ -101,39 +101,24 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 	if err != nil {
 		return run, c, err
 	}
-	if err = source.check(ctx, c.Manifest); err != nil {
-		return run, c, err
-	}
-	state, inspectErr := inspect(ctx)
-	if inspectErr != nil {
-		return run, c, inspectErr
-	}
-	if err = state.check(c.Handoff.Generation); err != nil {
-		return run, c, err
-	}
-	if err = plan.checkScope(); err != nil {
-		return run, c, err
-	}
-	if err = source.check(ctx, c.Manifest); err != nil {
-		return run, c, err
-	}
-	if _, err = plan.projectDirectory(); err != nil {
-		return run, c, err
-	}
 	if err = lease.addBindingLocked(ctx, st, run.binding); err != nil {
 		return run, c, err
 	}
-	if err = checkContinuationCodeBuddyFile(ctx, observed); err != nil {
-		return run, c, err
-	}
-	client.mu.Lock()
-	err = client.checkContinuationACP(run.input)
-	client.mu.Unlock()
-	if err != nil {
-		return run, c, err
-	}
 	c, err = st.bindContinuationSwitch(ctx, token, continuationSegment{
-		ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID, Binding: run.binding})
+		ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID, Binding: run.binding}, func() error {
+		if err := validateContinuationCodeBuddyStart(ctx, st, lease, plan, source, c, inspect); err != nil {
+			return err
+		}
+		if err := plan.checkBinding(run.binding); err != nil {
+			return err
+		}
+		if err := checkContinuationCodeBuddyFile(ctx, observed); err != nil {
+			return err
+		}
+		client.mu.Lock()
+		defer client.mu.Unlock()
+		return client.checkContinuationACP(run.input)
+	})
 	return run, c, err
 }
 

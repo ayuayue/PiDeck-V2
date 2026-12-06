@@ -144,28 +144,17 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 	if confirmed.SessionFile != initial.SessionFile {
 		return run, c, errContinuationConflict
 	}
-	if err = plan.checkScope(); err != nil {
-		return run, c, err
-	}
-	if err = source.check(ctx, c.Manifest); err != nil {
-		return run, c, err
-	}
-	state, inspectErr := inspect(ctx)
-	if inspectErr != nil {
-		return run, c, inspectErr
-	}
-	if err = state.check(c.Handoff.Generation); err != nil {
-		return run, c, err
-	}
-	if err = source.check(ctx, c.Manifest); err != nil {
-		return run, c, err
-	}
 	run.binding = continuationNativeBinding{Driver: "pi", Profile: plan.selection.Profile, Cwd: plan.selection.Cwd,
 		NativeSessionID: confirmed.SessionID, NativePath: confirmed.SessionFile}
 	if err = lease.addBindingLocked(ctx, st, run.binding); err != nil {
 		return run, c, err
 	}
-	c, err = st.bindContinuationSwitch(ctx, token, continuationSegment{ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID, Binding: run.binding})
+	c, err = st.bindContinuationSwitch(ctx, token, continuationSegment{ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID, Binding: run.binding}, func() error {
+		if err := validateContinuationPiStart(ctx, st, lease, plan, source, c, inspect); err != nil {
+			return err
+		}
+		return plan.checkNewPath(run.binding.NativePath)
+	})
 	return run, c, err
 }
 

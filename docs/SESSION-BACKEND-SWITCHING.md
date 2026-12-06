@@ -250,7 +250,7 @@ manifest 与 handoff 各有修订号；同一宿主 store 内以互斥与修订�
 持久化状态机已在 `session_continuation_transaction.go`、`session_continuation_transaction_recovery.go` 与 `session_continuation_phase.go` 落地，当前仅供后续运行入口接入，不会自行启动原生进程或发送请求：
 
 - `prepareContinuationSwitch` 重验 manifest 修订、待处理事务、来源活动分段、预算与历史/请求哈希，先保存冻结 handoff，再发布 manifest 的 pending 引用。同一 ID 的孤立 handoff 不自动复用；准备写入失败不能成为发送许可。
-- `bindContinuationSwitch` 接收适配层已经创建并核实作用域的真实 native 绑定。先提交目标分段与活动 manifest，再标记 `target_ready`；两步之间中断时，恢复只补齐就绪状态，不重复创建目标。取消尚未发送的事务会回到源段并保留原始请求、未使用的目标段与所有原生文件。
+- `bindContinuationSwitch` 接收适配层已经创建并核实作用域的真实 native 绑定。三后端都在元数据锁内核对完整 token 后、首次写 manifest 前，重新检查源文件、实时源会话能否切换及目标作用域；检查失败或取消时不发布目标分段。检查通过后先提交目标分段与活动 manifest，再标记 `target_ready`；两步之间中断时，恢复只补齐就绪状态，不重复创建目标。取消尚未发送的事务会回到源段并保留原始请求、未使用的目标段与所有原生文件。
 - `advanceContinuationSwitch` 要求逻辑 ID、handoff ID、generation、manifest 修订与 handoff 修订组成的 token 全部匹配；进入 `sending` 必须通过 `claimContinuationSend`，同时持有覆盖源/目标原生绑定的 writer 租约并取得当前源运行检查结果。存储层同时拒绝阶段跳跃、终态重开、修改已确认 native turn ID，以及通过清空 pending 或切回源绑定遗忘未解决的投递。
 - `recoverInterruptedContinuationSwitch` 是显式元数据恢复入口，必须传入当前事务的完整 token 和核验该事务原发送者及其原生进程已退出的被动检查。在逻辑运行锁及元数据锁内重读并核对 token，再核验退出；缺少证据、检查失败或取消均不写入交接状态，检查不得重入 store 或租约。能取得锁不等于旧进程已退出；普通历史打开和 UI 刷新仍不调用恢复。持久状态若停在 `sending`，只转为 `delivery_unknown`；未知态需要目标适配层提供正向 native turn 确认后才能进入 `accepted`，没有自动重发或回滚发送路径。`accepted` 与 `completed` 必须保留同一个非空 native turn 确认。
 - 三后端显式离线核对在同一元数据锁内重验完整 token 后，才检查原发送者退出及目标作用域并写入 `delivery_unknown`；写 `accepted` 时也在锁内做最后一次检查，pi 和 CodeBuddy 同时重验本轮的原生文件观察，Codex 保留分页原生历史核对。检查失败或检查期间取消保留写入前的阶段，不写入原生记录，也不重发。
@@ -268,7 +268,7 @@ Codex/ACP 共用传输已接入 [`external_agent_write.go`](../internal/workbenc
 
 内部启动单元已新增 `session_continuation_codex_plan.go`、`session_continuation_codex_start.go` 与 `session_continuation_source_files.go`。`planContinuationCodex` 和原有启动流程共享实际命令构造：在准备交接前固定已解析的命令、最终子进程环境与工作目录，从最终 `CODEX_HOME`（未设置时为子进程的用户目录下 `.codex`）推导 `codex-home-<路径哈希>` profile，并显式固定解析后的 home。相对 home 按工作目录解析，已有祖先解析符号链接；规划不启动进程或创建 profile 目录。这个 profile 证明 home 作用域，不证明 home 内的登录账号从未改变，也不读取或冻结凭据。
 
-`startContinuationCodex` 在源逻辑/native 租约持有期间，重验 prepared token、源绑定、启动计划、文件观察与当前源运行检查，才启动新的 Codex 进程；初始化和 `thread/start` 支持取消。得到真实 ID/cwd 后核对已返回的原生路径属于准备好的 home，扩展目标租约，再发布 `target_ready`；一个启动计划仅能使用一次。启动失败会停止新目标并等待其进程退出，保留源租约和原生记录，不自动替换 native ID、取消事务或发送请求；停止超时返回错误，调用方仍须保留所有权。原生路径缺失时不据此承诺可发现或可恢复。
+`startContinuationCodex` 在源逻辑/native 租约持有期间，重验 prepared token、源绑定、启动计划、文件观察与当前源运行检查，才启动新的 Codex 进程；初始化和 `thread/start` 支持取消。得到真实 ID/cwd 后核对已返回的原生路径属于准备好的 home，扩展目标租约，再在发布 `target_ready` 前复核实时源证据；一个启动计划仅能使用一次。启动失败会停止新目标并等待其进程退出，保留源租约和原生记录，不自动替换 native ID、取消事务或发送请求；停止超时返回错误，调用方仍须保留所有权。原生路径缺失时不据此承诺可发现或可恢复。
 
 源文件观察必须在调用方完成原生历史导入后、生成交接包前捕获，并与该 manifest 修订绑定。当前检查所有既有分段的本地原生文件，包括已封存段：要求可读普通文件与完整换行尾部，保存文件身份、大小、修改时间及最后最多 256 字节的 SHA-256；启动前、启动后、发送预留内源检查前后重验，追加、截短、替换、尾部变化或作用域失配即拒绝。它保护已观察快照的变化，不独自证明投影已追上原生历史，不提供全文件篡改检测，也不锁住不参与 PiDeck 租约的外部 CLI。运行入口后续必须先导入原生新尾，再捕获观察并构造交接。
 
@@ -286,7 +286,7 @@ pi 源准备协调已新增 [`session_continuation_pi_prepare.go`](../internal/w
 
 pi 新目标启动已新增 [`session_continuation_pi_plan.go`](../internal/workbench/session_continuation_pi_plan.go) 与 [`session_continuation_pi_start.go`](../internal/workbench/session_continuation_pi_start.go)。`planContinuationPi` 复用普通 `startPi` 的命令构造，每次生成新的随机原生 ID，固定最终子进程环境、cwd、`--session-dir` 和 `PI_CODING_AGENT_DIR`；默认用户目录、相对路径及 `~` 路径均解析后显式固定，已有祖先解析符号链接。profile 为 `pi-agent-dir-<路径哈希>`，只证明配置目录作用域，不读取凭据或证明账号未改变。规划不启动进程、不创建原生目录，也不允许无会话持久化的模型探测模式。
 
-`startContinuationPi` 持有源 writer 租约，先核对 prepared token、目标作用域、源文件观察及实时源检查，才启动尚未接图事件的私有 pi 客户端。两次只读 `get_state` 核实全新 ID、明确为零的历史/待处理消息数、非 streaming/compacting，以及准备好的会话目录内尚不存在的绝对 JSONL 路径；第一次取得路径后立即预留输入，第二次响应必须命令匹配且路径一致，期间事件或异常响应使预留失效。启动后再核对源文件和实时源状态，扩展目标 native/path 租约后才发布 `target_ready`；不执行 prompt、恢复旧会话或修改原生文件。启动失败停止目标并等待进程退出，保留源租约；停止超时仍保留运行 handle 和输入围栏，调用方须继续持有所有权。启动计划不重复使用。
+`startContinuationPi` 持有源 writer 租约，先核对 prepared token、目标作用域、源文件观察及实时源检查，才启动尚未接图事件的私有 pi 客户端。两次只读 `get_state` 核实全新 ID、明确为零的历史/待处理消息数、非 streaming/compacting，以及准备好的会话目录内尚不存在的绝对 JSONL 路径；第一次取得路径后立即预留输入，第二次响应必须命令匹配且路径一致，期间事件或异常响应使预留失效。扩展目标 native/path 租约后，才在绑定提交前重新核对源文件和实时源状态；不执行 prompt、恢复旧会话或修改原生文件。启动失败停止目标并等待进程退出，保留源租约；停止超时仍保留运行 handle 和输入围栏，调用方须继续持有所有权。启动计划不重复使用。
 
 pi 目标启动的两次 `get_state` 和发送前的预留查询都用实际 `model` 核对冻结请求：即使纯文本也须有非空模型 ID/provider，缺失、null 或身份字段无效时拒绝。带图时另要求 `input` 明确包含 `image`；仅文本模型、未声明或能力字段类型异常均不能发送图片。纯文本不要求 `input` 声明。检查不使用普通模型列表缓存，不因启动时有合适模型就省略发送前重查；切换到另一满足本轮条件的模型仍可继续。启动检查失败沿用停止并确认目标退出的流程，不绑定目标，事务保持 `prepared`；发送前检查失败保持 `target_ready`，不申请发送许可、不写 prompt、不释放输入围栏或 writer，原请求及全部附件不变。原生用户记录含有图片不等于模型实际收到了图片；此门禁只核对模型声明，不能证明供应商解码、图片 MIME/尺寸限制或上下文剩余容量，也不代替真实看图验收。
 
@@ -1299,6 +1299,8 @@ pi 原生 custom 动态 overlayOptions 新增验证：十三份直接相关定�
 第 158 单元验证（PiDeck）：旧实现中，模型缺失、null、类型错误、ID 缺失或 provider 为空的纯文本交接，在两次启动查询和发送前查询分别复现（15 个失败子用例）；修复后 workbench 的 218 项定向测试通过。拒绝时确认未写 prompt，启动侧不绑定目标且确认进程已退出，发送侧保持 `target_ready` 和写入围栏，冻结事务不变；身份有效的纯文本不要求图片能力，带图检查保持。使用本地 RPC 测试进程，未验证供应商认证、上下文容量、真实 CLI 或普通切换入口。
 
 第 159 单元验证（PiDeck）：三后端分别在准备写 `delivery_unknown` 和 `accepted` 时模拟退出证明不再成立、以及检查返回成功前取消，共 12 个回归子用例，修复前均错误推进至 `completed`。修复后 workbench 的 323 项定向测试通过；拒绝后事务修订、pending、原生文件均不变，不写显示投影，Codex 在拒绝写 `delivery_unknown` 时不启动只读进程。使用本地协议夹具，未接入普通恢复或验证应用重启后的孤立进程退出。
+
+第 160 单元验证（PiDeck）：在 pi、Codex 和 CodeBuddy 的目标绑定写入前分别模拟源新增待投通知、检查期间取消，旧实现的 6 个回归子用例均误发布 `target_ready`。修复后 workbench 的 313 项定向测试通过；拒绝时 manifest、handoff 与原 pending 不变，确认已启动目标退出、双侧 writer 仍保留且未发送。验证使用本地协议夹具，不开启普通切换，也不代替真实 CLI 验收。
 
 ## 9. 最终验收
 

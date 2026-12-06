@@ -172,7 +172,7 @@ func continuationCodexFixture(t *testing.T, mode string) (*store, continuationSw
 	if err := lease.addBinding(ctx, st, binding); err != nil {
 		t.Fatal(err)
 	}
-	ready, err := st.bindContinuationSwitch(ctx, prepared.token(), continuationSegment{ID: h.TargetSegmentID, HandoffID: h.ID, Binding: binding})
+	ready, err := st.bindContinuationSwitch(ctx, prepared.token(), continuationSegment{ID: h.TargetSegmentID, HandoffID: h.ID, Binding: binding}, ctx.Err)
 	if err != nil {
 		t.Fatal(err)
 	}

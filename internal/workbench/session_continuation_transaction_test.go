@@ -50,7 +50,7 @@ func mustAdvanceContinuationSwitch(t *testing.T, st *store, c continuationSwitch
 
 func mustBindContinuationSwitch(t *testing.T, st *store, c continuationSwitch, segment continuationSegment) continuationSwitch {
 	t.Helper()
-	c, err := st.bindContinuationSwitch(context.Background(), c.token(), segment)
+	c, err := st.bindContinuationSwitch(context.Background(), c.token(), segment, context.Background().Err)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestSessionContinuationSwitchCancelUnsentPreservesNativeFiles(t *testing.T)
 			if data, err := os.ReadFile(path); err != nil || string(data) != "native bytes\n" {
 				t.Fatalf("cancel changed native file: %q, %v", data, err)
 			}
-			if _, err := st.bindContinuationSwitch(context.Background(), old, segment); err == nil {
+			if _, err := st.bindContinuationSwitch(context.Background(), old, segment, context.Background().Err); err == nil {
 				t.Fatal("cancelled transaction accepted an old native-create callback")
 			}
 		})
@@ -231,7 +231,7 @@ func TestSessionContinuationSwitchRejectsStaleTokensAndWrongNativeScope(t *testi
 	} {
 		token := c.token()
 		mutate(&token)
-		if _, err := st.bindContinuationSwitch(context.Background(), token, segment); !errors.Is(err, errContinuationConflict) {
+		if _, err := st.bindContinuationSwitch(context.Background(), token, segment, context.Background().Err); !errors.Is(err, errContinuationConflict) {
 			t.Fatalf("stale token accepted: %+v, %v", token, err)
 		}
 	}
@@ -246,7 +246,7 @@ func TestSessionContinuationSwitchRejectsStaleTokensAndWrongNativeScope(t *testi
 	} {
 		wrong := segment
 		mutate(&wrong)
-		if _, err := st.bindContinuationSwitch(context.Background(), c.token(), wrong); err == nil {
+		if _, err := st.bindContinuationSwitch(context.Background(), c.token(), wrong, context.Background().Err); err == nil {
 			t.Fatalf("wrong target accepted: %+v", wrong)
 		}
 	}

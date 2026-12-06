@@ -68,12 +68,6 @@ func (st *store) startContinuationCodex(ctx context.Context, token continuationS
 	if _, err = client.openCodexContext(ctx, "", plan.selection.Cwd); err != nil {
 		return run, c, err
 	}
-	if err = plan.checkScope(); err != nil {
-		return run, c, err
-	}
-	if err = source.check(ctx, c.Manifest); err != nil {
-		return run, c, err
-	}
 	x := client.codex
 	x.mu.Lock()
 	run.binding = continuationNativeBinding{Driver: codexNativeID, Profile: plan.selection.Profile, Cwd: x.cwd,
@@ -86,7 +80,12 @@ func (st *store) startContinuationCodex(ctx context.Context, token continuationS
 		return run, c, err
 	}
 	c, err = st.bindContinuationSwitch(ctx, token, continuationSegment{
-		ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID, Binding: run.binding})
+		ID: c.Handoff.TargetSegmentID, HandoffID: c.Handoff.ID, Binding: run.binding}, func() error {
+		if err := validateContinuationCodexStart(ctx, st, lease, plan, source, c, inspect); err != nil {
+			return err
+		}
+		return plan.checkNativePath(run.binding.NativePath)
+	})
 	return run, c, err
 }
 

@@ -139,7 +139,7 @@ func TestSessionContinuationLeaseMetadataFenceCoversAllWrites(t *testing.T) {
 			return err
 		},
 		"bind": func() error {
-			_, err := other.bindContinuationSwitch(context.Background(), c.token(), target)
+			_, err := other.bindContinuationSwitch(context.Background(), c.token(), target, context.Background().Err)
 			return err
 		},
 		"advance": func() error {
@@ -169,7 +169,7 @@ func TestSessionContinuationLeaseMetadataFenceCoversAllWrites(t *testing.T) {
 		t.Fatalf("busy writer affected read or changed revision: %+v, %v", m, err)
 	}
 	lock.Close()
-	if _, err := other.bindContinuationSwitch(context.Background(), c.token(), target); err != nil {
+	if _, err := other.bindContinuationSwitch(context.Background(), c.token(), target, context.Background().Err); err != nil {
 		t.Fatalf("released metadata lock still blocks: %v", err)
 	}
 }
