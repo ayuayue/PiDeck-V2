@@ -1,0 +1,412 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 9ab54e345d78ec861558e99a4a38f6d4544e5217..f5a9b695bef2f1520fffc85899aba62e47fc6e0f 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -685 +685,3 @@ export class ExtensionRunner {
+-		const bindDisplayFactory = <T extends (...args: never[]) => DisplayComponent>(factory: T): T =>
++		const bindDisplayFactory = <T extends (...args: never[]) => DisplayComponent | Promise<DisplayComponent>>(
++			factory: T,
++		): T =>
+@@ -689,3 +691,4 @@ export class ExtensionRunner {
+-					return withExtensionHandlerWork(runner.runtime, () =>
+-						bindDisplayComponent(Reflect.apply(target, receiver, args)),
+-					);
++					return withExtensionHandlerWork(runner.runtime, () => {
++						const result: DisplayComponent | Promise<DisplayComponent> = Reflect.apply(target, receiver, args);
++						return result instanceof Promise ? result.then(bindDisplayComponent) : bindDisplayComponent(result);
++					});
+@@ -857 +860 @@ export class ExtensionRunner {
+-						bindComponentFactory(factory),
++						bindDisplayFactory(factory),
+diff --git a/packages/coding-agent/test/agent-session-custom-factory-work.test.ts b/packages/coding-agent/test/agent-session-custom-factory-work.test.ts
+index e086fcb61773d33dfeabdb623846dd849fd26379..6e003baaee23612598d871a7d4c1dadddd8c5120 100644
+--- a/packages/coding-agent/test/agent-session-custom-factory-work.test.ts
++++ b/packages/coding-agent/test/agent-session-custom-factory-work.test.ts
+@@ -154 +154 @@ describe("registered custom factory lifetime", () => {
+-	it("counts every synchronous call and preserves receiver, arguments, options and frozen result", async () => {
++	it("counts every synchronous call and preserves receiver, arguments, options and stable frozen-component binding", async () => {
+@@ -169,2 +169,3 @@ describe("registered custom factory lifetime", () => {
+-		expect(registered.invoke()).toBe(result);
+-		expect(registered.invoke()).toBe(result);
++		const bound = registered.invoke();
++		expect(bound === result).toBe(false);
++		expect(registered.invoke()).toBe(bound);
+@@ -244 +245 @@ describe("registered custom factory lifetime", () => {
+-		expect(await pending).toBe(result);
++		expect(await pending).toMatchObject({ render: expect.any(Function), invalidate: expect.any(Function) });
+@@ -276 +277,2 @@ describe("registered custom factory lifetime", () => {
+-		expect(await first).toBe(result);
++		const bound = await first;
++		expect(bound === result).toBe(false);
+@@ -279 +281 @@ describe("registered custom factory lifetime", () => {
+-		expect(await second).toBe(result);
++		expect(await second).toBe(bound);
+diff --git a/packages/coding-agent/test/agent-session-custom-render-work.test.ts b/packages/coding-agent/test/agent-session-custom-render-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..09b4bb05924e6d5ae5baf52701a4d3c542dc2931
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-custom-render-work.test.ts
+@@ -0,0 +1,363 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { type Terminal, TuiMainScreen } from "@earendil-works/pi-tui";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ExtensionUIContext } from "../src/core/extensions/index.ts";
++import { KeybindingsManager } from "../src/core/keybindings.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { theme } from "../src/modes/interactive/theme/theme.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("returned custom component rendering lifetime", () => {
++	const cleanups: Array<() => void> = [];
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	function gate() {
++		const value = Promise.withResolvers<void>();
++		gates.push(value);
++		return value;
++	}
++
++	afterEach(async () => {
++		for (const value of gates.splice(0)) value.resolve();
++		await Promise.allSettled(operations.splice(0));
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-component-factory-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	const terminal: Terminal = {
++		start: () => {},
++		stop: () => {},
++		drainInput: async () => {},
++		write: () => {},
++		columns: 80,
++		rows: 24,
++		kittyProtocolActive: false,
++		moveBy: () => {},
++		hideCursor: () => {},
++		showCursor: () => {},
++		clearLine: () => {},
++		clearFromCursor: () => {},
++		clearScreen: () => {},
++		setTitle: () => {},
++		setProgress: () => {},
++		setProgramStatus: () => {},
++	};
++	const tui = new TuiMainScreen(terminal);
++	type Factory = Parameters<ExtensionUIContext["custom"]>[0];
++	const keybindings = new KeybindingsManager();
++	async function register(session: AgentSession, factory: Factory) {
++		const base = session.extensionRunner.getUIContext();
++		let saved: Factory | undefined;
++		let receivedOptions: Parameters<ExtensionUIContext["custom"]>[1];
++		const host: ExtensionUIContext["custom"] = async (value, options) => {
++			saved = value;
++			receivedOptions = options;
++			return base.custom(value, options);
++		};
++		await session.bindExtensions({ uiContext: { ...base, custom: host }, mode: "tui" });
++		const options = { overlay: true };
++		const showing = session.createReplacedSessionContext().ui.custom(factory, options);
++		operations.push(showing);
++		await showing;
++		await flushEvents();
++		const receiver = { factory: "custom" };
++		const done = vi.fn<(value: unknown) => void>();
++		return {
++			receiver,
++			done,
++			options,
++			receivedOptions,
++			invoke: () => saved!.call(receiver, tui, theme, keybindings, done),
++		};
++	}
++	for (const mode of ["synchronous", "asynchronous"] as const) {
++		describe(mode, () => {
++			function factory(result: Awaited<ReturnType<Factory>>): Factory {
++				return mode === "asynchronous" ? async () => result : () => result;
++			}
++
++			it.each(["reload", "failed reload", "dispose"] as const)(
++				"isolates retained rendering after %s",
++				async (transition) => {
++					const { session, loader } = await createSession();
++					const render = vi.fn(() => ["old custom"]);
++					const invalidate = vi.fn();
++					const original = Object.freeze({ render, invalidate });
++					const registered = await register(session, factory(original));
++					const pending = registered.invoke();
++					expect(pending instanceof Promise).toBe(mode === "asynchronous");
++					const bound = await pending;
++					expect(await registered.invoke()).toBe(bound);
++					const before = readFileSync(session.sessionFile!);
++					if (transition === "failed reload") {
++						const failure = new Error("custom render reload failed");
++						vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++						await expect(session.reload()).rejects.toBe(failure);
++					} else if (transition === "reload") await session.reload();
++					else session.dispose();
++					expect(bound.render(80)).toEqual([]);
++					expect(bound.invalidate()).toBeUndefined();
++					expect(render).not.toHaveBeenCalled();
++					expect(invalidate).not.toHaveBeenCalled();
++					expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++					expect(readFileSync(session.sessionFile!)).toEqual(before);
++				},
++			);
++
++			it("holds getters and actual methods while preserving receiver, cached output and replacement", async () => {
++				const { session } = await createSession();
++				const lines = ["cached custom"];
++				const render = vi.fn(function (this: unknown, width: number) {
++					expect(this).toBe(original);
++					expect(width).toBe(73);
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					return lines;
++				});
++				const original = {
++					get render() {
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						return render;
++					},
++					get invalidate() {
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						return function (this: unknown) {
++							expect(this).toBe(original);
++							expect(session.sessionWork.snapshot().task).toBe(1);
++						};
++					},
++				};
++				const registered = await register(session, factory(original));
++				const bound = await registered.invoke();
++				expect(bound === original).toBe(false);
++				expect(await registered.invoke()).toBe(bound);
++				expect(bound.render(73)).toBe(lines);
++				expect(bound.invalidate()).toBeUndefined();
++				expect(session.sessionWork.snapshot().task).toBe(0);
++				const replacement = vi.fn(() => lines);
++				Object.defineProperty(original, "render", { value: replacement });
++				expect(bound.render(40)).toBe(lines);
++				expect(replacement.mock.contexts[0]).toBe(original);
++				expect(replacement).toHaveBeenCalledWith(40);
++			});
++
++			it.each([new Error("custom rendering failed"), undefined])(
++				"preserves original failure %s and releases work",
++				async (failure) => {
++					const { session } = await createSession();
++					const fail = () => {
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						throw failure;
++					};
++					const registered = await register(session, factory({ render: fail, invalidate: fail }));
++					const bound = await registered.invoke();
++					for (const action of [() => bound.render(80), () => bound.invalidate()]) {
++						let failed = false;
++						let actual: unknown;
++						try {
++							action();
++						} catch (error) {
++							failed = true;
++							actual = error;
++						}
++						expect(failed).toBe(true);
++						expect(actual).toBe(failure);
++						expect(session.sessionWork.snapshot().task).toBe(0);
++					}
++				},
++			);
++
++			it("rejects closed admission before method getters without borrowing a notification", async () => {
++				const { session } = await createSession();
++				const renderGetter = vi.fn(() => () => []);
++				const invalidateGetter = vi.fn(() => () => {});
++				const registered = await register(
++					session,
++					factory({
++						get render() {
++							return renderGetter();
++						},
++						get invalidate() {
++							return invalidateGetter();
++						},
++					}),
++				);
++				const bound = await registered.invoke();
++				const other = session.sessionWork.registerOwner("other-custom-render", "managed").begin("notification");
++				session.sessionWork.close();
++				try {
++					expect(() => bound.render(80)).toThrow("admission is closed");
++					expect(() => bound.invalidate()).toThrow("admission is closed");
++					expect(renderGetter).not.toHaveBeenCalled();
++					expect(invalidateGetter).not.toHaveBeenCalled();
++					expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++				} finally {
++					other.finish();
++				}
++			});
++
++			it.each(["render", "invalidate"] as const)(
++				"holds accepted %s to actual exit after reentrant invalidation and close",
++				async (method) => {
++					const { session } = await createSession();
++					const lines = ["accepted custom"];
++					const action = vi.fn(() => {
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						session.extensionRunner.invalidate("custom rendering is stale");
++						session.sessionWork.close();
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						return lines;
++					});
++					const registered = await register(session, factory({ render: action, invalidate: action }));
++					const bound = await registered.invoke();
++					const before = readFileSync(session.sessionFile!);
++					if (method === "render") expect(bound.render(80)).toBe(lines);
++					else expect(bound.invalidate()).toBe(lines);
++					expect(session.sessionWork.snapshot().task).toBe(0);
++					expect(bound.render(80)).toEqual([]);
++					expect(bound.invalidate()).toBeUndefined();
++					expect(action).toHaveBeenCalledOnce();
++					expect(readFileSync(session.sessionFile!)).toEqual(before);
++				},
++			);
++
++			it("preserves focus, input, overlay width and private-field cleanup", async () => {
++				const { session } = await createSession();
++				class Custom {
++					#input = "seed";
++					#disposed = 0;
++					focused = false;
++					width = 55;
++					render() {
++						return [this.#input];
++					}
++					invalidate() {}
++					handleInput(data: string) {
++						this.#input = data;
++					}
++					dispose() {
++						return ++this.#disposed;
++					}
++				}
++				const original = new Custom();
++				const registered = await register(session, factory(original));
++				const bound = await registered.invoke();
++				expect(bound).toBeInstanceOf(Custom);
++				expect(Reflect.has(bound, "handleInput")).toBe(true);
++				expect(Reflect.get(bound, "width")).toBe(55);
++				Reflect.set(bound, "focused", true);
++				expect(original.focused).toBe(true);
++				expect(bound.handleInput).toBe(bound.handleInput);
++				bound.handleInput?.("changed");
++				expect(bound.render(80)).toEqual(["changed"]);
++				const cleanup = bound.dispose;
++				session.extensionRunner.invalidate("custom source stale");
++				session.sessionWork.close();
++				expect(cleanup?.call(bound)).toBe(1);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++			});
++		});
++	}
++
++	it.each([false, true])(
++		"binds an accepted async result after prompt completion and close (stale=%s)",
++		async (stale) => {
++			const { session } = await createSession();
++			const release = gate();
++			const render = vi.fn(() => ["late custom"]);
++			const invalidate = vi.fn();
++			const original = Object.freeze({ render, invalidate });
++			const before = readFileSync(session.sessionFile!);
++			let pending: Promise<Awaited<ReturnType<Factory>>> | undefined;
++			const base = session.extensionRunner.getUIContext();
++			const host: ExtensionUIContext["custom"] = (factory) =>
++				new Promise((resolve) => {
++					pending = Promise.resolve(factory(tui, theme, keybindings, resolve));
++					operations.push(pending);
++				});
++			await session.bindExtensions({ uiContext: { ...base, custom: host }, mode: "tui" });
++			const showing = session.createReplacedSessionContext().ui.custom(async (_tui, _theme, _keys, done) => {
++				done("finished");
++				await release.promise;
++				return original;
++			});
++			operations.push(showing);
++			expect(await showing).toBe("finished");
++			await flushEvents();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			if (stale) session.extensionRunner.invalidate("custom async source stale");
++			session.sessionWork.close();
++			release.resolve();
++			const captured = await pending!;
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			if (stale) {
++				expect(captured.render(80)).toEqual([]);
++				expect(captured.invalidate()).toBeUndefined();
++			} else {
++				expect(() => captured.render(80)).toThrow("admission is closed");
++				expect(() => captured.invalidate()).toThrow("admission is closed");
++			}
++			expect(render).not.toHaveBeenCalled();
++			expect(invalidate).not.toHaveBeenCalled();
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++		},
++	);
++});
