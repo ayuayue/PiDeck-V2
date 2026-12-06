@@ -90,6 +90,7 @@ func (st *store) prepareContinuationPiSwitch(ctx context.Context, revision uint6
 	if err != nil {
 		return next, source, err
 	}
+	lease.unstarted = next.token()
 	return next, observed, nil
 }
 

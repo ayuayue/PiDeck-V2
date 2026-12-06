@@ -25,6 +25,9 @@ type continuationWriterLease struct {
 	files     []*os.File
 	keys      map[string]bool
 	closed    bool
+	// Minted only while publishing a fresh native preparation under mu.
+	// Every target launcher consumes it before attempting process creation.
+	unstarted continuationSwitchToken
 }
 
 func (s *store) acquireContinuationWriter(ctx context.Context, sessionID string, bindings []continuationNativeBinding) (*continuationWriterLease, error) {

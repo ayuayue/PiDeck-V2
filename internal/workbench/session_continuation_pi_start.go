@@ -97,6 +97,7 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 	if err != nil {
 		return nil, c, err
 	}
+	lease.unstarted = continuationSwitchToken{}
 	plan.used = true
 	client, err := startPiCommand(plan.command, hooks{})
 	if err != nil {
