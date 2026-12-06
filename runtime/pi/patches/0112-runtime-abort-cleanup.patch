@@ -1,0 +1,175 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index 49805cec17ddcaa562338d062d0acbb1fdf610d8..1d40963d94a1316365e1b1f32db50450f58ab9ba 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -231,0 +232,2 @@ export class AgentSessionRuntime {
++		let failed = false;
++		let failure: unknown;
+@@ -234 +236,8 @@ export class AgentSessionRuntime {
+-		await session.abort();
++		try {
++			await session.abort();
++		} catch (error) {
++			// Cancellation can fail even after abort has waited for the session to become idle.
++			if (!session.isIdle) throw error;
++			failed = true;
++			failure = error;
++		}
+@@ -236,2 +244,0 @@ export class AgentSessionRuntime {
+-		let failed = false;
+-		let failure: unknown;
+@@ -249,2 +256,4 @@ export class AgentSessionRuntime {
+-			failed = true;
+-			failure = error;
++			if (!failed) {
++				failed = true;
++				failure = error;
++			}
+diff --git a/packages/coding-agent/test/agent-session-abort-settlement-work.test.ts b/packages/coding-agent/test/agent-session-abort-settlement-work.test.ts
+index a7e6b5ea50f14d29e17c6a5e7861c13131ead4ad..75e90ec34a94a49f9379038037d4e6ea3617722a 100644
+--- a/packages/coding-agent/test/agent-session-abort-settlement-work.test.ts
++++ b/packages/coding-agent/test/agent-session-abort-settlement-work.test.ts
+@@ -161,0 +162 @@ describe("AgentSession abort settlement after cancellation failure", () => {
++			const shutdown = vi.fn();
+@@ -162,0 +164 @@ describe("AgentSession abort settlement after cancellation failure", () => {
++				pi.on("session_shutdown", shutdown);
+@@ -217,0 +220,3 @@ describe("AgentSession abort settlement after cancellation failure", () => {
++			const dispose = vi.spyOn(session, "dispose");
++			const invalidate = vi.fn();
++			host?.setBeforeSessionInvalidate(invalidate);
+@@ -230,0 +236,3 @@ describe("AgentSession abort settlement after cancellation failure", () => {
++			expect(shutdown).not.toHaveBeenCalled();
++			expect(invalidate).not.toHaveBeenCalled();
++			expect(dispose).not.toHaveBeenCalled();
+@@ -253 +261,6 @@ describe("AgentSession abort settlement after cancellation failure", () => {
+-			if (host) expect(host.dispose()).toBe(closing);
++			if (host) {
++				expect(host.dispose()).toBe(closing);
++				expect(shutdown).toHaveBeenCalledTimes(1);
++				expect(invalidate).toHaveBeenCalledTimes(1);
++				expect(dispose).toHaveBeenCalledTimes(1);
++			}
+@@ -256,0 +270,51 @@ describe("AgentSession abort settlement after cancellation failure", () => {
++
++	it("does not retire an active session when the idle wait fails", async () => {
++		const entered = gate();
++		const release = gate();
++		const shutdown = vi.fn();
++		const { session, cwd } = await createSession((pi) => {
++			pi.on("session_shutdown", shutdown);
++			pi.on("session_before_compact", async () => {
++				entered.resolve();
++				await release.promise;
++				return { cancel: true };
++			});
++		});
++		const source = readFileSync(session.sessionFile!, "utf8");
++		const context = session.extensionRunner.createContext();
++		const running = Promise.allSettled([session.compact()]);
++		operations.push(running);
++		await entered.promise;
++		const failure = new Error("idle wait failed");
++		const wait = vi.spyOn(session, "waitForIdle").mockRejectedValueOnce(failure);
++		const host = new AgentSessionRuntime(
++			session,
++			{
++				cwd,
++				agentDir: cwd,
++				modelRuntime: session.modelRuntime,
++				settingsManager: session.settingsManager,
++				resourceLoader: session.resourceLoader,
++				diagnostics: [],
++			},
++			async () => {
++				throw new Error("Unexpected replacement");
++			},
++		);
++		const invalidate = vi.fn();
++		host.setBeforeSessionInvalidate(invalidate);
++		const dispose = vi.spyOn(session, "dispose");
++		const closing = host.dispose();
++		await expect(closing).rejects.toBe(failure);
++		expect(wait).toHaveBeenCalledTimes(1);
++		expect(host.dispose()).toBe(closing);
++		expect(session.isIdle).toBe(false);
++		expect(shutdown).not.toHaveBeenCalled();
++		expect(invalidate).not.toHaveBeenCalled();
++		expect(dispose).not.toHaveBeenCalled();
++		expect(context.cwd).toBe(cwd);
++		release.resolve();
++		await running;
++		expect(session.isIdle).toBe(true);
++		expect(readFileSync(session.sessionFile!, "utf8")).toBe(source);
++	});
+diff --git a/packages/coding-agent/test/agent-session-runtime-disposal-failure-work.test.ts b/packages/coding-agent/test/agent-session-runtime-disposal-failure-work.test.ts
+index e3383f49e976130be88dab0410ef121345e4b89f..0bf21998a21c903721059ccc52cd08f85a2ec6c9 100644
+--- a/packages/coding-agent/test/agent-session-runtime-disposal-failure-work.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-disposal-failure-work.test.ts
+@@ -160,2 +160,2 @@ describe("AgentSessionRuntime disposal settlement after teardown failure", () =>
+-				expect(invalidate).toHaveBeenCalledTimes(stage === "abort" ? 0 : 1);
+-				expect(dispose).toHaveBeenCalledTimes(stage === "abort" ? 0 : 1);
++				expect(invalidate).toHaveBeenCalledTimes(1);
++				expect(dispose).toHaveBeenCalledTimes(1);
+diff --git a/packages/coding-agent/test/agent-session-runtime-shutdown-failure-cleanup.test.ts b/packages/coding-agent/test/agent-session-runtime-shutdown-failure-cleanup.test.ts
+index ba85b2975a4960d8c9f513b35f60af5c36f698c9..e05ec3990a9f4a541428a9ca1f1b8f734fe3f932 100644
+--- a/packages/coding-agent/test/agent-session-runtime-shutdown-failure-cleanup.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-shutdown-failure-cleanup.test.ts
+@@ -210,14 +210,44 @@ describe("AgentSessionRuntime cleanup after shutdown dispatch failure", () => {
+-	it("does not advance to shutdown or cleanup after an abort failure", async () => {
+-		const handler = vi.fn();
+-		const { host, session } = await createHost((pi) => {
+-			pi.on("session_shutdown", handler);
+-		});
+-		const failure = new Error("abort failed");
+-		vi.spyOn(session, "abort").mockRejectedValueOnce(failure);
+-		const context = session.extensionRunner.createContext();
+-		const dispose = vi.spyOn(session, "dispose");
+-		await expect(host.dispose()).rejects.toBe(failure);
+-		expect(handler).not.toHaveBeenCalled();
+-		expect(dispose).not.toHaveBeenCalled();
+-		expect(context.cwd).toBe(host.cwd);
+-	});
++	for (const failedReplacement of [false, true]) {
++		it.each(["error", "undefined"] as const)(
++			`shuts down an idle session after %s cancellation failure with failedReplacement=${failedReplacement}`,
++			async (outcome) => {
++				const failure = outcome === "error" ? new Error("retry cancellation failed") : undefined;
++				const order: string[] = [];
++				const { host, session, createRuntime } = await createHost((pi) => {
++					pi.on("session_shutdown", () => {
++						order.push("shutdown");
++						throw new Error("shutdown handler failed");
++					});
++				});
++				const native = readFileSync(session.sessionFile!, "utf8");
++				const context = session.extensionRunner.createContext();
++				await session.bindExtensions({
++					onError: () => {
++						throw new Error("shutdown report failed");
++					},
++				});
++				vi.spyOn(session, "abortRetry").mockImplementationOnce(() => {
++					throw failure;
++				});
++				host.setBeforeSessionInvalidate(() => {
++					order.push("host");
++					throw new Error("host cleanup failed");
++				});
++				const disposeSession = session.dispose.bind(session);
++				vi.spyOn(session, "dispose").mockImplementationOnce(() => {
++					order.push("session");
++					disposeSession();
++					throw new Error("session cleanup failed");
++				});
++				if (failedReplacement) await expect(host.newSession()).rejects.toBe(failure);
++				const closing = host.dispose();
++				await expect(closing).rejects.toBe(failure);
++				expect(host.dispose()).toBe(closing);
++				expect(order).toEqual(["shutdown", "host", "session"]);
++				expect(createRuntime).not.toHaveBeenCalled();
++				expect(() => context.cwd).toThrow("This extension ctx is stale");
++				expect(host.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, backgroundKnown: false });
++				expect(readFileSync(session.sessionFile!, "utf8")).toBe(native);
++			},
++		);
++	}
