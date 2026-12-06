@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -57,6 +58,75 @@ func TestSessionContinuationBadManifestReservesArchiveAndDraftIDs(t *testing.T) 
 			}
 		}
 	})
+}
+
+func TestSessionContinuationKeepsOccupiedAliasReferences(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		worker    bool
+		onArchive bool
+	}{
+		{name: "catalog-other-workspace"},
+		{name: "archive-other-workspace", onArchive: true},
+		{name: "archive-managed-worker", worker: true, onArchive: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project, otherProject := t.TempDir(), t.TempDir()
+			a, screen := railFixture(t, project, otherProject)
+			t.Cleanup(configWrites.Wait)
+			screen.WaitUntil(5*time.Second, func() bool { return !a.startupLoading.GetUntracked() })
+			onNativeUI(t, screen, a, func() {
+				const alias = "occupied-archive-id"
+				m := continuationFixture("logical")
+				m.Workspace = project
+				m.Segments[0].Aliases = []string{alias}
+				m.Segments[0].Binding = continuationNativeBinding{Driver: codexNativeID, Preset: codexNativeID,
+					Cwd: project, Profile: "codex-home", NativeSessionID: "native-c1"}
+				if tc.onArchive {
+					a.restoreSessionContinuations([]sessionContinuation{m}, nil, nil, nil)
+				}
+				ws := a.workspaceOf(otherProject)
+				if tc.worker {
+					ws = a.workspaceOf(project)
+				}
+				other := a.blankSession(alias, ws, "Independent conversation")
+				if tc.worker {
+					other.orchestrationID = "workflow-1"
+				}
+				other.draft.Set("Keep this draft")
+				ws.Sessions.Update(func(ss []*session) []*session { return append(ss, other) })
+				a.tabs.Set([]string{alias})
+				a.tabPins.Set([]string{alias})
+				a.pinned.Set([]string{alias})
+				a.pendingTabs, a.pendingActive = []string{alias}, alias
+				a.cfg.LastSession, a.cfg.Tabs = alias, []string{alias}
+				a.cfg.Archived = []string{alias}
+				var restored *session
+				var redirected string
+				if tc.onArchive {
+					restored = a.restoreACPArchive(acpArchive{ID: alias, Cwd: project, Preset: codexNativeID, ACPSessionID: "native-c1"})
+				} else {
+					redirected = a.restoreSessionContinuations([]sessionContinuation{m}, nil, nil, nil)[alias]
+				}
+				if got := a.tabs.GetUntracked(); !slices.Equal(got, []string{alias}) {
+					t.Fatalf("occupied alias tab was redirected: %v", got)
+				}
+				for _, refs := range [][]string{a.tabPins.GetUntracked(), a.pinned.GetUntracked(), a.pendingTabs, a.cfg.Tabs, a.cfg.Archived} {
+					if !slices.Equal(refs, []string{alias}) {
+						t.Fatalf("occupied alias references changed: %v", refs)
+					}
+				}
+				if restored != nil || redirected != "" || a.pendingActive != alias || a.cfg.LastSession != alias {
+					t.Fatal("a second owner was published for the occupied alias")
+				}
+				logical := a.byID[m.SessionID]
+				if a.byID[alias] != other || !slices.Contains(ws.Sessions.GetUntracked(), other) || other.draft.GetUntracked() != "Keep this draft" ||
+					logical == nil || !logical.nativeHistoryOnly() || logical.draft.GetUntracked() != "" {
+					t.Fatal("ordinary restoration changed the existing session or made the logical history unavailable")
+				}
+			})
+		})
+	}
 }
 
 func TestSessionContinuationRestorationPreservesLiveWorker(t *testing.T) {

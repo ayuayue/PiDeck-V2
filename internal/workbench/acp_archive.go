@@ -169,6 +169,9 @@ func (a *app) restoreACPArchive(arch acpArchive) *session {
 		return nil
 	}
 	if owner := a.continuationForArchive(arch); owner != nil {
+		if existing := a.byID[arch.ID]; existing != nil && existing != owner {
+			return nil
+		}
 		a.rebindACPArchiveReferences(arch.ID, owner)
 		return owner
 	}

@@ -153,6 +153,11 @@ func (a *app) restoreSessionContinuations(manifests []sessionContinuation, faile
 			}
 		}
 		for _, id := range ids {
+			// A declaration alone cannot move references off a session that
+			// was not retired, including one in another workspace.
+			if existing := a.byID[id]; existing != nil && existing != s {
+				continue
+			}
 			redirects[id] = s.ID
 			a.rebindACPArchiveReferences(id, s)
 		}
