@@ -27,39 +27,37 @@ func TestWelcomeKeepsScaledActionsReachable(t *testing.T) {
 				t.Run(fmt.Sprintf("font%g/project=%t/panels=%t", scale, project, panels), func(t *testing.T) {
 					a, screen := welcomeLayoutFixture(t, scale, project, panels)
 					for _, height := range []core.Points{640, 520} {
-						t.Run(fmt.Sprintf("height%g", height), func(t *testing.T) {
-							screen.Resize(960, height)
-							ids := []string{"welcome-primary", "welcome-chat", "welcome-secondary"}
-							if project {
-								ids = append(ids, "welcome-add-project")
+						screen.Resize(960, height)
+						ids := []string{"welcome-primary", "welcome-chat"}
+						if buttons := screen.QueryMounted("id:welcome-actions >> role:button"); len(buttons) != len(ids) {
+							t.Fatalf("welcome has %d launch actions, want %d", len(buttons), len(ids))
+						}
+						for _, id := range ids {
+							screen.ScrollIntoView("id:" + id)
+							welcomeActionFits(t, screen.Find("id:"+id), screen.Find("id:welcome").Bounds())
+						}
+						if scale == 2 && panels {
+							screen.ScrollIntoView("id:welcome-actions")
+							shot(screen, fmt.Sprintf("ui-audit/welcome-actions-project-%t-height-%g", project, height))
+						}
+						if project {
+							titles := screen.QueryMounted("id:welcome-projects >> text:" + apptext.T("项目"))
+							if len(titles) != 1 || titles[0].Bounds().Size.Width <= 0 {
+								t.Error("the welcome project heading is not visible")
 							}
-							for _, id := range ids {
-								screen.ScrollIntoView("id:" + id)
-								welcomeActionFits(t, screen.Find("id:"+id), screen.Find("id:welcome").Bounds())
-							}
-							if scale == 2 && panels {
-								screen.ScrollIntoView("id:welcome-actions")
-								shot(screen, fmt.Sprintf("ui-audit/welcome-actions-project-%t-height-%g", project, height))
-							}
-							if project {
-								titles := screen.QueryMounted("id:welcome-projects >> text:" + apptext.T("项目"))
-								if len(titles) != 1 || titles[0].Bounds().Size.Width <= 0 {
-									t.Error("the add-project action consumed the project heading")
+							for _, ws := range a.workspaces.GetUntracked() {
+								if !ws.Chat {
+									selector := "id:welcome-project-" + ws.key()
+									screen.ScrollIntoView(selector)
+									welcomeActionFits(t, screen.Find(selector), screen.Find("id:welcome").Bounds())
 								}
-								for _, ws := range a.workspaces.GetUntracked() {
-									if !ws.Chat {
-										selector := "id:welcome-project-" + ws.key()
-										screen.ScrollIntoView(selector)
-										welcomeActionFits(t, screen.Find(selector), screen.Find("id:welcome").Bounds())
-									}
-								}
-							} else if len(screen.Query("id:welcome-projects")) != 0 {
-								t.Error("a welcome screen without projects must not show project actions")
 							}
-							if scale == 2 && panels && project {
-								shot(screen, fmt.Sprintf("ui-audit/welcome-projects-height-%g", height))
-							}
-						})
+						} else if len(screen.Query("id:welcome-projects")) != 0 {
+							t.Error("a welcome screen without projects must not show project actions")
+						}
+						if scale == 2 && panels && project {
+							shot(screen, fmt.Sprintf("ui-audit/welcome-projects-height-%g", height))
+						}
 					}
 					screen.Focus("id:welcome-chat")
 					screen.Key("return")
@@ -133,6 +131,20 @@ func welcomeLayoutFixture(t *testing.T, scale float32, project, panels bool) (*a
 	})
 	screen.WaitFor("id:welcome-primary", 5*time.Second)
 	return a, screen
+}
+
+// Real key steps settle display frames between focus changes. The headless
+// Focus shortcut only settles the graph inside its Tab loop, which can report
+// a premature cycle while focus-driven controls are still changing.
+func focusWithTab(t *testing.T, screen *nsgotest.App, selector string) {
+	t.Helper()
+	for range 128 {
+		if screen.Find(selector).Focused {
+			return
+		}
+		screen.Key("tab")
+	}
+	t.Fatalf("keyboard Tab did not reach %s", selector)
 }
 
 func welcomeActionFits(t *testing.T, control *nsgotest.View, viewport core.Bounds) {

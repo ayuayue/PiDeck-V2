@@ -21,8 +21,8 @@ func TestTrustNoticeKeepsScaledMessageAndActionReachable(t *testing.T) {
 				t.Run(fmt.Sprintf("font%g/panels=%t/column%d", scale, panels, column), func(t *testing.T) {
 					a, screen := welcomeLayoutFixture(t, scale, true, panels)
 					onNativeUI(t, screen, a, func() { a.chatWidthPctSig.Set(column) })
-					screen.ScrollIntoView("id:welcome-primary")
-					screen.Press("id:welcome-primary")
+					screen.ScrollIntoView("id:welcome-projects >> role:button")
+					screen.Press("id:welcome-projects >> role:button")
 					screen.WaitFor("id:trust-bar", 5*time.Second)
 					for _, height := range []core.Points{640, 520} {
 						t.Run(fmt.Sprintf("height%g", height), func(t *testing.T) {

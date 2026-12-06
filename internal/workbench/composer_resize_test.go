@@ -58,8 +58,8 @@ func TestRootKeepsComposerWhileResizing(t *testing.T) {
 					sessionDraftWrites.Wait()
 				})
 				screen.WaitFor("id:welcome-primary", 5*time.Second)
-				screen.ScrollIntoView("id:welcome-primary")
-				screen.Press("id:welcome-primary")
+				screen.ScrollIntoView("id:welcome-projects >> role:button")
+				screen.Press("id:welcome-projects >> role:button")
 				const input = "id:composer"
 				const draft = "Brouillon sans envoi"
 				screen.WaitFor(input, 5*time.Second)

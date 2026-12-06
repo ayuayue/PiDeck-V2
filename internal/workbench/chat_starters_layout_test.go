@@ -20,8 +20,9 @@ func TestChatStartersKeepScaledLabelsAndDraft(t *testing.T) {
 				t.Run(fmt.Sprintf("font%g/panels=%t/column%d", scale, panels, column), func(t *testing.T) {
 					a, screen := welcomeLayoutFixture(t, scale, true, panels)
 					onNativeUI(t, screen, a, func() { a.chatWidthPctSig.Set(column) })
-					screen.ScrollIntoView("id:welcome-primary")
-					screen.Press("id:welcome-primary")
+					screen.ScrollIntoView("id:welcome-projects >> role:button")
+					screen.Focus("id:welcome-projects >> role:button")
+					screen.Key("return")
 					screen.WaitFor("id:chat-starter-prompts", 5*time.Second)
 					choices := []struct{ id, prompt string }{
 						{"overview", apptext.T("先看看当前目录里有什么，用一句话概括它是做什么的。")},
@@ -63,7 +64,7 @@ func TestChatStartersKeepScaledLabelsAndDraft(t *testing.T) {
 					choice := choices[panelIndex*2+columnIndex]
 					selector := "id:chat-starter-" + choice.id
 					screen.ScrollIntoView(selector)
-					screen.Focus(selector)
+					focusWithTab(t, screen, selector)
 					screen.Key("return")
 					screen.WaitUntil(5*time.Second, func() bool { return screen.Find(input).Text == choice.prompt })
 					screen.WaitForGone("id:chat-starter-overview", 5*time.Second)

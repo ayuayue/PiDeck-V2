@@ -31,14 +31,16 @@ func TestMain(m *testing.M) {
 	nsgotest.Main(m)
 }
 
-// TestWelcome checks the first screen: the wordmark, the rail and the
-// invitation to add a workspace.
+// TestWelcome checks that the launch area presents just the two entry points.
 func TestWelcome(t *testing.T) {
 	t.Setenv("PIDECK_V2_HOME", t.TempDir())
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800))
 	app.WaitFor(`id:welcome-header >> text:"Pinica"`, 5*time.Second)
-	app.Find("text:添加工作区")
-	app.Find("text:导入会话")
+	app.Find(`id:welcome-primary >> text:"新建项目"`)
+	app.Find(`id:welcome-chat >> text:"直接对话"`)
+	if buttons := app.Query("id:welcome >> role:button"); len(buttons) != 2 {
+		t.Fatalf("welcome has %d buttons, want 2", len(buttons))
+	}
 }
 
 // TestWorkspacePicker adds the current folder through the browser and
@@ -56,8 +58,25 @@ func TestWorkspacePicker(t *testing.T) {
 		return []core.Directory{{Name: filepath.Base(dir), Path: dir}}
 	}
 	if nsgotest.Target() == "" {
+		app.WaitFor("id:welcome-primary", 5*time.Second)
 		app.Press("id:welcome-primary")
-		app.WaitFor("text:打开一个会话，或者新建一个。", 5*time.Second)
+		app.WaitFor("id:welcome-projects >> role:button", 5*time.Second)
+		app.Find(`id:welcome-primary >> text:"新建项目"`)
+		picked := make(chan struct{}, 1)
+		app.PickDirectories = func(nsgotest.DirectoryPick) []core.Directory {
+			picked <- struct{}{}
+			return nil
+		}
+		app.Press("id:welcome-primary")
+		app.WaitUntil(5*time.Second, func() bool {
+			select {
+			case <-picked:
+				return true
+			default:
+				return false
+			}
+		})
+		app.Find("id:welcome-projects >> role:button")
 	}
 	// The app's own browser: the palette opens it and the current folder is
 	// chosen through it.
@@ -99,8 +118,8 @@ func TestSessionScreens(t *testing.T) {
 		return []core.Directory{{Name: filepath.Base(dir), Path: dir}}
 	}
 	app.Press("id:welcome-primary")
-	app.WaitFor("text:打开一个会话，或者新建一个。", 10*time.Second)
-	app.Press("id:welcome-primary")
+	app.WaitFor("id:welcome-projects >> role:button", 10*time.Second)
+	app.Press("id:welcome-projects >> role:button")
 	appReady(app)
 	app.Advance(300 * time.Millisecond)
 	shot(app, "06-session")

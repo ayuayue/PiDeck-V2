@@ -120,78 +120,82 @@ func starterPrompts(s *session, editor *core.Ref, column func() core.Length) cor
 		}}
 }
 
-// welcome is the project launchpad when no session is selected.
+// welcome is the launchpad when no session is selected.
 func (a *app) welcome() core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
 		height := core.NewSignal(cx, core.Points(0))
-		width := core.NewSignal(cx, core.Points(0))
-		var projects []*workspace
-		var selected *workspace
-		for _, ws := range a.workspaces.Get() {
-			if ws.Chat {
-				continue
-			}
-			projects = append(projects, ws)
-			if projectWireKey(ws) == a.activeWS.Get() {
-				selected = ws
-			}
-		}
-		if selected == nil && len(projects) > 0 {
-			selected = projects[0]
-		}
-		sub, primary := apptext.T("先添加一个项目文件夹，再开会话。"), apptext.T("添加工作区")
-		start := func() { a.pickNative("workspace") }
-		if selected != nil {
-			sub, primary = apptext.T("打开一个会话，或者新建一个。"), apptext.T("新建会话")
-			start = func() { a.newProjectSession(selected) }
-		}
 		children := []core.Node{
-			core.View{Style: core.Style{Gap: 16}, Children: []core.Node{
-				core.View{TestID: "welcome-header", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16}, Children: []core.Node{
-					a.brandMark(40, "welcome-logo"),
-					core.Text{Content: "Pinica", Role: core.RoleHeader, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-						Style: core.Style{FontSize: 28, LineHeight: 40, FontWeight: ui.Medium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+			core.View{Style: core.Style{Padding: core.All(20), Gap: 22, CornerRadius: 16, BorderWidth: 1},
+				StyleFunc: func() core.Style { return core.Style{Background: colors.Surface(), BorderColor: colors.Border()} },
+				Children: []core.Node{
+					core.View{TestID: "welcome-header", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14}, Children: []core.Node{
+						a.brandMark(56, "welcome-logo"),
+						core.View{Style: core.Style{Gap: 2, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+							core.Text{Content: brandNameDefault, Role: core.RoleHeader, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
+								Style: core.Style{FontSize: 32, LineHeight: 40, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
+							core.Text{Content: apptext.T("本地 Agent 工作台"),
+								Style: core.Style{FontSize: 14, LineHeight: 20}, StyleFunc: ui.Colored(colors.Muted)},
+						}},
+					}},
+					core.View{TestID: "welcome-actions", Style: core.Style{Gap: 8}, Children: []core.Node{
+						welcomeAction(cx, "welcome-primary", lucide.FolderPlus, apptext.T("新建项目"),
+							apptext.T("选择一个本机文件夹作为项目。"), true, func() { a.pickNative("workspace") }),
+						welcomeAction(cx, "welcome-chat", lucide.MessageSquare, apptext.T("直接对话"),
+							apptext.T("不绑定项目，直接开始会话。"), false, func() { a.openChat() }),
+					}},
 				}},
-				core.Text{Content: sub, Style: core.Style{FontSize: 14, LineHeight: 22}, StyleFunc: ui.Colored(colors.Muted)},
-				core.View{TestID: "welcome-actions", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 4}, Children: []core.Node{
-					viewkit.WrappingButton(ui.Button{Text: primary, Variant: ui.ButtonPrimary, TestID: "welcome-primary", OnPress: start,
-						Style: core.Style{MinHeight: core.Pt(viewkit.PanelControlSize), MaxWidth: core.Pct(100), CornerRadius: 8}, TextStyle: core.Style{FontSize: 14, LineHeight: viewkit.PanelLineHeight}}),
-					viewkit.WrappingButton(ui.Button{Text: apptext.T("直接对话"), Variant: ui.ButtonGhost, TestID: "welcome-chat", OnPress: func() { a.openChat() },
-						Style: core.Style{MinHeight: core.Pt(viewkit.PanelControlSize), MaxWidth: core.Pct(100), CornerRadius: 8}, TextStyle: core.Style{FontSize: 14, LineHeight: viewkit.PanelLineHeight}}),
-					viewkit.WrappingButton(ui.Button{Text: apptext.T("导入会话"), Variant: ui.ButtonGhost, TestID: "welcome-secondary", OnPress: func() { a.openImportDialog() },
-						Style: core.Style{MinHeight: core.Pt(viewkit.PanelControlSize), MaxWidth: core.Pct(100), CornerRadius: 8}, TextStyle: core.Style{FontSize: 14, LineHeight: viewkit.PanelLineHeight}}),
-				}},
-			}},
+		}
+		var projects []core.Node
+		for _, ws := range a.workspaces.Get() {
+			if !ws.Chat {
+				projects = append(projects, a.welcomeProject(ws))
+			}
 		}
 		if len(projects) > 0 {
-			var rows []core.Node
-			for _, ws := range projects {
-				rows = append(rows, a.welcomeProject(ws))
-			}
-			children = append(children, core.View{TestID: "welcome-projects", Style: core.Style{Gap: 8}, Children: []core.Node{
-				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-					core.Text{Content: apptext.T("项目"), Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, FontWeight: ui.Medium, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)},
-					viewkit.WrappingButton(ui.Button{Text: apptext.T("添加工作区"), Icon: lucide.FolderPlus, Variant: ui.ButtonGhost,
-						TestID: "welcome-add-project", Style: core.Style{MinHeight: core.Pt(viewkit.PanelControlSize), MaxWidth: core.Pct(100), CornerRadius: 8},
-						TextStyle: core.Style{FontSize: 14, LineHeight: viewkit.PanelLineHeight}, OnPress: func() { a.pickNative("workspace") }}),
-				}},
-				core.View{Style: core.Style{Gap: 4}, Children: rows},
+			children = append(children, core.View{TestID: "welcome-projects", Style: core.Style{Gap: 6}, Children: []core.Node{
+				core.Text{Content: apptext.T("项目"), Role: core.RoleHeader,
+					Style: core.Style{FontSize: 14, LineHeight: 20, FontWeight: ui.Semibold, Padding: core.Symmetric(0, 12)}, StyleFunc: ui.Colored(colors.Muted)},
+				core.View{Children: projects},
 			}})
 		}
-		return core.Scroll{TestID: "welcome", OnLayout: func(b core.Bounds) {
-			height.Set(b.Size.Height)
-			width.Set(b.Size.Width)
-		},
+		return core.Scroll{TestID: "welcome", OnLayout: func(b core.Bounds) { height.Set(b.Size.Height) },
 			Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			StyleFunc: func() core.Style { return core.Style{Background: ui.Mix(colors.Surface(), colors.Inset(), 0.45)} }, Children: []core.Node{
-				core.View{Style: core.Style{AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.Symmetric(24, chatSidePadding)},
-					StyleFunc: func() core.Style { return core.Style{MinHeight: core.Pt(height.Get())} }, Children: []core.Node{
-						core.View{TestID: "welcome-column", Style: core.Style{Width: core.Pct(100), MinWidth: core.Pt(0), Gap: 32},
-							StyleFunc: func() core.Style { return core.Style{MaxWidth: a.chatColumnWidth(width.Get())} }, Children: children},
+				core.View{Style: core.Style{AlignItems: core.AlignCenter},
+					StyleFunc: func() core.Style {
+						return core.Style{Padding: core.Edges{Top: min(112, max(24, height.Get()*0.14)), Bottom: 24, Left: chatSidePadding, Right: chatSidePadding}}
+					}, Children: []core.Node{
+						core.View{TestID: "welcome-column", Style: core.Style{Width: core.Pct(100), MaxWidth: core.Pt(680), MinWidth: core.Pt(0), Gap: 24}, Children: children},
 					}},
 			}}
 	})
+}
+
+func welcomeAction(cx *core.Scope, id string, icon func() *core.SVG, title, detail string, primary bool, press func()) core.Node {
+	colors := ui.ColorsOf(cx)
+	iconColor := colors.Muted
+	if primary {
+		iconColor = colors.Accent
+	}
+	return base.Button{TestID: id, Label: title, Hint: detail, OnPress: func(core.PressEvent) { press() },
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12,
+			MinHeight: core.Pt(68), MinWidth: core.Pt(0), Padding: core.Symmetric(10, 12), CornerRadius: 10},
+		StyleFunc: func() core.Style {
+			background := colors.Inset()
+			if primary {
+				background = ui.Mix(background, colors.Accent(), 0.08)
+			}
+			return core.Style{Background: background, Hover: &core.Style{Background: colors.Hover()},
+				Active: &core.Style{Background: colors.Pressed()}, FocusVisible: ui.FocusRing(cx, -2)}
+		}, Children: []core.Node{
+			ui.Icon(icon, 20, iconColor),
+			core.View{Style: core.Style{Gap: 2, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.Text{Content: title, Style: core.Style{FontSize: 15, LineHeight: 22, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{Content: detail, Style: core.Style{FontSize: 13, LineHeight: 19}, StyleFunc: ui.Colored(colors.Muted)},
+			}},
+			ui.Icon(lucide.ChevronRight, 16, colors.Muted),
+		}}
 }
 
 func (a *app) welcomeProject(ws *workspace) core.Node {

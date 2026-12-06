@@ -627,7 +627,7 @@ func TestPluginHookCommand(t *testing.T) {
 	app.Press("id:pane-tab-close-settings")
 	app.WaitForGone("id:settings-tab-addons", 5*time.Second)
 	// Opening the first session runs the hook, which toggles the sidebar off.
-	app.Press("id:welcome-primary")
+	app.Press("id:welcome-projects >> role:button")
 	app.WaitForGone("id:sidebar-panel", 5*time.Second)
 	app.Key("mod+b")
 	app.WaitFor("id:sidebar-panel", 5*time.Second)
@@ -705,7 +705,7 @@ func TestPluginHookSessionCreated(t *testing.T) {
 	app.Press("id:pane-tab-close-settings")
 	app.WaitForGone("id:settings-tab-addons", 5*time.Second)
 	// Making the first session runs the hook, which toggles the sidebar off.
-	app.Press("id:welcome-primary")
+	app.Press("id:welcome-projects >> role:button")
 	app.WaitForGone("id:sidebar-panel", 5*time.Second)
 }
 

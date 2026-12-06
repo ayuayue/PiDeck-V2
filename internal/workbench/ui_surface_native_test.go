@@ -20,9 +20,12 @@ func TestNativeHomeScreen(t *testing.T) {
 	if nsgotest.Target() == "" {
 		t.Skip("native screenshot fixture")
 	}
-	_, screen := startNativeSettingsApp(t)
+	built, screen := startNativeSettingsApp(t)
 	screen.WaitFor("id:welcome-primary", 10*time.Second)
 	shot(screen, "comparison/home")
+	onNativeUI(t, screen, built, func() { built.setTheme("dark") })
+	screen.Resize(960, 640)
+	shot(screen, "comparison/home-dark-narrow")
 }
 
 func TestNativeChatDrawerScreens(t *testing.T) {

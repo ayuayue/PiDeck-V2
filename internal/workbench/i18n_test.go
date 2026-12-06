@@ -129,7 +129,7 @@ func TestMainUILabels(t *testing.T) {
 		"概览", "文件", "没有打开的会话", "刷新文件", "显示隐藏文件",
 		"先打开一个工作区", "目录为空", "模型", "思考", "会话 ID", "上下文",
 		"输入", "输出", "缓存读", "费用", "工具调用", "导出 HTML", "终端",
-		"先添加一个项目文件夹，再开会话。", "打开一个会话，或者新建一个。",
+		"本地 Agent 工作台", "新建项目", "直接对话", "选择一个本机文件夹作为项目。", "不绑定项目，直接开始会话。",
 		"添加工作区", "导入会话", "运行中：回车插入引导，或点停止",
 		"正在启动 pi…", "给 pi 发消息…", "看看这个项目", "跑一遍测试",
 		"解释一处代码", "修一个小问题", "在 %s 里做点什么", "开始新的会话",
@@ -159,6 +159,7 @@ func TestMainLanguageSwitch(t *testing.T) {
 	t.Setenv("PIDECK_V2_HOME", t.TempDir())
 	t.Cleanup(func() { apptext.SetLanguage(apptext.LangZhCN) })
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800))
+	app.WaitFor("label:设置", 5*time.Second)
 	app.Press("label:设置")
 	app.Press("id:settings-tab-general")
 	app.Press("id:language-select")
@@ -166,7 +167,7 @@ func TestMainLanguageSwitch(t *testing.T) {
 	app.WaitUntil(5*time.Second, func() bool { return len(app.Query("text:Interface")) > 0 })
 	app.Key("escape")
 	app.WaitUntil(5*time.Second, func() bool { return len(app.Query("text:Projects")) > 0 })
-	app.WaitUntil(5*time.Second, func() bool { return len(app.Query("text:Add workspace")) > 0 })
+	app.WaitUntil(5*time.Second, func() bool { return len(app.Query(`id:welcome-primary >> text:"New project"`)) > 0 })
 }
 
 func TestLocalizedSettingsSearch(t *testing.T) {

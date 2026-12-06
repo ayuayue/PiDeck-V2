@@ -70,10 +70,10 @@ func openApp(t *testing.T, dir string, width, height core.Points) *nsgotest.App 
 		time.Sleep(50 * time.Millisecond)
 	}
 	waitApp(app, "text:note.txt", 30*time.Second)
-	pressUntil(app, "text:选择这个文件夹", "text:打开一个会话，或者新建一个。", 15*time.Second)
-	waitApp(app, "text:打开一个会话，或者新建一个。", 30*time.Second)
-	// With a project in place the welcome's main action opens a session.
-	pressUntil(app, "id:welcome-primary", "id:composer", 30*time.Second)
+	const project = "id:welcome-projects >> role:button"
+	pressUntil(app, "text:选择这个文件夹", project, 15*time.Second)
+	waitApp(app, project, 30*time.Second)
+	pressUntil(app, project, "id:composer", 30*time.Second)
 	waitApp(app, "id:composer", 30*time.Second)
 	// A folder added at runtime starts untrusted; tests trust it once. A
 	// press can land before the bar settles, so try a few times.

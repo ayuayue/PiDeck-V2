@@ -20,7 +20,9 @@ func TestOverviewKeepsScaledHeadingsAndActionsReachable(t *testing.T) {
 		for _, width := range []core.Points{260, 316, 460} {
 			t.Run(fmt.Sprintf("font%g/width%g", scale, width), func(t *testing.T) {
 				a, screen := welcomeLayoutFixture(t, scale, true, true)
-				screen.Press("id:welcome-primary")
+				screen.ScrollIntoView("id:welcome-projects >> role:button")
+				screen.Focus("id:welcome-projects >> role:button")
+				screen.Key("return")
 				screen.WaitFor("id:overview-scroll", 5*time.Second)
 				var s *session
 				onNativeUI(t, screen, a, func() {
@@ -56,7 +58,7 @@ func TestOverviewKeepsScaledHeadingsAndActionsReachable(t *testing.T) {
 					selector := "id:" + control.id
 					screen.ScrollIntoView(selector)
 					overviewHeadingActionFits(t, screen.FindMounted(selector), viewport)
-					screen.Focus(selector)
+					focusWithTab(t, screen, selector)
 					screen.Key("return")
 					onNativeUI(t, screen, a, func() {
 						if !a.panelOpen(s, control.kind, false) {

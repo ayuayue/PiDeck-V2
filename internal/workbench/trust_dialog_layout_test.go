@@ -22,8 +22,8 @@ func TestTrustDialogKeepsPendingProjectAndScaledActions(t *testing.T) {
 			t.Run(fmt.Sprintf("font%g/height%g", scale, height), func(t *testing.T) {
 				a, screen := welcomeLayoutFixture(t, scale, true, true)
 				screen.Resize(960, height)
-				screen.ScrollIntoView("id:welcome-primary")
-				screen.Press("id:welcome-primary")
+				screen.ScrollIntoView("id:welcome-projects >> role:button")
+				screen.Press("id:welcome-projects >> role:button")
 				const input = "id:composer"
 				const draft = "Brouillon sans autorisation"
 				screen.ScrollIntoView(input)

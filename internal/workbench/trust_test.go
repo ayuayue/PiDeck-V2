@@ -42,6 +42,7 @@ func TestTrustGate(t *testing.T) {
 	}
 	t.Setenv("PIDECK_V2_HOME", home)
 	app := nsgotest.Start(t, Root, nsgotest.Size(1280, 860))
+	app.WaitFor("id:rail-palette", 5*time.Second)
 	app.Press("id:rail-palette")
 	app.Press("text:浏览文件夹添加工作区")
 	app.WaitFor("text:选择这个文件夹", 5*time.Second)
@@ -54,8 +55,8 @@ func TestTrustGate(t *testing.T) {
 	}
 	app.WaitFor("text:note.txt", 15*time.Second)
 	app.Press("text:选择这个文件夹")
-	app.WaitFor("text:打开一个会话，或者新建一个。", 5*time.Second)
-	app.Press("id:welcome-primary")
+	app.WaitFor("id:welcome-projects >> role:button", 5*time.Second)
+	app.Press("id:welcome-projects >> role:button")
 	app.WaitFor("id:composer", 10*time.Second)
 	app.WaitFor("id:trust-bar", 5*time.Second)
 

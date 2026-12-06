@@ -4,11 +4,9 @@
 
 ## 欢迎页
 
-未选择会话时显示品牌、开始提示和主要操作。有项目时展示已添加的真实项目名称和路径；点击项目行直接通过 `newProjectSession` 创建并选中该项目的新会话。顶部“新建会话”优先使用当前项目，其次使用列表中的第一个项目。内置的直接对话目录不计入项目列表；没有项目时，主要操作打开已有的文件夹选择流程。
+未选择会话时，首页在同一面板中显示品牌和两个入口：「新建项目」始终打开本机文件夹选择器，「直接对话」不绑定项目。会话导入仍可通过命令面板或项目菜单打开，不再占用首页。
 
-欢迎引导页沿用新会话页的纸面背景、40 点品牌标记与 28 点标题。主操作保留一个明确的主要按钮，其余入口使用无描边文字按钮；所有入口采用 32 点高度、14 点文字和 4 点间距，不再叠加额外的横向按钮内边距。项目列表移除整块卡片边框，使用 56 点的轻量行，保留项目名、路径、悬停和键盘聚焦反馈。
-
-“直接对话”“导入会话”“添加工作区”继续调用已有应用功能。列表按应用已有的项目顺序显示，不声称是最近使用顺序。内容与新会话页共用会话列宽设置和窄窗口宽度回退，内容较多或窗口较小时可以滚动，操作区自动换行。
+已有项目列在面板下方，显示名称和路径。点击项目行会在该项目中创建会话；内置对话目录不计入项目列表。操作行支持键盘聚焦，窄窗口下说明可换行，整页可滚动。首页宽度独立于对话阅读宽度设置。
 
 ## 新会话页
 
@@ -23,7 +21,7 @@
 在仓库根目录运行：
 
 ```powershell
-go test ./internal/workbench -run '^(TestWelcome|TestWorkspacePicker|TestWelcomeProjectStartsRealSession|TestWelcomeDoesNotCountChatAsProject|TestChatStartKeepsComposerAcrossFirstTurn|TestChatColumnFillsTheChatAreaAtFullWidth|TestChatDesignCustomFontWins)$' -count=1
+go tool nsgo test ./internal/workbench -run '^(TestWelcome.*|TestWorkspacePicker|TestChatStartKeepsComposerAcrossFirstTurn|TestChatColumnFillsTheChatAreaAtFullWidth|TestChatDesignCustomFontWins)$' -- -count=1
 ```
 
 测试覆盖实际项目入口、直接对话目录排除、键盘操作、初始输入布局、首条消息后的编辑器与草稿保留、暗色法语窄窗口和用户字体。无需启动真实模型服务。

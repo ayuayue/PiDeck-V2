@@ -55,12 +55,12 @@ func TestWelcomeDoesNotCountChatAsProject(t *testing.T) {
 		a.activeWS.Set(original.WS)
 	})
 	screen.WaitFor("id:welcome-primary", 5*time.Second)
-	screen.WaitFor("text:先添加一个项目文件夹，再开会话。", 5*time.Second)
+	screen.WaitFor(`id:welcome-primary >> text:"新建项目"`, 5*time.Second)
 	screen.WaitForGone("id:welcome-projects", 5*time.Second)
 	screen.Resize(760, 620)
 	screen.WaitFor("id:welcome", 5*time.Second)
 	viewport := screen.Find("id:welcome").Bounds()
-	for _, id := range []string{"welcome-primary", "welcome-chat", "welcome-secondary"} {
+	for _, id := range []string{"welcome-primary", "welcome-chat"} {
 		button := screen.Find("id:" + id).Bounds()
 		if button.Origin.X < viewport.Origin.X || button.Origin.X+button.Size.Width > viewport.Origin.X+viewport.Size.Width {
 			t.Errorf("%s %v overflows the welcome surface %v", id, button, viewport)

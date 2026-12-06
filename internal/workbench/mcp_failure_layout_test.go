@@ -28,7 +28,8 @@ func TestMCPAddFailureKeepsScaledDraftAndRetryReachable(t *testing.T) {
 					t.Setenv("PATH", filepath.Join(os.Getenv("SystemRoot"), "System32"))
 				}
 				screen.Resize(960, height)
-				screen.Press("id:welcome-primary")
+				screen.ScrollIntoView("id:welcome-projects >> role:button")
+				screen.Press("id:welcome-projects >> role:button")
 				const name = "recovery-server"
 				const url = "https://fixture.invalid/mcp"
 				const description = "Preserve the MCP draft"
