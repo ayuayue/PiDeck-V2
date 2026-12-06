@@ -18,6 +18,7 @@ type continuationCodexRuntime struct {
 	binding    continuationNativeBinding
 	source     continuationSourceFiles
 	plan       *continuationCodexPlan
+	startToken continuationSwitchToken
 	readyToken continuationSwitchToken
 
 	activityMu sync.Mutex
@@ -53,7 +54,7 @@ func (st *store) startContinuationCodex(ctx context.Context, token continuationS
 	if err != nil {
 		return nil, c, err
 	}
-	run = &continuationCodexRuntime{store: st, client: client, lease: lease, source: source, plan: plan}
+	run = &continuationCodexRuntime{store: st, client: client, lease: lease, source: source, plan: plan, startToken: token}
 	// Even failed startup returns its handle. Never free the source/native
 	// lease on a stop timeout, and never silently create a replacement thread.
 	defer func() {
