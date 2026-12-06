@@ -1,0 +1,272 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index 07a22413d1e4ac1385a5e5f27727dee25f0ba574..afd16337604b08abb5349ebb64288a24148e1182 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -494,4 +494 @@ export class AgentSessionRuntime {
+-			this._disposePromise = this._teardownPromise.then(async () => {
+-				await services.modelRuntime.settleModelRefreshes();
+-				await services.modelRuntime.settleCredentialWrites();
+-			});
++			this._disposePromise = this.settleDisposal(this._teardownPromise, services);
+@@ -512,0 +510,20 @@ export class AgentSessionRuntime {
++	private async settleDisposal(teardown: Promise<void>, services: AgentSessionServices): Promise<void> {
++		let failed = false;
++		let failure: unknown;
++		for (const settle of [
++			() => teardown,
++			() => services.modelRuntime.settleModelRefreshes(),
++			() => services.modelRuntime.settleCredentialWrites(),
++		]) {
++			try {
++				await settle();
++			} catch (error) {
++				if (!failed) {
++					failed = true;
++					failure = error;
++				}
++			}
++		}
++		if (failed) throw failure;
++	}
++
+@@ -519,3 +536 @@ export class AgentSessionRuntime {
+-			await this.teardownSession(session, work, "quit");
+-			await services.modelRuntime.settleModelRefreshes();
+-			await services.modelRuntime.settleCredentialWrites();
++			await this.settleDisposal(this.teardownSession(session, work, "quit"), services);
+diff --git a/packages/coding-agent/test/agent-session-runtime-disposal-failure-work.test.ts b/packages/coding-agent/test/agent-session-runtime-disposal-failure-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd15b11814408cdefb70198caa11e29dbbbbfabd
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-runtime-disposal-failure-work.test.ts
+@@ -0,0 +1,230 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { ModelConfig } from "../src/core/model-config.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("AgentSessionRuntime disposal settlement after teardown failure", () => {
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	const cleanups: Array<() => void> = [];
++
++	function gate() {
++		const deferred = Promise.withResolvers<void>();
++		gates.push(deferred);
++		return deferred;
++	}
++
++	afterEach(async () => {
++		for (const deferred of gates.splice(0)) deferred.resolve();
++		await Promise.allSettled(operations.splice(0));
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createHost() {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-dispose-failure-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const storage = AuthStorage.inMemory({ faux: { type: "api_key", key: "test-key" } });
++		const modelRuntime = await ModelRuntime.create({
++			credentials: storage,
++			modelsPath: null,
++			modelsStore: new InMemoryModelsStore(),
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(fauxProvider({ models: [{ id: "test" }] }).provider);
++		await modelRuntime.refresh({ allowNetwork: false });
++		await modelRuntime.settleCredentialWrites();
++		const model = modelRuntime.getModel("faux", "test")!;
++		const settingsManager = SettingsManager.inMemory();
++		const resourceLoader = createTestResourceLoader();
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			settingsManager,
++			resourceLoader,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		const createRuntime = vi.fn(async () => {
++			throw new Error("Unexpected replacement factory call");
++		});
++		const host = new AgentSessionRuntime(
++			session,
++			{ cwd, agentDir: cwd, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
++			createRuntime,
++		);
++		return { host, session, modelRuntime, storage, createRuntime };
++	}
++
++	for (const failedReplacement of [false, true]) {
++		it.each(["abort", "invalidate", "dispose"] as const)(
++			`settles pending refreshes and writes after %s failure with failedReplacement=${failedReplacement}`,
++			async (stage) => {
++				const { host, session, modelRuntime, storage, createRuntime } = await createHost();
++				const source = readFileSync(session.sessionFile!, "utf8");
++				const unrelated = host.sessionWork.registerOwner("unrelated-notification", "managed").begin("notification");
++				cleanups.push(() => unrelated.finish());
++				const releaseRefresh = gate();
++				const releaseWrite = gate();
++				const writeEntered = gate();
++				const load = ModelConfig.load.bind(ModelConfig);
++				vi.spyOn(ModelConfig, "load").mockImplementationOnce(async (path) => {
++					await releaseRefresh.promise;
++					return load(path);
++				});
++				const refresh = modelRuntime.refresh({ allowNetwork: false });
++				operations.push(refresh);
++				const remove = storage.delete.bind(storage);
++				vi.spyOn(storage, "delete").mockImplementationOnce(async (providerId, options) => {
++					writeEntered.resolve();
++					await releaseWrite.promise;
++					await remove(providerId, options);
++				});
++				const logout = modelRuntime.logout("faux");
++				operations.push(logout);
++				await writeEntered.promise;
++				const failure = new Error(`${stage} teardown failed`);
++				const abort = vi.spyOn(session, "abort");
++				const dispose = vi.spyOn(session, "dispose");
++				const invalidate = vi.fn(() => {
++					if (stage === "invalidate") throw failure;
++				});
++				host.setBeforeSessionInvalidate(invalidate);
++				if (stage === "abort") abort.mockRejectedValueOnce(failure);
++				if (stage === "dispose")
++					dispose.mockImplementationOnce(() => {
++						throw failure;
++					});
++				const settleRefreshes = vi.spyOn(modelRuntime, "settleModelRefreshes");
++				const settleWrites = vi.spyOn(modelRuntime, "settleCredentialWrites");
++				if (failedReplacement) await expect(host.newSession()).rejects.toBe(failure);
++				let finished = false;
++				const closing = host.dispose();
++				const observed = closing.then(
++					() => {
++						finished = true;
++						return undefined;
++					},
++					(error: unknown) => {
++						finished = true;
++						return error;
++					},
++				);
++				operations.push(observed);
++				expect(host.dispose()).toBe(closing);
++				await new Promise<void>((resolve) => setImmediate(resolve));
++				expect(finished).toBe(false);
++				expect(settleRefreshes).toHaveBeenCalledTimes(1);
++				expect(settleWrites).not.toHaveBeenCalled();
++				expect(host.sessionWork.snapshot()).toMatchObject({
++					closed: true,
++					continuation: failedReplacement ? 0 : 1,
++					notification: 1,
++					backgroundKnown: false,
++				});
++				releaseRefresh.resolve();
++				await refresh;
++				await new Promise<void>((resolve) => setImmediate(resolve));
++				expect(settleWrites).toHaveBeenCalledTimes(1);
++				expect(finished).toBe(false);
++				releaseWrite.resolve();
++				expect(await observed).toBe(failure);
++				await logout;
++				expect(await storage.read("faux")).toBeUndefined();
++				expect(host.dispose()).toBe(closing);
++				expect(abort).toHaveBeenCalledTimes(1);
++				expect(invalidate).toHaveBeenCalledTimes(stage === "abort" ? 0 : 1);
++				expect(dispose).toHaveBeenCalledTimes(stage === "dispose" ? 1 : 0);
++				expect(createRuntime).not.toHaveBeenCalled();
++				expect(host.sessionWork.snapshot()).toMatchObject({
++					closed: true,
++					continuation: 0,
++					notification: 1,
++					backgroundKnown: false,
++				});
++				expect(readFileSync(session.sessionFile!, "utf8")).toBe(source);
++				unrelated.finish();
++			},
++		);
++	}
++	it.each(["teardown", "undefined-teardown", "refresh", "credentials"] as const)(
++		"waits through later settlement failures while preserving the first %s error",
++		async (stage) => {
++			const { host, session, modelRuntime } = await createHost();
++			const failure = new Error("original disposal failure");
++			const refreshFailure = new Error("refresh settlement failed");
++			const credentialsFailure = new Error("credential settlement failed");
++			if (stage === "teardown") vi.spyOn(session, "abort").mockRejectedValueOnce(failure);
++			if (stage === "undefined-teardown") vi.spyOn(session, "abort").mockRejectedValueOnce(undefined);
++			const phases: string[] = [];
++			const refreshes = vi.spyOn(modelRuntime, "settleModelRefreshes").mockImplementation(async () => {
++				phases.push("refresh");
++				if (stage !== "credentials") throw refreshFailure;
++			});
++			const release = gate();
++			const credentials = vi.spyOn(modelRuntime, "settleCredentialWrites").mockImplementation(async () => {
++				phases.push("credentials");
++				await release.promise;
++				throw credentialsFailure;
++			});
++			let finished = false;
++			const closing = host.dispose();
++			const observed = closing.then(
++				() => {
++					finished = true;
++					return { kind: "success" } as const;
++				},
++				(error: unknown) => {
++					finished = true;
++					return { kind: "failure", error } as const;
++				},
++			);
++			operations.push(observed);
++			await new Promise<void>((resolve) => setImmediate(resolve));
++			expect(finished).toBe(false);
++			expect(phases).toEqual(["refresh", "credentials"]);
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 1, backgroundKnown: false });
++			release.resolve();
++			const result = await observed;
++			expect(result.kind).toBe("failure");
++			if (result.kind !== "failure") throw new Error("Disposal unexpectedly succeeded");
++			const expected =
++				stage === "teardown"
++					? failure
++					: stage === "undefined-teardown"
++						? undefined
++						: stage === "refresh"
++							? refreshFailure
++							: credentialsFailure;
++			expect(result.error).toBe(expected);
++			expect(host.dispose()).toBe(closing);
++			expect(refreshes).toHaveBeenCalledTimes(1);
++			expect(credentials).toHaveBeenCalledTimes(1);
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, backgroundKnown: false });
++		},
++	);
++});
