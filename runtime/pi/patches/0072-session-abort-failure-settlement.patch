@@ -1,0 +1,301 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index fc90845f8db5b7799327e33e822f4ef141d9a540..ab86902cd23ffb4b69db1a079151578477c08874 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -3027,6 +3027,27 @@ export class AgentSession {
+-		this.abortRetry();
+-		this.abortCompaction();
+-		this.abortBranchSummary();
+-		if (this._isBeforeSettle) this._abortDuringBeforeSettle = true;
+-		this.agent.abort();
+-		await this.waitForIdle();
++		let failed = false;
++		let failure: unknown;
++		for (const abort of [
++			() => this.abortRetry(),
++			() => this.abortCompaction(),
++			() => this.abortBranchSummary(),
++			() => {
++				if (this._isBeforeSettle) this._abortDuringBeforeSettle = true;
++				this.agent.abort();
++			},
++		]) {
++			try {
++				abort();
++			} catch (error) {
++				if (!failed) {
++					failed = true;
++					failure = error;
++				}
++			}
++		}
++		// Cancellation failures must not let callers retire a session before its active operation exits.
++		try {
++			await this.waitForIdle();
++		} catch (error) {
++			if (!failed) throw error;
++		}
++		if (failed) throw failure;
+diff --git a/packages/coding-agent/test/agent-session-abort-settlement-work.test.ts b/packages/coding-agent/test/agent-session-abort-settlement-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7e6b5ea50f14d29e17c6a5e7861c13131ead4ad
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-abort-settlement-work.test.ts
+@@ -0,0 +1,257 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("AgentSession abort settlement after cancellation failure", () => {
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	const cleanups: Array<() => void> = [];
++
++	function gate() {
++		const deferred = Promise.withResolvers<void>();
++		gates.push(deferred);
++		return deferred;
++	}
++
++	afterEach(async () => {
++		for (const deferred of gates.splice(0)) deferred.resolve();
++		await Promise.allSettled(operations.splice(0));
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-abort-settlement-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		const runtime = createExtensionRuntime();
++		const extension = await loadExtensionFromFactory(factory, cwd, createEventBus(), runtime);
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory({ retry: { enabled: false } }),
++			resourceLoader: createTestResourceLoader({
++				extensionsResult: { extensions: [extension], errors: [], runtime },
++			}),
++		});
++		cleanups.push(() => session.dispose());
++		session.settingsManager.applyOverrides({ compaction: { keepRecentTokens: 1, reserveTokens: 100 } });
++		const ids: string[] = [];
++		for (const text of ["first", "second"]) {
++			ids.push(session.sessionManager.appendMessage({ role: "user", content: text, timestamp: 1 }));
++			ids.push(
++				session.sessionManager.appendMessage({
++					...fauxAssistantMessage(`${text} response`),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				}),
++			);
++		}
++		session.refreshContext();
++		return { session, ids, cwd };
++	}
++
++	it.each(["retry", "compaction", "tree", "agent", "none"] as const)(
++		"attempts every synchronous cancellation and waits for idle when %s fails",
++		async (stage) => {
++			const { session } = await createSession();
++			const source = readFileSync(session.sessionFile!, "utf8");
++			const failure = new Error("abort failed");
++			const order: string[] = [];
++			const cancel = (name: string) => () => {
++				order.push(name);
++				if (name === stage) throw failure;
++			};
++			vi.spyOn(session, "abortRetry").mockImplementation(cancel("retry"));
++			vi.spyOn(session, "abortCompaction").mockImplementation(cancel("compaction"));
++			vi.spyOn(session, "abortBranchSummary").mockImplementation(cancel("tree"));
++			vi.spyOn(session.agent, "abort").mockImplementation(cancel("agent"));
++			const release = gate();
++			const wait = vi.spyOn(session, "waitForIdle").mockImplementation(async () => {
++				order.push("idle");
++				await release.promise;
++			});
++			let finished = false;
++			const observed = session
++				.abort()
++				.then(
++					() => ({ kind: "success" }) as const,
++					(error: unknown) => ({ kind: "failure", error }) as const,
++				)
++				.finally(() => {
++					finished = true;
++				});
++			operations.push(observed);
++			expect(order).toEqual(["retry", "compaction", "tree", "agent", "idle"]);
++			await new Promise<void>((resolve) => setImmediate(resolve));
++			expect(finished).toBe(false);
++			release.resolve();
++			const result = await observed;
++			if (stage === "none") expect(result.kind).toBe("success");
++			else {
++				if (result.kind !== "failure") throw new Error("Abort unexpectedly succeeded");
++				expect(result.error).toBe(failure);
++			}
++			expect(wait).toHaveBeenCalledTimes(1);
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(source);
++		},
++	);
++
++	it.each(["first", "undefined-first", "idle"] as const)(
++		"preserves the first failure including %s when later cancellations or idle waiting fail",
++		async (stage) => {
++			const { session } = await createSession();
++			const failure = stage === "undefined-first" ? undefined : new Error("first cancellation failed");
++			const idleFailure = new Error("idle waiting failed");
++			if (stage !== "idle") {
++				vi.spyOn(session, "abortRetry").mockImplementation(() => {
++					throw failure;
++				});
++				vi.spyOn(session, "abortCompaction").mockImplementation(() => {
++					throw new Error("later cancellation failed");
++				});
++			}
++			const tree = vi.spyOn(session, "abortBranchSummary");
++			const agent = vi.spyOn(session.agent, "abort");
++			const wait = vi.spyOn(session, "waitForIdle").mockRejectedValueOnce(idleFailure);
++			await expect(session.abort()).rejects.toBe(stage === "idle" ? idleFailure : failure);
++			expect(tree).toHaveBeenCalledTimes(1);
++			expect(agent).toHaveBeenCalledTimes(1);
++			expect(wait).toHaveBeenCalledTimes(1);
++		},
++	);
++
++	it.each(["compaction", "tree", "host-compaction"] as const)(
++		"waits for accepted %s to exit after cancellation throws",
++		async (mode) => {
++			const entered = gate();
++			const release = gate();
++			let signal: AbortSignal | undefined;
++			const { session, ids, cwd } = await createSession((pi) => {
++				if (mode === "tree")
++					pi.on("session_before_tree", async (event) => {
++						signal = event.signal;
++						entered.resolve();
++						await release.promise;
++						return { summary: { summary: "late summary" } };
++					});
++				else
++					pi.on("session_before_compact", async (event) => {
++						signal = event.signal;
++						entered.resolve();
++						await release.promise;
++						return {
++							compaction: {
++								summary: "late summary",
++								firstKeptEntryId: event.preparation.firstKeptEntryId,
++								tokensBefore: event.preparation.tokensBefore,
++							},
++						};
++					});
++			});
++			const source = readFileSync(session.sessionFile!, "utf8");
++			const leaf = session.sessionManager.getLeafId();
++			const unrelated = session.sessionWork.registerOwner("unrelated", "managed").begin("notification");
++			cleanups.push(() => unrelated.finish());
++			const running = (mode === "tree" ? session.navigateTree(ids[1], { summarize: true }) : session.compact()).then(
++				(value) => ({ kind: "success", value }) as const,
++				(error: unknown) => ({ kind: "failure", error }) as const,
++			);
++			operations.push(running);
++			await entered.promise;
++			const failure = new Error("retry cancellation failed");
++			vi.spyOn(session, "abortRetry").mockImplementationOnce(() => {
++				throw failure;
++			});
++			const factory = vi.fn(async () => {
++				throw new Error("Unexpected replacement");
++			});
++			const host =
++				mode === "host-compaction"
++					? new AgentSessionRuntime(
++							session,
++							{
++								cwd,
++								agentDir: cwd,
++								modelRuntime: session.modelRuntime,
++								settingsManager: session.settingsManager,
++								resourceLoader: session.resourceLoader,
++								diagnostics: [],
++							},
++							factory,
++						)
++					: undefined;
++			if (!host) session.sessionWork.close();
++			let finished = false;
++			const closing = host ? host.dispose() : session.abort();
++			const observed = closing
++				.then(
++					() => ({ kind: "success" }) as const,
++					(error: unknown) => ({ kind: "failure", error }) as const,
++				)
++				.finally(() => {
++					finished = true;
++				});
++			operations.push(observed);
++			await new Promise<void>((resolve) => setImmediate(resolve));
++			expect(signal?.aborted).toBe(true);
++			expect(finished).toBe(false);
++			expect(session.sessionWork.snapshot()).toMatchObject({
++				closed: true,
++				task: 3,
++				continuation: host ? 1 : 0,
++				notification: 1,
++				backgroundKnown: false,
++			});
++			release.resolve();
++			await running;
++			const result = await observed;
++			if (result.kind !== "failure") throw new Error("Abort unexpectedly succeeded");
++			expect(result.error).toBe(failure);
++			expect(session.isIdle).toBe(true);
++			expect(session.sessionWork.snapshot()).toMatchObject({
++				task: 0,
++				continuation: 0,
++				notification: 1,
++				backgroundKnown: false,
++			});
++			expect(session.sessionManager.getLeafId()).toBe(leaf);
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(source);
++			expect(factory).not.toHaveBeenCalled();
++			if (host) expect(host.dispose()).toBe(closing);
++			unrelated.finish();
++		},
++	);
++});
