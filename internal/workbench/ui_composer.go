@@ -153,14 +153,15 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 			}
 			return "pi"
 		}
-		icon := func() *core.SVG {
-			if s.acpPreset == codexNativeID {
-				return nil
+		mark := func(cx *core.Scope, preset string, size core.Points) core.Node {
+			colors := ui.ColorsOf(cx)
+			if preset == "" {
+				return ui.Icon(lucide.Terminal, size, colors.Muted)
 			}
-			if backendOf(s) == "acp" {
-				return lucide.Plug()
+			if logo := brands.Mark(preset, size, colors.Text); logo != nil {
+				return logo
 			}
-			return lucide.Terminal()
+			return ui.Icon(lucide.Plug, size, colors.Muted)
 		}
 		blocked := func() bool {
 			busy := s.runningSig != nil && s.runningSig.Get()
@@ -175,11 +176,12 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 					return apptext.T("切换 Agent · %s", label())
 				}
 				return apptext.T("后端 · %s（点一下换）", label())
-			}, composerChip{Icon: icon, Mark: func(cx *core.Scope) core.Node {
-				if s.acpPreset == codexNativeID {
-					return brands.Mark(codexNativeID, 14, ui.ColorsOf(cx).Muted)
+			}, composerChip{Mark: func(cx *core.Scope) core.Node {
+				preset := ""
+				if backendOf(s) == "acp" {
+					preset = s.acpPreset
 				}
-				return ui.Icon(icon, 12.5, ui.ColorsOf(cx).Muted)
+				return mark(cx, preset, 14)
 			}, Label: label, Name: nativeCodexPreset().Name, Caret: true, Disabled: blocked, TestID: "backend-picker", OnPress: func() {
 				if !blocked() {
 					s.backendOpen.Update(func(v bool) bool { return !v })
@@ -198,7 +200,7 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 				native := nativeCodexPreset()
 				checked := s.acpPreset == native.ID
 				nativeRow := composerRow(cx, nil, native.Name, "", checked, disabled, func() { a.chooseSessionAgent(s, &native) })
-				nativeRow.Children = append([]core.Node{brands.Mark(native.ID, 15, ui.ColorsOf(cx).Muted)}, nativeRow.Children...)
+				nativeRow.Children = append([]core.Node{mark(cx, native.ID, 15)}, nativeRow.Children...)
 				rows = append(rows, nativeRow)
 			}
 			rows = append(rows, composerDivider(cx), composerPanelTitle(cx, apptext.T("ACP 智能体")))
@@ -208,10 +210,12 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 			}
 			for _, p := range acpPresetOptions(choices) {
 				preset := p
-				agents = append(agents, composerRow(cx, lucide.Plug, preset.Name, strings.TrimSpace(preset.Command+" "+strings.Join(preset.Args, " ")),
+				row := composerRow(cx, nil, preset.Name, strings.TrimSpace(preset.Command+" "+strings.Join(preset.Args, " ")),
 					backendOf(s) == "acp" && s.acpPreset == preset.ID, disabled, func() {
 						a.chooseSessionAgent(s, &preset)
-					}))
+					})
+				row.Children = append([]core.Node{mark(cx, preset.ID, 15)}, row.Children...)
+				agents = append(agents, row)
 			}
 			rows = append(rows, core.Scroll{Style: core.Style{MaxHeight: core.Pt(220), MinWidth: core.Pt(0)},
 				Children: []core.Node{core.View{Style: core.Style{Gap: 1, Padding: core.Edges{Right: viewkit.PanelInset}}, Children: agents}}})
