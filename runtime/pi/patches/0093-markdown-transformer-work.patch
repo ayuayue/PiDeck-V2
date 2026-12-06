@@ -1,0 +1,255 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index ab35e2f99dc731b6994329dd538ea6ef11d22c68..10e0962d337347d442357cf48f6f0ff453b587c7 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -1050 +1050,4 @@ export class ExtensionRunner {
+-				(markdown, context) => (messageTypes.has(context.messageType) ? transformer(markdown, context) : markdown),
++				(markdown, context) => {
++					if (this.staleMessage || !messageTypes.has(context.messageType)) return markdown;
++					return withExtensionHandlerWork(this.runtime, () => transformer(markdown, context));
++				},
+diff --git a/packages/coding-agent/test/agent-session-markdown-transformer-work.test.ts b/packages/coding-agent/test/agent-session-markdown-transformer-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c257eefe4dbfe7f8b15cefe0c576e0b7d679eadc
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-markdown-transformer-work.test.ts
+@@ -0,0 +1,239 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, MarkdownTransformContext, MarkdownTransformer } from "../src/core/extensions/index.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createMarkdownTransform } from "../src/modes/interactive/components/markdown-transform.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("registered Markdown transformer lifetime", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factories: ExtensionFactory[] = []) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-markdown-transformer-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult(factories, cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult(factories, cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	const context: MarkdownTransformContext = {
++		messageType: "assistant",
++		isStreaming: false,
++		availableWidth: 80,
++		messageId: "native-message",
++		timestamp: "2026-12-06T00:00:00.000Z",
++	};
++
++	async function register(transformer: MarkdownTransformer) {
++		const fixture = await createSession([(api) => api.registerMarkdownTransformer(transformer)]);
++		await fixture.session.bindExtensions({ mode: "tui" });
++		const runner = fixture.session.extensionRunner;
++		return { ...fixture, runner, saved: runner.getMarkdownTransformers()[0] };
++	}
++
++	it.each(["reload", "failed reload", "dispose"] as const)(
++		"keeps Markdown unchanged without invoking a saved transformer after %s",
++		async (transition) => {
++			const transformer = vi.fn((markdown: string) => `${markdown} stale`);
++			const { session, loader, saved } = await register(transformer);
++			const before = readFileSync(session.sessionFile!);
++			if (transition === "failed reload") {
++				const failure = new Error("Markdown transformer reload failed");
++				vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++				await expect(session.reload()).rejects.toBe(failure);
++			} else if (transition === "reload") await session.reload();
++			else session.dispose();
++			expect(saved("native content", context)).toBe("native content");
++			const transform = createMarkdownTransform("assistant", () => false, [saved]);
++			expect(transform("native content", 80)).toBe("native content");
++			expect(transformer).not.toHaveBeenCalled();
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++		},
++	);
++
++	it("holds each matching synchronous call, preserving context identity and surface filtering", async () => {
++		const tasks: number[] = [];
++		const transformer = Object.freeze(
++			vi.fn(function (this: unknown, markdown: string, actual: MarkdownTransformContext) {
++				expect(this).toBeUndefined();
++				expect(actual).toBe(context);
++				tasks.push(session.sessionWork.snapshot().task);
++				return `${markdown} transformed`;
++			}),
++		);
++		const { session, saved } = await register(transformer);
++		for (let index = 0; index < 2; index++) {
++			expect(saved.call({ detached: true }, "native", context)).toBe("native transformed");
++		}
++		expect(saved("custom", { ...context, messageType: "custom" })).toBe("custom");
++		expect(tasks).toEqual([1, 1]);
++		expect(transformer).toHaveBeenCalledTimes(2);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it.each([new Error("Markdown transform failed"), undefined])(
++		"preserves failure %s and releases its task",
++		async (failure) => {
++			const { session, saved } = await register(() => {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				throw failure;
++			});
++			let failed = false;
++			let actual: unknown;
++			try {
++				saved("native", context);
++			} catch (error) {
++				failed = true;
++				actual = error;
++			}
++			expect(failed).toBe(true);
++			expect(actual).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it("rejects matching work at closed admission without borrowing another notification", async () => {
++		const transformer = vi.fn((markdown: string) => `${markdown} unexpected`);
++		const { session, saved } = await register(transformer);
++		const other = session.sessionWork.registerOwner("other-Markdown", "managed").begin("notification");
++		session.sessionWork.close();
++		try {
++			expect(() => saved("native", context)).toThrow("admission is closed");
++			expect(createMarkdownTransform("assistant", () => false, [saved])("native", 80)).toBe("native");
++			expect(transformer).not.toHaveBeenCalled();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		} finally {
++			other.finish();
++		}
++	});
++
++	it("does not admit excluded surfaces even after close", async () => {
++		const transformer = vi.fn((markdown: string) => `${markdown} unexpected`);
++		const { session, saved } = await register(transformer);
++		session.sessionWork.close();
++		expect(saved("native", { ...context, messageType: "summary" })).toBe("native");
++		expect(transformer).not.toHaveBeenCalled();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it("finishes an accepted transform across synchronous invalidation and close without replay", async () => {
++		const transformer = vi.fn((markdown: string) => {
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			runner.invalidate("Markdown transformer is stale");
++			session.sessionWork.close();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			return `${markdown} accepted`;
++		});
++		const { session, runner, saved } = await register(transformer);
++		const before = readFileSync(session.sessionFile!);
++		expect(saved("native", context)).toBe("native accepted");
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(saved("native", context)).toBe("native");
++		expect(transformer).toHaveBeenCalledOnce();
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++	});
++
++	it("preserves extension load order, streaming context and the ordinary transform chain's failure fallback", async () => {
++		const calls: Array<{ name: string; markdown: string; context: MarkdownTransformContext; task: number }> = [];
++		const { session } = await createSession([
++			(api) =>
++				api.registerMarkdownTransformer((markdown, actual) => {
++					calls.push({ name: "first", markdown, context: actual, task: session.sessionWork.snapshot().task });
++					return `${markdown} first`;
++				}),
++			(api) =>
++				api.registerMarkdownTransformer((markdown, actual) => {
++					calls.push({ name: "failed", markdown, context: actual, task: session.sessionWork.snapshot().task });
++					throw undefined;
++				}),
++			(api) =>
++				api.registerMarkdownTransformer((markdown, actual) => {
++					calls.push({ name: "last", markdown, context: actual, task: session.sessionWork.snapshot().task });
++					return `${markdown} last`;
++				}),
++		]);
++		await session.bindExtensions({ mode: "tui" });
++		let streaming = true;
++		const transform = createMarkdownTransform(
++			"assistant",
++			() => streaming,
++			session.extensionRunner.getMarkdownTransformers(),
++			context.messageId,
++			context.timestamp,
++		);
++		expect(transform("native", 80)).toBe("native first last");
++		streaming = false;
++		expect(transform("native", 40)).toBe("native first last");
++		expect(calls.map(({ name, markdown, task }) => ({ name, markdown, task }))).toEqual([
++			...Array.from({ length: 2 }, () => [
++				{ name: "first", markdown: "native", task: 1 },
++				{ name: "failed", markdown: "native first", task: 1 },
++				{ name: "last", markdown: "native first", task: 1 },
++			]).flat(),
++		]);
++		for (const [index, call] of calls.entries())
++			expect(call.context).toEqual({
++				...context,
++				isStreaming: index < 3,
++				availableWidth: index < 3 ? 80 : 40,
++			});
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++});
