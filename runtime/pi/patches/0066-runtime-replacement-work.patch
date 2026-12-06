@@ -1,0 +1,610 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index ecda17f9a82d314e979e02e0d4e0bdca9b0ea477..370a24171afd5f078b93a70a7ca1bc88ca48d9d7 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -276,0 +277,9 @@ export class AgentSessionRuntime {
++	private async withReplacementWork<T>(replace: () => Promise<T>): Promise<T> {
++		const work = this._lifecycleWork.begin("continuation");
++		try {
++			return await replace();
++		} finally {
++			work.finish();
++		}
++	}
++
+@@ -285,4 +294,5 @@ export class AgentSessionRuntime {
+-		const beforeResult = await this.emitBeforeSwitch("resume", sessionPath);
+-		if (beforeResult.cancelled) {
+-			return beforeResult;
+-		}
++		return this.withReplacementWork(async () => {
++			const beforeResult = await this.emitBeforeSwitch("resume", sessionPath);
++			if (beforeResult.cancelled) {
++				return beforeResult;
++			}
+@@ -290,19 +300,20 @@ export class AgentSessionRuntime {
+-		const previousSessionFile = this.session.sessionFile;
+-		const sessionManager = SessionManager.open(
+-			sessionPath,
+-			this.session.sessionManager.getCustomSessionDir(),
+-			options?.cwdOverride,
+-		);
+-		assertSessionCwdExists(sessionManager, this.cwd);
+-		await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-		this.apply(
+-			await this.createRuntime({
+-				cwd: sessionManager.getCwd(),
+-				agentDir: this.services.agentDir,
+-				sessionManager,
+-				sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+-				projectTrustContext: options?.projectTrustContextFactory?.(sessionManager.getCwd()),
+-			}),
+-		);
+-		await this.finishSessionReplacement(options?.withSession);
+-		return { cancelled: false };
++			const previousSessionFile = this.session.sessionFile;
++			const sessionManager = SessionManager.open(
++				sessionPath,
++				this.session.sessionManager.getCustomSessionDir(),
++				options?.cwdOverride,
++			);
++			assertSessionCwdExists(sessionManager, this.cwd);
++			await this.teardownCurrent("resume", sessionManager.getSessionFile());
++			this.apply(
++				await this.createRuntime({
++					cwd: sessionManager.getCwd(),
++					agentDir: this.services.agentDir,
++					sessionManager,
++					sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
++					projectTrustContext: options?.projectTrustContextFactory?.(sessionManager.getCwd()),
++				}),
++			);
++			await this.finishSessionReplacement(options?.withSession);
++			return { cancelled: false };
++		});
+@@ -316,4 +327,5 @@ export class AgentSessionRuntime {
+-		const beforeResult = await this.emitBeforeSwitch("new");
+-		if (beforeResult.cancelled) {
+-			return beforeResult;
+-		}
++		return this.withReplacementWork(async () => {
++			const beforeResult = await this.emitBeforeSwitch("new");
++			if (beforeResult.cancelled) {
++				return beforeResult;
++			}
+@@ -321,8 +333,8 @@ export class AgentSessionRuntime {
+-		const previousSessionFile = this.session.sessionFile;
+-		const sessionDir = this.session.sessionManager.getCustomSessionDir();
+-		const sessionManager = this.session.sessionManager.isPersisted()
+-			? SessionManager.create(this.cwd, sessionDir)
+-			: SessionManager.inMemory(this.cwd);
+-		if (options?.parentSession) {
+-			sessionManager.newSession({ parentSession: options.parentSession });
+-		}
++			const previousSessionFile = this.session.sessionFile;
++			const sessionDir = this.session.sessionManager.getCustomSessionDir();
++			const sessionManager = this.session.sessionManager.isPersisted()
++				? SessionManager.create(this.cwd, sessionDir)
++				: SessionManager.inMemory(this.cwd);
++			if (options?.parentSession) {
++				sessionManager.newSession({ parentSession: options.parentSession });
++			}
+@@ -330,11 +342,12 @@ export class AgentSessionRuntime {
+-		await this.teardownCurrent("new", sessionManager.getSessionFile());
+-		this.apply(
+-			await this.createRuntime({
+-				cwd: this.cwd,
+-				agentDir: this.services.agentDir,
+-				sessionManager,
+-				sessionStartEvent: { type: "session_start", reason: "new", previousSessionFile },
+-			}),
+-		);
+-		await this.finishSessionReplacement(options?.withSession, options?.setup);
+-		return { cancelled: false };
++			await this.teardownCurrent("new", sessionManager.getSessionFile());
++			this.apply(
++				await this.createRuntime({
++					cwd: this.cwd,
++					agentDir: this.services.agentDir,
++					sessionManager,
++					sessionStartEvent: { type: "session_start", reason: "new", previousSessionFile },
++				}),
++			);
++			await this.finishSessionReplacement(options?.withSession, options?.setup);
++			return { cancelled: false };
++		});
+@@ -347,12 +360,8 @@ export class AgentSessionRuntime {
+-		const position = options?.position ?? "before";
+-		const beforeResult = await this.emitBeforeFork(entryId, { position });
+-		if (beforeResult.cancelled) {
+-			return { cancelled: true };
+-		}
+-		let targetLeafId: string | null;
+-		let selectedText: string | undefined;
+-
+-		const selectedEntry = this.session.sessionManager.getEntry(entryId);
+-		if (!selectedEntry) {
+-			throw new Error("Invalid entry ID for forking");
+-		}
++		return this.withReplacementWork(async () => {
++			const position = options?.position ?? "before";
++			const beforeResult = await this.emitBeforeFork(entryId, { position });
++			if (beforeResult.cancelled) {
++				return { cancelled: true };
++			}
++			let targetLeafId: string | null;
++			let selectedText: string | undefined;
+@@ -360,4 +369,2 @@ export class AgentSessionRuntime {
+-		if (position === "at") {
+-			targetLeafId = selectedEntry.id;
+-		} else {
+-			if (selectedEntry.type !== "message" || selectedEntry.message.role !== "user") {
++			const selectedEntry = this.session.sessionManager.getEntry(entryId);
++			if (!selectedEntry) {
+@@ -366,3 +372,0 @@ export class AgentSessionRuntime {
+-			targetLeafId = selectedEntry.parentId;
+-			selectedText = extractUserMessageText(selectedEntry.message.content);
+-		}
+@@ -370,5 +374,8 @@ export class AgentSessionRuntime {
+-		const previousSessionFile = this.session.sessionFile;
+-		if (this.session.sessionManager.isPersisted()) {
+-			const currentSessionFile = this.session.sessionFile;
+-			if (!currentSessionFile) {
+-				throw new Error("Persisted session is missing a session file");
++			if (position === "at") {
++				targetLeafId = selectedEntry.id;
++			} else {
++				if (selectedEntry.type !== "message" || selectedEntry.message.role !== "user") {
++					throw new Error("Invalid entry ID for forking");
++				}
++				targetLeafId = selectedEntry.parentId;
++				selectedText = extractUserMessageText(selectedEntry.message.content);
+@@ -376,4 +383,33 @@ export class AgentSessionRuntime {
+-			const sessionDir = this.session.sessionManager.getCustomSessionDir();
+-			if (!targetLeafId) {
+-				const sessionManager = SessionManager.create(this.cwd, sessionDir);
+-				sessionManager.newSession({ parentSession: currentSessionFile });
++
++			const previousSessionFile = this.session.sessionFile;
++			if (this.session.sessionManager.isPersisted()) {
++				const currentSessionFile = this.session.sessionFile;
++				if (!currentSessionFile) {
++					throw new Error("Persisted session is missing a session file");
++				}
++				const sessionDir = this.session.sessionManager.getCustomSessionDir();
++				if (!targetLeafId) {
++					const sessionManager = SessionManager.create(this.cwd, sessionDir);
++					sessionManager.newSession({ parentSession: currentSessionFile });
++					await this.teardownCurrent("fork", sessionManager.getSessionFile());
++					this.apply(
++						await this.createRuntime({
++							cwd: this.cwd,
++							agentDir: this.services.agentDir,
++							sessionManager,
++							sessionStartEvent: { type: "session_start", reason: "fork", previousSessionFile },
++						}),
++					);
++					await this.finishSessionReplacement(options?.withSession);
++					return { cancelled: false, selectedText };
++				}
++
++				if (!existsSync(currentSessionFile)) {
++					throw new Error("This session has not been saved yet. Send a message before cloning or forking it.");
++				}
++				// Keep the cwd the session runs in; it differs from the header's after "continue in current cwd".
++				const sessionManager = SessionManager.open(currentSessionFile, sessionDir, this.cwd);
++				const forkedSessionPath = sessionManager.createBranchedSession(targetLeafId);
++				if (!forkedSessionPath) {
++					throw new Error("Failed to create forked session");
++				}
+@@ -383 +419 @@ export class AgentSessionRuntime {
+-						cwd: this.cwd,
++						cwd: sessionManager.getCwd(),
+@@ -393,9 +429 @@ export class AgentSessionRuntime {
+-			if (!existsSync(currentSessionFile)) {
+-				throw new Error("This session has not been saved yet. Send a message before cloning or forking it.");
+-			}
+-			// Keep the cwd the session runs in; it differs from the header's after "continue in current cwd".
+-			const sessionManager = SessionManager.open(currentSessionFile, sessionDir, this.cwd);
+-			const forkedSessionPath = sessionManager.createBranchedSession(targetLeafId);
+-			if (!forkedSessionPath) {
+-				throw new Error("Failed to create forked session");
+-			}
++			const sessionManager = this.session.sessionManager;
+@@ -402,0 +431,5 @@ export class AgentSessionRuntime {
++			if (!targetLeafId) {
++				sessionManager.newSession({ parentSession: previousSessionFile });
++			} else {
++				sessionManager.createBranchedSession(targetLeafId);
++			}
+@@ -405 +438 @@ export class AgentSessionRuntime {
+-					cwd: sessionManager.getCwd(),
++					cwd: this.cwd,
+@@ -413,19 +446 @@ export class AgentSessionRuntime {
+-		}
+-
+-		const sessionManager = this.session.sessionManager;
+-		await this.teardownCurrent("fork", sessionManager.getSessionFile());
+-		if (!targetLeafId) {
+-			sessionManager.newSession({ parentSession: previousSessionFile });
+-		} else {
+-			sessionManager.createBranchedSession(targetLeafId);
+-		}
+-		this.apply(
+-			await this.createRuntime({
+-				cwd: this.cwd,
+-				agentDir: this.services.agentDir,
+-				sessionManager,
+-				sessionStartEvent: { type: "session_start", reason: "fork", previousSessionFile },
+-			}),
+-		);
+-		await this.finishSessionReplacement(options?.withSession);
+-		return { cancelled: false, selectedText };
++		});
+@@ -442,4 +457,5 @@ export class AgentSessionRuntime {
+-		const resolvedPath = resolvePath(inputPath);
+-		if (!existsSync(resolvedPath)) {
+-			throw new SessionImportFileNotFoundError(resolvedPath);
+-		}
++		return this.withReplacementWork(async () => {
++			const resolvedPath = resolvePath(inputPath);
++			if (!existsSync(resolvedPath)) {
++				throw new SessionImportFileNotFoundError(resolvedPath);
++			}
+@@ -447,4 +463,4 @@ export class AgentSessionRuntime {
+-		const sessionDir = this.session.sessionManager.getSessionDir();
+-		if (!existsSync(sessionDir)) {
+-			mkdirSync(sessionDir, { recursive: true });
+-		}
++			const sessionDir = this.session.sessionManager.getSessionDir();
++			if (!existsSync(sessionDir)) {
++				mkdirSync(sessionDir, { recursive: true });
++			}
+@@ -452,7 +468,12 @@ export class AgentSessionRuntime {
+-		let destinationPath = join(sessionDir, basename(resolvedPath));
+-		const sourceAlreadyStored = pathsEqual(destinationPath, resolvedPath);
+-		if (!sourceAlreadyStored) {
+-			const { name, ext } = parse(destinationPath);
+-			let suffix = 1;
+-			while (existsSync(destinationPath)) {
+-				destinationPath = join(sessionDir, `${name}-${suffix++}${ext}`);
++			let destinationPath = join(sessionDir, basename(resolvedPath));
++			const sourceAlreadyStored = pathsEqual(destinationPath, resolvedPath);
++			if (!sourceAlreadyStored) {
++				const { name, ext } = parse(destinationPath);
++				let suffix = 1;
++				while (existsSync(destinationPath)) {
++					destinationPath = join(sessionDir, `${name}-${suffix++}${ext}`);
++				}
++			}
++			const beforeResult = await this.emitBeforeSwitch("resume", destinationPath);
++			if (beforeResult.cancelled) {
++				return beforeResult;
+@@ -460,5 +480,0 @@ export class AgentSessionRuntime {
+-		}
+-		const beforeResult = await this.emitBeforeSwitch("resume", destinationPath);
+-		if (beforeResult.cancelled) {
+-			return beforeResult;
+-		}
+@@ -466,4 +482,4 @@ export class AgentSessionRuntime {
+-		const previousSessionFile = this.session.sessionFile;
+-		if (!sourceAlreadyStored) {
+-			copyFileSync(resolvedPath, destinationPath, constants.COPYFILE_EXCL);
+-		}
++			const previousSessionFile = this.session.sessionFile;
++			if (!sourceAlreadyStored) {
++				copyFileSync(resolvedPath, destinationPath, constants.COPYFILE_EXCL);
++			}
+@@ -471,23 +487,24 @@ export class AgentSessionRuntime {
+-		const sessionManager = SessionManager.open(
+-			destinationPath,
+-			this.session.sessionManager.getCustomSessionDir(),
+-			cwdOverride,
+-		);
+-		try {
+-			assertSessionCwdExists(sessionManager, this.cwd);
+-		} catch (error) {
+-			// The import did not happen; drop the copy so a retry with a cwd override or a fork leaves no stray file.
+-			if (!sourceAlreadyStored) rmSync(destinationPath, { force: true });
+-			throw error;
+-		}
+-		await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-		this.apply(
+-			await this.createRuntime({
+-				cwd: sessionManager.getCwd(),
+-				agentDir: this.services.agentDir,
+-				sessionManager,
+-				sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+-			}),
+-		);
+-		await this.finishSessionReplacement();
+-		return { cancelled: false };
++			const sessionManager = SessionManager.open(
++				destinationPath,
++				this.session.sessionManager.getCustomSessionDir(),
++				cwdOverride,
++			);
++			try {
++				assertSessionCwdExists(sessionManager, this.cwd);
++			} catch (error) {
++				// The import did not happen; drop the copy so a retry with a cwd override or a fork leaves no stray file.
++				if (!sourceAlreadyStored) rmSync(destinationPath, { force: true });
++				throw error;
++			}
++			await this.teardownCurrent("resume", sessionManager.getSessionFile());
++			this.apply(
++				await this.createRuntime({
++					cwd: sessionManager.getCwd(),
++					agentDir: this.services.agentDir,
++					sessionManager,
++					sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
++				}),
++			);
++			await this.finishSessionReplacement();
++			return { cancelled: false };
++		});
+diff --git a/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts b/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts
+index 689679a61c114b5c9955911e54eabfd22bfc5a2a..3cf04b1b68386253fc3e08aec96270740b7300d6 100644
+--- a/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-incoming-work.test.ts
+@@ -125 +125 @@ describe("AgentSessionRuntime incoming replacement work", () => {
+-			expect(outgoingWork.snapshot()).toMatchObject({ closed: true, continuation: 0 });
++			expect(outgoingWork.snapshot()).toMatchObject({ closed: true, continuation: 1 });
+@@ -132,0 +133 @@ describe("AgentSessionRuntime incoming replacement work", () => {
++			expect(outgoingWork.snapshot().continuation).toBe(0);
+diff --git a/packages/coding-agent/test/agent-session-runtime-replacement-settings.test.ts b/packages/coding-agent/test/agent-session-runtime-replacement-settings.test.ts
+index 62584e4a34578217df75e4b473e7d8861ed050db..f6dc307a91b007baee047a38be66d1f4b1f73b53 100644
+--- a/packages/coding-agent/test/agent-session-runtime-replacement-settings.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-replacement-settings.test.ts
+@@ -145 +145 @@ describe("AgentSessionRuntime replacement settings settlement", () => {
+-			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 1, backgroundKnown: false });
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 2, backgroundKnown: false });
+diff --git a/packages/coding-agent/test/agent-session-runtime-replacement-work.test.ts b/packages/coding-agent/test/agent-session-runtime-replacement-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ce6d2f72651c583fa767fee764f3daf1568aed9
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-runtime-replacement-work.test.ts
+@@ -0,0 +1,236 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime, type CreateAgentSessionRuntimeFactory } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("AgentSessionRuntime replacement operation work", () => {
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		for (const gate of gates.splice(0)) gate.resolve();
++		await Promise.allSettled(operations.splice(0));
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createHost() {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-replacement-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory({ faux: { type: "api_key", key: "test-key" } }),
++			modelsPath: null,
++			modelsStore: new InMemoryModelsStore(),
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(fauxProvider({ models: [{ id: "test" }] }).provider);
++		await modelRuntime.refresh({ allowNetwork: false });
++		await modelRuntime.settleCredentialWrites();
++		const model = modelRuntime.getModel("faux", "test")!;
++		const factory = vi.fn<CreateAgentSessionRuntimeFactory>(async ({ sessionManager, sessionStartEvent }) => {
++			const settingsManager = SettingsManager.inMemory();
++			const resourceLoader = createTestResourceLoader();
++			const session = new AgentSession({
++				agent: new Agent({
++					initialState: { model, tools: [] },
++					streamFn: () => {
++						throw new Error("Unexpected model request");
++					},
++				}),
++				cwd,
++				modelRuntime,
++				settingsManager,
++				resourceLoader,
++				sessionManager,
++				sessionStartEvent,
++			});
++			cleanups.push(() => session.dispose());
++			if (sessionManager.getEntries().length === 0) {
++				sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++				sessionManager.appendMessage({
++					...fauxAssistantMessage("seed"),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				});
++				session.refreshContext();
++			}
++			return {
++				session,
++				extensionsResult: resourceLoader.getExtensions(),
++				diagnostics: [],
++				services: { cwd, agentDir: cwd, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
++			};
++		});
++		const initial = await factory({
++			cwd,
++			agentDir: cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++		});
++		const host = new AgentSessionRuntime(initial.session, initial.services, factory);
++		return { host, factory };
++	}
++
++	it.each(["new", "resume", "fork", "import"] as const)(
++		"keeps the accepted %s replacement registered while its factory is pending",
++		async (operation) => {
++			const { host, factory } = await createHost();
++			const outgoing = host.session;
++			const work = host.sessionWork;
++			const source = readFileSync(outgoing.sessionFile!, "utf8");
++			const assistant = outgoing.sessionManager
++				.getEntries()
++				.find((entry) => entry.type === "message" && entry.message.role === "assistant")!;
++			const entered = Promise.withResolvers<void>();
++			const release = Promise.withResolvers<void>();
++			gates.push(release);
++			const create = factory.getMockImplementation()!;
++			const counts: number[] = [];
++			factory.mockImplementationOnce(async (options) => {
++				counts.push(work.snapshot().continuation);
++				entered.resolve();
++				await release.promise;
++				counts.push(work.snapshot().continuation);
++				return create(options);
++			});
++			let replacing: Promise<{ cancelled: boolean }>;
++			switch (operation) {
++				case "new":
++					replacing = host.newSession();
++					break;
++				case "resume":
++					replacing = host.switchSession(outgoing.sessionFile!);
++					break;
++				case "fork":
++					replacing = host.fork(assistant.id, { position: "at" });
++					break;
++				case "import":
++					replacing = host.importFromJsonl(outgoing.sessionFile!);
++					break;
++			}
++			operations.push(replacing);
++			await entered.promise;
++			expect(work.snapshot()).toMatchObject({ closed: true, continuation: 1, backgroundKnown: false });
++			expect(host.session).toBe(outgoing);
++			await expect(outgoing.prompt("late")).rejects.toThrow("admission is closed");
++			release.resolve();
++			expect(await replacing).toMatchObject({ cancelled: false });
++			expect(counts).toEqual([1, 1]);
++			expect(work.snapshot().continuation).toBe(0);
++			expect(host.session).not.toBe(outgoing);
++			expect(host.sessionWork.snapshot()).toMatchObject({ continuation: 0, backgroundKnown: false });
++			expect(readFileSync(outgoing.sessionFile!, "utf8")).toBe(source);
++			expect(factory).toHaveBeenCalledTimes(2);
++			await host.dispose();
++		},
++	);
++
++	it.each(["error", "undefined", "sync"] as const)(
++		"releases only its own accepted work after a %s factory failure",
++		async (outcome) => {
++			const { host, factory } = await createHost();
++			const session = host.session;
++			const source = readFileSync(session.sessionFile!, "utf8");
++			const other = host.sessionWork.registerOwner("unrelated-factory-work", "managed").begin("notification");
++			cleanups.push(() => other.finish());
++			const failure = new Error("replacement factory failed");
++			const entered = Promise.withResolvers<void>();
++			const release = Promise.withResolvers<void>();
++			gates.push(release);
++			if (outcome === "sync") {
++				factory.mockImplementationOnce(() => {
++					expect(host.sessionWork.snapshot().continuation).toBe(1);
++					throw failure;
++				});
++			} else {
++				factory.mockImplementationOnce(async () => {
++					entered.resolve();
++					await release.promise;
++					throw outcome === "error" ? failure : undefined;
++				});
++			}
++			const observed = host.newSession().then(
++				() => ({ kind: "success" }) as const,
++				(error: unknown) => ({ kind: "failure", error }) as const,
++			);
++			operations.push(observed);
++			if (outcome !== "sync") {
++				await entered.promise;
++				expect(host.sessionWork.snapshot()).toMatchObject({ continuation: 1, notification: 1 });
++				release.resolve();
++			}
++			const result = await observed;
++			expect(result.kind).toBe("failure");
++			if (result.kind !== "failure") throw new Error("Replacement unexpectedly succeeded");
++			expect(result.error).toBe(outcome === "undefined" ? undefined : failure);
++			expect(host.session).toBe(session);
++			expect(host.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0, notification: 1 });
++			expect(readFileSync(session.sessionFile!, "utf8")).toBe(source);
++			expect(factory).toHaveBeenCalledTimes(2);
++			other.finish();
++			await host.dispose();
++		},
++	);
++
++	it("releases preflight work without starting teardown after invalid fork input", async () => {
++		const { host, factory } = await createHost();
++		const abort = vi.spyOn(host.session, "abort");
++		await expect(host.fork("missing-entry")).rejects.toThrow("Invalid entry ID for forking");
++		expect(abort).not.toHaveBeenCalled();
++		expect(factory).toHaveBeenCalledTimes(1);
++		expect(host.sessionWork.snapshot()).toMatchObject({ closed: false, continuation: 0 });
++		await host.dispose();
++	});
++
++	it("rejects a late replacement without borrowing unrelated accepted work", async () => {
++		const { host, factory } = await createHost();
++		const work = host.sessionWork;
++		const other = work.registerOwner("unrelated-closed-work", "managed").begin("notification");
++		cleanups.push(() => other.finish());
++		work.close();
++		await expect(host.newSession()).rejects.toThrow("admission is closed");
++		expect(work.snapshot()).toMatchObject({ closed: true, continuation: 0, notification: 1 });
++		expect(factory).toHaveBeenCalledTimes(1);
++	});
++
++	it("tracks separately two replacements accepted before the outgoing lifetime closes", async () => {
++		const { host, factory } = await createHost();
++		const work = host.sessionWork;
++		const create = factory.getMockImplementation()!;
++		const entered = Promise.withResolvers<void>();
++		const firstRelease = Promise.withResolvers<void>();
++		const secondRelease = Promise.withResolvers<void>();
++		gates.push(firstRelease, secondRelease);
++		let calls = 0;
++		factory.mockImplementation(async (options) => {
++			const call = ++calls;
++			if (call === 2) entered.resolve();
++			await (call === 1 ? firstRelease.promise : secondRelease.promise);
++			return create(options);
++		});
++		const first = host.newSession();
++		const second = host.newSession();
++		operations.push(first, second);
++		await entered.promise;
++		expect(work.snapshot()).toMatchObject({ closed: true, continuation: 2 });
++		firstRelease.resolve();
++		await first;
++		expect(work.snapshot().continuation).toBe(1);
++		secondRelease.resolve();
++		await second;
++		expect(work.snapshot().continuation).toBe(0);
++		expect(factory).toHaveBeenCalledTimes(3);
++		await host.dispose();
++	});
++});
+diff --git a/packages/coding-agent/test/agent-session-runtime-work-source.test.ts b/packages/coding-agent/test/agent-session-runtime-work-source.test.ts
+index 4f90f24fc19935d82e0ce0aba6dfa535ea0f8ced..8d694dbf8eff522d93cbc61f83cbd658343b8ec0 100644
+--- a/packages/coding-agent/test/agent-session-runtime-work-source.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-work-source.test.ts
+@@ -183 +183 @@ describe("AgentSessionRuntime shutdown work source", () => {
+-			expect(work.snapshot()).toMatchObject({ closed: true, task: 2, continuation: 1 });
++			expect(work.snapshot()).toMatchObject({ closed: true, task: 2, continuation: 2 });
