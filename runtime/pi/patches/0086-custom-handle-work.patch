@@ -1,0 +1,296 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 70652ba88d7b3904a1db876f0ed7bf4f871e9962..16b2806521dd60e05a768cff862f5bf1a7b2ce07 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -746 +746,6 @@ export class ExtensionRunner {
+-				this.withUIPrompt("custom", undefined, () => ui.custom(bindComponentFactory(factory), options)),
++				this.withUIPrompt("custom", undefined, () =>
++					ui.custom(
++						bindComponentFactory(factory),
++						options?.onHandle ? { ...options, onHandle: bindComponentFactory(options.onHandle) } : options,
++					),
++				),
+diff --git a/packages/coding-agent/test/agent-session-custom-handle-work.test.ts b/packages/coding-agent/test/agent-session-custom-handle-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b57bb0926d55a1a3fdfa5070115d909e8e797097
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-custom-handle-work.test.ts
+@@ -0,0 +1,278 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ExtensionUIContext } from "../src/core/extensions/index.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("registered custom onHandle lifetime", () => {
++	const cleanups: Array<() => void> = [];
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	function gate() {
++		const value = Promise.withResolvers<void>();
++		gates.push(value);
++		return value;
++	}
++
++	afterEach(async () => {
++		for (const value of gates.splice(0)) value.resolve();
++		await Promise.allSettled(operations.splice(0));
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-component-factory-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	type Options = NonNullable<Parameters<ExtensionUIContext["custom"]>[1]>;
++	type Handler = NonNullable<Options["onHandle"]>;
++	const handle: Parameters<Handler>[0] = {
++		hide: () => {},
++		setHidden: () => {},
++		isHidden: () => false,
++		focus: () => {},
++		unfocus: () => {},
++		isFocused: () => false,
++		getBounds: () => undefined,
++	};
++	async function register(session: AgentSession, handler: Handler) {
++		const base = session.extensionRunner.getUIContext();
++		let saved: Options | undefined;
++		const host: ExtensionUIContext["custom"] = async (factory, options) => {
++			saved = options;
++			return base.custom(factory, options);
++		};
++		await session.bindExtensions({ uiContext: { ...base, custom: host }, mode: "tui" });
++		const positioning = { width: 40 };
++		const options = Object.freeze({ overlay: true, overlayOptions: positioning, onHandle: handler });
++		const showing = session
++			.createReplacedSessionContext()
++			.ui.custom(() => ({ render: () => [], invalidate: () => {} }), options);
++		operations.push(showing);
++		await showing;
++		await flushEvents();
++		const receiver = { source: "saved-options" };
++		return { receiver, options, saved: saved!, invoke: () => saved!.onHandle!.call(receiver, handle) };
++	}
++	it.each(["reload", "failed reload", "dispose"] as const)("rejects saved onHandle after %s", async (transition) => {
++		const { session, loader } = await createSession();
++		const handler = vi.fn();
++		const registered = await register(session, handler);
++		const before = readFileSync(session.sessionFile!);
++		if (transition === "failed reload") {
++			const failure = new Error("handle resource reload failed");
++			vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++			await expect(session.reload()).rejects.toBe(failure);
++		} else if (transition === "reload") await session.reload();
++		else session.dispose();
++		expect(registered.invoke).toThrow("stale");
++		expect(handler).not.toHaveBeenCalled();
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++	});
++	it("counts each actual call and preserves receiver, handle and static options", async () => {
++		const { session } = await createSession();
++		const handler = vi.fn(function (this: unknown, value: Parameters<Handler>[0]) {
++			expect(this).toBe(registered.receiver);
++			expect(value).toBe(handle);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++		});
++		const registered = await register(session, handler);
++		expect(registered.saved.overlay).toBe(true);
++		expect(registered.saved.overlayOptions).toBe(registered.options.overlayOptions);
++		expect(registered.options.onHandle).toBe(handler);
++		expect(registered.invoke()).toBeUndefined();
++		expect(registered.invoke()).toBeUndefined();
++		expect(handler).toHaveBeenCalledTimes(2);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++	it.each([new Error("handle callback failed"), undefined])(
++		"preserves original synchronous error %s",
++		async (failure) => {
++			const { session } = await createSession();
++			const registered = await register(session, () => {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				throw failure;
++			});
++			let failed = false;
++			let actual: unknown;
++			try {
++				registered.invoke();
++			} catch (error) {
++				failed = true;
++				actual = error;
++			}
++			expect(failed).toBe(true);
++			expect(actual).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++	it("rejects new calls at closed admission without borrowing notification work", async () => {
++		const { session } = await createSession();
++		const handler = vi.fn();
++		const registered = await register(session, handler);
++		const other = session.sessionWork.registerOwner("other-handle", "managed").begin("notification");
++		session.sessionWork.close();
++		try {
++			expect(registered.invoke).toThrow("admission is closed");
++			expect(handler).not.toHaveBeenCalled();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		} finally {
++			other.finish();
++		}
++	});
++	it("holds an accepted callback through reentrant invalidation and close", async () => {
++		const { session } = await createSession();
++		const before = readFileSync(session.sessionFile!);
++		const handler = vi.fn(() => {
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			session.extensionRunner.invalidate("handle source stale");
++			session.sessionWork.close();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++		});
++		const registered = await register(session, handler);
++		registered.invoke();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(registered.invoke).toThrow("stale");
++		expect(handler).toHaveBeenCalledTimes(1);
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++	});
++	it("holds an asynchronous callback to actual exit after the prompt ends and reloads", async () => {
++		const { session } = await createSession();
++		const release = gate();
++		const before = readFileSync(session.sessionFile!);
++		let pending: Promise<void> | undefined;
++		const handler = () => {
++			pending = release.promise.then(() => {});
++			return pending;
++		};
++		const registered = await register(session, handler);
++		registered.invoke();
++		operations.push(pending!);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		await session.reload();
++		session.sessionWork.close();
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		expect(registered.invoke).toThrow("stale");
++		release.resolve();
++		await pending;
++		await flushEvents();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++	});
++	it.each([new Error("async handle failed"), undefined])("preserves actual async rejection %s", async (failure) => {
++		const { session } = await createSession();
++		const release = gate();
++		const registered = await register(session, async () => {
++			await release.promise;
++			throw failure;
++		});
++		// The public callback returns void, but the host can observe an actual asynchronous return.
++		const pending = Promise.resolve(registered.invoke());
++		operations.push(pending);
++		const observed = pending.then(
++			() => ({ failed: false, error: undefined }),
++			(error) => ({ failed: true, error }),
++		);
++		expect(session.sessionWork.snapshot().task).toBe(1);
++		session.extensionRunner.invalidate("async handle stale");
++		release.resolve();
++		expect(await observed).toEqual({ failed: true, error: failure });
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++	it("counts an immediate host callback separately from the UI prompt", async () => {
++		const { session } = await createSession();
++		const base = session.extensionRunner.getUIContext();
++		const host: ExtensionUIContext["custom"] = async (factory, options) => {
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			options?.onHandle?.(handle);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			return base.custom(factory, options);
++		};
++		await session.bindExtensions({ uiContext: { ...base, custom: host }, mode: "tui" });
++		const callback = vi.fn((value) => {
++			expect(value).toBe(handle);
++			expect(session.sessionWork.snapshot().task).toBe(2);
++		});
++		await session
++			.createReplacedSessionContext()
++			.ui.custom(() => ({ render: () => [], invalidate: () => {} }), { overlay: true, onHandle: callback });
++		await flushEvents();
++		expect(callback).toHaveBeenCalledTimes(1);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++	it("keeps absent callback options unchanged", async () => {
++		const { session } = await createSession();
++		const base = session.extensionRunner.getUIContext();
++		const received: Array<Parameters<ExtensionUIContext["custom"]>[1]> = [];
++		const host: ExtensionUIContext["custom"] = async (factory, options) => {
++			received.push(options);
++			return base.custom(factory, options);
++		};
++		await session.bindExtensions({ uiContext: { ...base, custom: host }, mode: "tui" });
++		const options = Object.freeze({ overlay: true, overlayOptions: { width: 40 } });
++		const ui = session.createReplacedSessionContext().ui;
++		await ui.custom(() => ({ render: () => [], invalidate: () => {} }), options);
++		await ui.custom(() => ({ render: () => [], invalidate: () => {} }));
++		await flushEvents();
++		expect(received[0]).toBe(options);
++		expect(received[1]).toBeUndefined();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++});
