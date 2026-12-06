@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf16"
 
+	"example.com/pideck/assets"
 	"example.com/pideck/internal/appinfo"
 	"example.com/pideck/internal/apptext"
 	"github.com/nsgo-dev/nsgo/core"
@@ -25,16 +26,20 @@ import (
 )
 
 const (
+	logoStyleMoca    = "moca"
 	logoStyleTUI     = "pi-tui"
 	logoStyleClassic = "classic"
 	logoStyleCustom  = "custom"
-	brandNameDefault = "PiDeck"
+	brandNameDefault = "Pimoca"
 	brandNameMax     = 24
 	logoSourceMax    = 12 << 20
 	logoDataMax      = 1_500_000
 	logoPixelsMax    = 40_000_000
-	appRepoURL       = "https://github.com/ayuayue/PiDeck/tree/nsgo"
+	appRepoURL       = "https://github.com/ayuayue/PiDeck-V2"
 )
+
+// mocaLogo shares the vector master used by the packaged icons.
+var mocaLogo = core.MustParseSVG(assets.MocaSVG)
 
 // These are pi's official 4×4 TUI pixels and fixed brand colors. Keep the
 // aspect square: two rows of terminal half-block characters are four pixels.
@@ -63,12 +68,14 @@ type brandImage struct {
 
 func resolveLogoStyle(value string) string {
 	switch strings.TrimSpace(value) {
+	case logoStyleTUI:
+		return logoStyleTUI
 	case logoStyleClassic:
 		return logoStyleClassic
 	case logoStyleCustom:
 		return logoStyleCustom
 	default:
-		return logoStyleTUI
+		return logoStyleMoca
 	}
 }
 

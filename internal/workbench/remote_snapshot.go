@@ -48,7 +48,7 @@ func remoteAskOf(s *session) *remotewire.Ask {
 func (a *app) remoteSnapshot() (remotewire.Snapshot, error) {
 	var out remotewire.Snapshot
 	host, _ := os.Hostname()
-	out.Name, out.Version, out.Host = "PiDeck", appinfo.Version, host
+	out.Name, out.Version, out.Host = "Pimoca", appinfo.Version, host
 	ok := a.withUI(func() {
 		sessionsByTarget := map[string][]*session{}
 		var projectTargets []string

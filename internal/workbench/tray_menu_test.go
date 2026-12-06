@@ -65,7 +65,7 @@ func TestTrayMenuShape(t *testing.T) {
 	if item := labels["检查更新…"]; !item.actionable {
 		t.Fatal("tray menu has no actionable update check")
 	}
-	for _, want := range []string{"显示 PiDeck", "新建会话", "最近会话", "打开项目", "定时任务",
+	for _, want := range []string{"显示 Pimoca", "新建会话", "最近会话", "打开项目", "定时任务",
 		"打开数据目录", "打开日志目录", "设置…", "重启"} {
 		if _, ok := labels[want]; !ok {
 			t.Errorf("tray menu has no %q", want)

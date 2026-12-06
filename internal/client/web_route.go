@@ -59,7 +59,7 @@ func (r webRoute) hash() string {
 func webPageTitle(connected bool, session string) string {
 	session = strings.TrimSpace(session)
 	if !connected || session == "" {
-		return "PiDeck"
+		return "Pimoca"
 	}
-	return session + " · PiDeck"
+	return session + " · Pimoca"
 }

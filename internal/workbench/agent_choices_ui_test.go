@@ -121,8 +121,8 @@ func TestAgentChoicesManagerSaveRefreshesList(t *testing.T) {
 func TestAgentChoicesIncludesPiDeckAssistants(t *testing.T) {
 	screen, _ := agentChoicesUIFixture(t, "manager")
 	for _, tt := range []struct{ id, name, prompt string }{
-		{"pideck-help", "PiDeck 小助手", "Go/NSGo 版 PiDeck 的使用向导"},
-		{"pideck-diagnosis", "PiDeck 问题诊断助手", "设置 → 诊断"},
+		{"pideck-help", "Pimoca 小助手", "Go/NSGo 版 Pimoca 的使用向导"},
+		{"pideck-diagnosis", "Pimoca 问题诊断助手", "设置 → 诊断"},
 	} {
 		screen.Clear("id:agent-search")
 		screen.Type("id:agent-search", tt.id)

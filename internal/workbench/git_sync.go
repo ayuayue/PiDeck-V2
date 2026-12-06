@@ -165,7 +165,7 @@ func (a *app) gitInit() {
 // gitStash puts every change away; gitStashPop brings the latest back.
 func (a *app) gitStash() {
 	a.git.run("贮藏改动", func(g gitRunner) error {
-		_, err := g.exec(120*time.Second, "stash", "push", "--include-untracked", "-m", "PiDeck 自动贮藏")
+		_, err := g.exec(120*time.Second, "stash", "push", "--include-untracked", "-m", "Pimoca 自动贮藏")
 		return err
 	}, nil)
 }

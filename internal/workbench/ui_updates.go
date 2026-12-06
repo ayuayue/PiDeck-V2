@@ -86,8 +86,8 @@ func (a *app) settingsUpdateGuidance() core.Node {
 			}}
 		}
 		if showApp {
-			rows = append(rows, row("settings-update-app", "PiDeck · "+apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available),
-				apptext.T("PiDeck 应用 · 来源：GitHub Releases"), apptext.T("前往关于更新"), "about"))
+			rows = append(rows, row("settings-update-app", "Pimoca · "+apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available),
+				apptext.T("Pimoca 应用 · 来源：GitHub Releases"), apptext.T("前往关于更新"), "about"))
 		}
 		if showPi {
 			rows = append(rows, row("settings-update-pi", "pi · "+apptext.T("已安装 %s，npm 最新版 %s。", info.PiVersion, pi.Latest),
@@ -133,8 +133,8 @@ func (a *app) updateDetails(prefix string, compact bool) core.Node {
 			if compact {
 				label, action = apptext.T("查看更新"), func() { a.openUpdateSettings("about") }
 			}
-			rows = append(rows, row("PiDeck", apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available), prefix+"-app",
-				[]core.Node{text(apptext.T("PiDeck 应用 · 来源：GitHub Releases"), prefix+"-app-source"), core.Text{Content: notes, TestID: prefix + "-app-notes", MaxLines: lines, EllipsizeMode: core.EllipsizeTail,
+			rows = append(rows, row("Pimoca", apptext.T("已安装 %s，可更新至 %s。", brandVersion(), state.Available), prefix+"-app",
+				[]core.Node{text(apptext.T("Pimoca 应用 · 来源：GitHub Releases"), prefix+"-app-source"), core.Text{Content: notes, TestID: prefix + "-app-notes", MaxLines: lines, EllipsizeMode: core.EllipsizeTail,
 					Style: core.Style{FontSize: viewkit.PanelCaptionSize, LineHeight: viewkit.PanelLineHeight, MinWidth: core.Pt(0), FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(colors.Muted)}},
 				[]core.Node{ui.Button{Text: label, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: prefix + "-app-open", OnPress: action},
 					ui.Button{Text: apptext.T("发布记录"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: prefix + "-app-releases",

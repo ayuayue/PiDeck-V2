@@ -11,7 +11,7 @@ def profile(text: str, version: str) -> str:
     if not re.search(r"-dev(?:\.|$)", version):
         return text
     replacements = {
-        "name: PiDeck\n": "name: PiDeck Dev\n",
+        "name: Pimoca\n": "name: Pimoca Dev\n",
         "id: dev.nsgo.pideckv2\n": "id: dev.nsgo.pideckv2.dev\n",
         "[pideck-v2]": "[pideck-v2-dev]",
         "/releases/download/nsgo-stable/": "/releases/download/nsgo-dev/",

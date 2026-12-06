@@ -1,6 +1,6 @@
-# PiDeck architecture
+# Pimoca architecture
 
-PiDeck has one Go program with two hosts. The desktop host owns pi, native Codex and ACP processes, files, Git, terminals and the HTTP service. Android, iOS and Web run the client host and use that HTTP API. Both hosts render with NSGo.
+Pimoca is a multi-Agent workbench built on local pi, with native Codex App Server, ACP and fixed desktop workflows. It has one Go program with two hosts. The desktop host owns pi, native Codex and ACP processes, files, Git, terminals and the HTTP service. Android, iOS and Web run the client host and use that HTTP API. Both hosts render with NSGo. The rebrand retains existing application, module, storage and protocol identifiers; see the [brand and compatibility policy](docs/BRANDING.md).
 
 ## Package boundaries
 

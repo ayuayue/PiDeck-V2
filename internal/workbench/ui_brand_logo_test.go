@@ -2,26 +2,99 @@
 
 package workbench
 
-// The two built-in logo presets must look different. They stopped being
-// different when the packaged icon became the colored artwork: the classic
-// preset read the same bytes, so both choices drew one picture.
+// Built-in presets must keep distinct artwork, and missing custom images
+// must use the current default rather than one of the legacy pi presets.
 
 import (
+	"encoding/xml"
+	"math"
+	"reflect"
 	"testing"
 
+	"example.com/pideck/assets"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// TestLogoSortedStylesAreDistinct checks each built-in preset draws its own
+// TestLogoStylesAreDistinct checks each built-in preset draws its own
 // mark, so the settings offer a real choice.
 func TestLogoStylesAreDistinct(t *testing.T) {
+	moca := svgOf(t, logoMark(logoStyleMoca, brandImage{}, 30, ""))
 	tui := svgOf(t, logoMark(logoStyleTUI, brandImage{}, 30, ""))
 	classic := svgOf(t, logoMark(logoStyleClassic, brandImage{}, 30, ""))
-	if tui == nil || classic == nil {
+	if moca == nil || tui == nil || classic == nil {
 		t.Fatal("a preset draws no vector mark")
 	}
-	if tui == classic {
-		t.Fatal("the two presets share one mark: the classic preset is not the packaged icon")
+	if moca != mocaLogo || tui != piTUILogo || classic != piClassicLogo {
+		t.Fatal("a preset does not draw its own artwork")
+	}
+	if moca == tui || moca == classic || tui == classic {
+		t.Fatal("built-in presets share one mark")
+	}
+}
+
+func TestLogoDefaultsAndCustomFallback(t *testing.T) {
+	for _, style := range []string{"", "unknown", logoStyleMoca, logoStyleCustom} {
+		if got := svgOf(t, logoMark(style, brandImage{}, 30, "")); got != mocaLogo {
+			t.Errorf("style %q draws %p, want Moca %p", style, got, mocaLogo)
+		}
+	}
+}
+
+func TestLogoCustomImagesKeepArtwork(t *testing.T) {
+	vector := brandImage{svg: piClassicLogo}
+	if mark, ok := logoMark(logoStyleCustom, vector, 30, "custom").(core.SVGView); !ok || mark.SVG != vector.svg {
+		t.Fatal("custom vector was replaced by a built-in tile")
+	}
+	raster := brandImage{data: assets.LogoPNG}
+	if mark, ok := logoMark(logoStyleCustom, raster, 30, "custom").(core.Image); !ok || !reflect.DeepEqual(mark.Source.Data, raster.data) {
+		t.Fatal("custom raster was replaced by a built-in tile")
+	}
+}
+
+func TestLogoMocaUsesEmbeddedVector(t *testing.T) {
+	var source struct {
+		XMLName xml.Name `xml:"svg"`
+		ViewBox string   `xml:"viewBox,attr"`
+		Paths   []struct {
+			Fill string `xml:"fill,attr"`
+			Data string `xml:"d,attr"`
+		} `xml:"path"`
+		Images []struct{} `xml:"image"`
+	}
+	if err := xml.Unmarshal(assets.MocaSVG, &source); err != nil {
+		t.Fatal(err)
+	}
+	if source.ViewBox != "0 0 256 256" || len(source.Paths) != 1 || len(source.Images) != 0 {
+		t.Fatalf("Moca SVG must be a square vector silhouette: %+v", source)
+	}
+	if path := source.Paths[0]; path.Fill != "currentColor" || path.Data == "" {
+		t.Fatalf("Moca silhouette must have a currentColor path: %+v", path)
+	}
+	want, err := core.ParseSVG(assets.MocaSVG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(mocaLogo, want) {
+		t.Fatal("Moca does not use the embedded vector master")
+	}
+}
+
+func TestLogoMocaUsesDarkInkOnWhiteTile(t *testing.T) {
+	view := logoMark(logoStyleMoca, brandImage{}, 40, "").(core.View)
+	mark := view.Children[0].(core.SVGView)
+	if view.Style.Background != core.RGB(0xffffff) || mark.Style.Color != core.RGB(0x18181b) {
+		t.Fatalf("Moca must set dark currentColor ink on white: ink %v, tile %v", mark.Style.Color, view.Style.Background)
+	}
+	linear := func(v float64) float64 {
+		if v <= 0.04045 {
+			return v / 12.92
+		}
+		return math.Pow((v+0.055)/1.055, 2.4)
+	}
+	r, g, b, alpha := mark.Style.Color.Components()
+	contrast := 1.05 / (0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b) + 0.05)
+	if alpha != 1 || contrast < 7 {
+		t.Errorf("Moca ink alpha = %v, contrast on white = %.2f:1, want opaque and at least 7:1", alpha, contrast)
 	}
 }
 
@@ -42,7 +115,7 @@ func TestLogoClassicIsDark(t *testing.T) {
 
 func TestLogoMarksUseWhiteTileAnd65PercentGlyph(t *testing.T) {
 	const size core.Points = 40
-	for _, style := range []string{logoStyleTUI, logoStyleClassic} {
+	for _, style := range []string{logoStyleMoca, logoStyleTUI, logoStyleClassic, logoStyleCustom} {
 		view, ok := logoMark(style, brandImage{}, size, "").(core.View)
 		if !ok {
 			t.Fatalf("style %q did not render a tile", style)

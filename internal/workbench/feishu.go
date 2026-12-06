@@ -131,7 +131,7 @@ func (a *app) testFeishu() {
 	}
 	ctx, secret := a.cx.Context(), a.cfg.FeishuSecret
 	go func() {
-		err := sendFeishu(ctx, webhook, secret, "PiDeck 测试消息：连接正常。")
+		err := sendFeishu(ctx, webhook, secret, "Pimoca 测试消息：连接正常。")
 		a.cx.Post(func() {
 			if err != nil {
 				a.toast(ui.ToastError, "飞书测试失败", err.Error())

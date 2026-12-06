@@ -34,7 +34,7 @@ func TestUpdateBadgesAndBrandDetails(t *testing.T) {
 	if got := screen.Find("id:settings-update-count").Text; got != "1" {
 		t.Fatalf("app-only update badge = %q, want 1", got)
 	}
-	title := apptext.T("发现 PiDeck 新版本 %s", "9.9.0")
+	title := apptext.T("发现 Pimoca 新版本 %s", "9.9.0")
 	if got := len(screen.Query("text:" + title)); got != 1 {
 		t.Fatalf("app update toasts = %d, want 1", got)
 	}
@@ -93,7 +93,7 @@ func TestUpdateBadgesAndBrandDetails(t *testing.T) {
 		return core.UpdateCheck{Managed: core.UpdaterSelf, Version: "9.9.1", Notes: "改善更新体验。"}
 	}
 	screen.Post(func() { updater.CheckInBackground(built.cx) })
-	screen.WaitFor("text:"+apptext.T("发现 PiDeck 新版本 %s", "9.9.1"), time.Second)
+	screen.WaitFor("text:"+apptext.T("发现 Pimoca 新版本 %s", "9.9.1"), time.Second)
 	screen.Answer(1)
 	screen.Press("text:" + apptext.T("查看更新"))
 	if built.settingsTab.GetUntracked() != "about" {

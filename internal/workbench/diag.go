@@ -244,7 +244,7 @@ func (a *app) processList() []procInfo {
 // diagnosticText is the report copied for a bug report.
 func (a *app) diagnosticText() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "PiDeck %s\n", appinfo.Version)
+	fmt.Fprintf(&b, "Pimoca %s\n", appinfo.Version)
 	fmt.Fprintf(&b, "%s/%s · Go %s\n", runtime.GOOS, runtime.GOARCH, runtime.Version())
 	if a.st != nil {
 		fmt.Fprintf(&b, "数据目录：%s\n", a.st.dir)

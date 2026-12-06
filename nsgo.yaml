@@ -1,6 +1,6 @@
-name: PiDeck
+name: Pimoca
 id: dev.nsgo.pideckv2
-version: 2.0.0
+version: 1.0.0
 appearance: light
 url_schemes: [pideck-v2]
 
@@ -36,8 +36,8 @@ dev:
 
 apple:
   info:
-    NSLocalNetworkUsageDescription: "连接同一局域网内电脑上的 PiDeck。"
-    NSCameraUsageDescription: "扫描你对准的二维码以连接电脑上的 PiDeck。"
+    NSLocalNetworkUsageDescription: "连接同一局域网内电脑上的 Pimoca。"
+    NSCameraUsageDescription: "扫描你对准的二维码以连接电脑上的 Pimoca。"
 
 i18n:
   dir: locales

@@ -333,7 +333,7 @@ func newMobileApp(cx *core.Scope) *mobileApp {
 		busy:                core.NewSignal(cx, false),
 		err:                 core.NewSignal(cx, ""),
 		connected:           core.NewSignal(cx, false),
-		serverName:          core.NewSignal(cx, "PiDeck"),
+		serverName:          core.NewSignal(cx, "Pimoca"),
 		desktopVersion:      core.NewSignal(cx, ""),
 		state:               core.NewSignalFunc(cx, remotewire.Snapshot{}, sameSnapshot),
 		active:              core.NewSignal(cx, ""),
