@@ -365,10 +365,17 @@ func startPiCommand(cmd *exec.Cmd, callbacks hooks, beforeStart func()) (*piClie
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		// Start was not called, so exec will not close the pipes for us.
+		_ = stdin.Close()
+		_ = cmd.Stdin.(*os.File).Close()
 		return nil, err
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
+		_ = stdin.Close()
+		_ = cmd.Stdin.(*os.File).Close()
+		_ = stdout.Close()
+		_ = cmd.Stdout.(*os.File).Close()
 		return nil, err
 	}
 	// Transport setup cannot create a child. Consume launch admission only at
