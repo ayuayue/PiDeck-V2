@@ -53,10 +53,12 @@ func TestSessionContinuationCodexRetirementWaitsForTerminalPersistence(t *testin
 	if err := run.retire(short); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("unfinished terminal persistence = %v", err)
 	}
+	// Process-tree cleanup can outlast the short retirement deadline. Keep
+	// persistence blocked while waiting for actual exit, not a timing guess.
 	select {
 	case <-run.client.exited:
-	default:
-		t.Fatal("fixture child was not reaped")
+	case <-ctx.Done():
+		t.Fatal("fixture child was not reaped", ctx.Err())
 	}
 	if err := run.senderStopped(ctx); !errors.Is(err, errContinuationSourceBusy) {
 		t.Fatalf("process exit certified unfinished metadata: %v", err)

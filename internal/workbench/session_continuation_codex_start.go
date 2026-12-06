@@ -12,12 +12,13 @@ import (
 // Owns only the target process. The caller keeps source event/command ownership
 // and the shared lease until both native sides are proven safe to retire.
 type continuationCodexRuntime struct {
-	store   *store
-	client  *acpClient
-	lease   *continuationWriterLease
-	binding continuationNativeBinding
-	source  continuationSourceFiles
-	plan    *continuationCodexPlan
+	store      *store
+	client     *acpClient
+	lease      *continuationWriterLease
+	binding    continuationNativeBinding
+	source     continuationSourceFiles
+	plan       *continuationCodexPlan
+	readyToken continuationSwitchToken
 
 	activityMu sync.Mutex
 	active     int
@@ -86,6 +87,9 @@ func (st *store) startContinuationCodex(ctx context.Context, token continuationS
 		}
 		return plan.checkNativePath(run.binding.NativePath)
 	})
+	if err == nil {
+		run.readyToken = c.token()
+	}
 	return run, c, err
 }
 
