@@ -244,7 +244,7 @@
 
 ## 会话与数据
 
-- 会话文件使用 pi 默认会话目录（默认 `~/.pi/agent/sessions`，也遵循 `PI_CODING_AGENT_SESSION_DIR`），与 pi 共用；应用配置仍保存在 Pinica 沿用的原数据目录
+- 会话文件使用 pi 默认会话目录（默认 `~/.pi/agent/sessions`，也遵循 `PI_CODING_AGENT_SESSION_DIR`），与 pi 共用；应用配置保存在下述 Pinica 业务数据目录
 - 会话列表缓存：`session-meta-cache.json` 记住每个会话文件的大小、修改时间、标题、ID 与目录；
   重启后只 `stat` 不解析，变了的文件才重读（冷启动并行解析）；文件只是变长时从上次停下的
   位置继续读（比对停下点前 256 字节的校验和，改写过的整份重读）；删掉的会话条目跟着清掉；
@@ -275,9 +275,11 @@
 
 ## 整理数据
 
-Windows 稳定版默认使用 `%APPDATA%\dev.nsgo.pideckv2`，Dev 版使用 `%APPDATA%\dev.nsgo.pideckv2.dev`；设置 → 数据管理 → 存储位置可打开实际目录或复制路径，`PIDECK_V2_HOME` 可覆盖位置。保留原数据目录的同标识安装可继续使用原位置；卸载或系统清理可能删除数据。
+Windows 稳定版业务数据默认使用 `%APPDATA%\pinica`，Dev 版使用 `%APPDATA%\pinica-dev`；macOS 为 `~/Library/Application Support/pinica` / `pinica-dev`，Linux 为 `$XDG_DATA_HOME/pinica` / `pinica-dev`（未设置时使用 `~/.local/share`）。设置 → 数据管理 → 存储位置可打开实际目录或复制路径，`PIDECK_V2_HOME` 保持显式覆盖，不自动映射或复制。
 
-Pinica 改名不搬迁应用数据、pi 配置或会话，不更改 `PIDECK_V2_*`、URL scheme、插件 runtime、MCP 名称或协议头。旧版可能显示 `2.0.0`，新品牌从 `1.0.0` 起步，旧更新器可能不提示更新；首个 Pinica 包发布后需手动安装。安装前正常退出并完整备份，保持应用 ID 与签名连续；移动端可能因较低 `versionCode` 拒绝覆盖，不要先卸载，也不承诺所有平台无缝升级。详见[品牌与兼容策略](BRANDING.md)。
+默认路径首次启动前，正常退出旧应用及其托盘、开发实例并完整备份。只有新目录不存在时，才在后台从对应的 `dev.nsgo.pideckv2` / `.dev` 原生目录复制业务数据，保留旧目录；已有新目录不覆盖、不合并。复制异常或中断会保留迁移锁与未完成标记并阻止打开半份存储；先退出应用，把失败的新目录及同级 `<新目录>.migration-v1.lock` 另存备份，再重试，不要只清掉标记继续使用。可用 `PIDECK_V2_HOME` 显式指向旧目录回退；绝对路径与 Git worktree 引用不改写，因此不要删除原目录和项目仓库。框架基础状态仍可能位于兼容应用 ID 的目录，详情见[安装目录与业务数据目录](BRANDING.md#安装目录与业务数据目录)。
+
+目录调整不搬动 pi 配置与共享会话，不更改 `PIDECK_V2_*`、URL scheme、插件 runtime、MCP 名称或协议头。旧版可能显示 `2.0.0`，新品牌从 `1.0.0` 起步，旧更新器可能不提示更新；首个 Pinica 包发布后需手动安装。安装前正常退出并完整备份，保持应用 ID 与签名连续；移动端可能因较低 `versionCode` 拒绝覆盖，不要先卸载，也不承诺所有平台无缝升级。
 
 首次使用且尚无原生版配置时，在后台检测旧 Electron 数据。优先查找可执行文件旁的 `data/`、`data-channel-dev/`，再查找系统应用数据目录下的 `PiDeck`、`pi-desktop`、`PiDeck-channel-dev`，只选择第一个有效环境。进度横幅不阻断使用，关闭横幅后可在数据管理的「迁移与导入状态」查看详情。迁移仅包括本机项目、会话标题、置顶，以及兼容的快捷短语和增强模板；不扫描或复制会话历史，也不复制聊天工作目录文件。公共目录中的会话继续直接读取，旧聊天目录保留为独立普通项目，新版「对话」使用自己的 `chat/` 工作目录，两者不做目录同步。收藏、分组、ACP/DSH 历史、远程会话和 Electron 插件暂不自动转换，旧数据保留。
 
@@ -302,7 +304,7 @@ Pinica 改名不搬迁应用数据、pi 配置或会话，不更改 `PIDECK_V2_*
 
 - 探测：`pi --version`、`wsl -l -q`、`~/.ssh/config` 的 Host，逐个试 `command -v pi`
 - WSL：`wsl.exe -d <distro> --cd <dir> -- sh -lc 'exec pi …'`，会话存该发行版的
-  `~/.pideck-v2/sessions`
+  `~/.pinica/sessions`；旧 `~/.pideck-v2/sessions` 继续读取，不自动搬动
 - SSH：`ssh -o BatchMode=yes <host> "cd <dir> && exec pi …"`，同样远端存会话
 - 设置页显示每台机器的 pi 路径/版本与错误，可重新探测
 

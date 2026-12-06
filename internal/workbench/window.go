@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"example.com/pideck/internal/crashlog"
+	"example.com/pideck/internal/appinfo"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 )
@@ -21,7 +21,10 @@ import (
 // initialWindowFrame reads the window's last frame before the app starts, so
 // it opens where it was instead of at the default size.
 func InitialWindowFrame() (core.WindowFrame, bool) {
-	dir := crashlog.DataDir()
+	dir := os.Getenv("PIDECK_V2_HOME")
+	if dir == "" {
+		dir = appinfo.DefaultProfileDir(core.App().ID)
+	}
 	if dir == "" {
 		return core.WindowFrame{}, false
 	}

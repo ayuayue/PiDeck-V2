@@ -129,8 +129,5 @@ func DataDir() string {
 	if custom := strings.TrimSpace(os.Getenv("PIDECK_V2_HOME")); custom != "" {
 		return custom
 	}
-	if base, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(base, "dev.nsgo.pideckv2")
-	}
-	return ""
+	return appinfo.DefaultProfileDir("")
 }

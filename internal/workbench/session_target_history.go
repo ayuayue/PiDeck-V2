@@ -85,16 +85,18 @@ func targetSessionMetas(ctx context.Context, t target, cwd string) ([]sessionMet
 	// Read only session headers. No transcript or agent process is needed
 	// to populate a project's sidebar.
 	cmd, err := t.workspaceCommand(ctx, cwd, `
-dir="`+remoteDir+`"
-[ -d "$dir" ] || exit 0
-[ ! -L "$HOME/.pideck-v2" ] && [ ! -L "$dir" ] || exit 42
-find "$dir" -type f -name '*.jsonl' -exec sh -c '
-  for file do
-    printf "%s\000" "$file"
-    head -c 16384 "$file" | head -n 1
-    printf "\000"
-  done
-' sh {} +
+for root in "$HOME/.pinica" "$HOME/.pideck-v2"; do
+  dir="$root/sessions"
+  [ -d "$dir" ] || continue
+  [ ! -L "$root" ] && [ ! -L "$dir" ] || exit 42
+  find "$dir" -type f -name '*.jsonl' -exec sh -c '
+    for file do
+      printf "%s\000" "$file"
+      head -c 16384 "$file" | head -n 1
+      printf "\000"
+    done
+  ' sh {} +
+done
 `)
 	if err != nil {
 		return nil, err
@@ -109,6 +111,7 @@ find "$dir" -type f -name '*.jsonl' -exec sh -c '
 	bounded := &io.LimitedReader{R: stdout, N: 12 << 20}
 	r := bufio.NewReader(bounded)
 	var out []sessionMeta
+	seen := map[string]bool{}
 	var readErr error
 	for len(out) < 500 {
 		var file, header string
@@ -129,10 +132,11 @@ find "$dir" -type f -name '*.jsonl' -exec sh -c '
 			Time          time.Time `json:"timestamp"`
 		}
 		if !validTargetSessionFile(file) ||
-			json.Unmarshal([]byte(strings.TrimSuffix(header, "\x00")), &meta) != nil || meta.Type != "session" || meta.ID == "" ||
+			json.Unmarshal([]byte(strings.TrimSuffix(header, "\x00")), &meta) != nil || meta.Type != "session" || meta.ID == "" || seen[meta.ID] ||
 			path.Clean(meta.Cwd) != path.Clean(cwd) {
 			continue
 		}
+		seen[meta.ID] = true
 		out = append(out, sessionMeta{ID: meta.ID, File: file, Cwd: cwd, Updated: meta.Time, Target: t.key(),
 			Parent: strings.TrimSpace(meta.ParentSession), Title: apptext.T("未命名会话")})
 	}
@@ -194,15 +198,19 @@ func targetSessionHistory(t target, file string) (historyEntry, error) {
 
 func validTargetSessionFile(file string) bool {
 	return strings.HasPrefix(file, "/") && path.Clean(file) == file &&
-		strings.Contains(file, "/.pideck-v2/sessions/") && path.Ext(file) == ".jsonl" &&
+		(strings.Contains(file, "/.pinica/sessions/") || strings.Contains(file, "/.pideck-v2/sessions/")) && path.Ext(file) == ".jsonl" &&
 		!strings.ContainsAny(file, "\x00\r\n")
 }
 
 const targetSessionGuard = `
-dir="` + remoteDir + `"
 file="$2"
-case "$file" in "$dir"/*.jsonl) ;; *) exit 42 ;; esac
-[ ! -L "$HOME/.pideck-v2" ] && [ ! -L "$dir" ] || exit 42
+case "$file" in
+  "$HOME/.pinica/sessions/"*.jsonl) root="$HOME/.pinica" ;;
+  "$HOME/.pideck-v2/sessions/"*.jsonl) root="$HOME/.pideck-v2" ;;
+  *) exit 42 ;;
+esac
+dir="$root/sessions"
+[ ! -L "$root" ] && [ ! -L "$dir" ] || exit 42
 parent="${file%/*}"
 while [ "$parent" != "$dir" ]; do
   [ ! -L "$parent" ] || exit 42

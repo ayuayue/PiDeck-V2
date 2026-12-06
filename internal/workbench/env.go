@@ -81,7 +81,7 @@ func (t target) shortLabel() string {
 
 // remoteDir is where pi keeps a remote target's sessions: the app's own
 // folder under the target user's home, expanded by its shell.
-const remoteDir = `$HOME/.pideck-v2/sessions`
+const remoteDir = `$HOME/.pinica/sessions`
 
 // command builds the process that runs pi with args in dir, for a session
 // named by id in the app's store, or for an existing session file.
@@ -128,7 +128,9 @@ func (t target) command(piPath, dir, appSessions, id, sessionFile string, args [
 func targetPiInvocation(args []string, sessionFile string) string {
 	script := "exec " + shellJoin(append([]string{"pi"}, args...))
 	if sessionFile == "" {
-		script += ` --session-dir "` + remoteDir + `"`
+		script = `[ ! -L "$HOME/.pinica" ] && [ ! -L "` + remoteDir + `" ] || exit 42
+mkdir -p "` + remoteDir + `" || exit 43
+` + script + ` --session-dir "` + remoteDir + `"`
 	}
 	return script
 }

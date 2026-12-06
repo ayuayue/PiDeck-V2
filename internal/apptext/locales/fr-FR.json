@@ -1847,7 +1847,7 @@
   "读取中…": "Lecture...",
   "系统选择器": "Sélecteur système",
   "从 ~/.ssh/config 里读到的 Host；远端需要装好 pi，并已配置免密登录。": "Hôtes depuis ~/.ssh/config ; la télécommande nécessite une installation de pi et une connexion basée sur une clé configurée.",
-  "在 Windows 上通过 wsl.exe 运行 pi；会话存在该发行版的 ~/.pideck-v2/sessions。": "Exécute pi via wsl.exe sous Windows ; les sessions sont en cours dans le ~/.pideck-v2/sessions de cette distribution.",
+  "在 Windows 上通过 wsl.exe 运行 pi；会话存在该发行版的 ~/.pinica/sessions。": "Exécute pi via wsl.exe sous Windows ; les sessions sont en cours dans le ~/.pinica/sessions de cette distribution.",
   "在 WSL 里工作": "Travail en WSL",
   "在 SSH 主机上工作": "Travailler sur un hôte SSH",
   "没有读到可用的目标：先在系统里配一个 WSL 发行版或 SSH Host。": "Aucune cible trouvée : configurez d’abord une distribution WSL ou un hôte SSH.",

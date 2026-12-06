@@ -47,7 +47,7 @@ func (a *app) targetDialog() core.Node {
 			for _, d := range env.WSL {
 				options = append(options, d.Name)
 			}
-			label, hint = apptext.T("WSL 发行版"), apptext.T("在 Windows 上通过 wsl.exe 运行 pi；会话存在该发行版的 ~/.pideck-v2/sessions。")
+			label, hint = apptext.T("WSL 发行版"), apptext.T("在 Windows 上通过 wsl.exe 运行 pi；会话存在该发行版的 ~/.pinica/sessions。")
 			placeholder = "$HOME/project 或 /mnt/c/Users/you/project"
 		}
 		if len(options) == 0 {

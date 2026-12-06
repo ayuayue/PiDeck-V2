@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"example.com/pideck/internal/appinfo"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -26,6 +27,9 @@ type appStoreResult struct {
 }
 
 func prepareAppStore(dir string) *appStoreResult {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return &appStoreResult{dir: dir, err: err}
+	}
 	st, err := newStoreWithSessions(dir, piSessionsDir())
 	result := &appStoreResult{dir: dir, store: st, err: err}
 	if err == nil {
@@ -56,16 +60,26 @@ func appDataDir(cx *core.Scope) string {
 	if custom := os.Getenv("PIDECK_V2_HOME"); custom != "" {
 		return custom
 	}
-	return cx.DataDir()
+	return appinfo.ProfileDir(cx.DataDir())
 }
 
 func loadAppStore(cx *core.Scope, dir string, after func(*appStoreResult)) {
 	ctx := cx.Context()
+	legacyDir := cx.DataDir()
+	customProfile := os.Getenv("PIDECK_V2_HOME") != ""
 	go func() {
 		if ctx.Err() != nil {
 			return
 		}
-		result := prepareAppStore(dir)
+		var result *appStoreResult
+		if !customProfile && appinfo.ProfileDir(legacyDir) == dir {
+			if err := migrateProfile(ctx, legacyDir, dir); err != nil {
+				result = &appStoreResult{dir: dir, err: err}
+			}
+		}
+		if result == nil {
+			result = prepareAppStore(dir)
+		}
 		if ctx.Err() != nil {
 			return
 		}

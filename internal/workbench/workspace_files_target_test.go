@@ -45,8 +45,8 @@ func TestWSLWorkspaceRoundTrip(t *testing.T) {
 			return
 		}
 		cmd, err := target.workspaceCommand(ctx, "/", `
-rm -f "$2/note.txt" "$HOME/.pideck-v2/sessions/$3.jsonl"
-if [ -n "$4" ]; then rm -f "$HOME/.pideck-v2/trash/$4"; fi
+rm -f "$2/note.txt" "$HOME/.pinica/sessions/$3.jsonl"
+if [ -n "$4" ]; then rm -f "$HOME/.pinica/trash/$4"; fi
 rmdir "$2"`, root, id, trash)
 		if err == nil {
 			err = cmd.Run()
@@ -58,8 +58,8 @@ rmdir "$2"`, root, id, trash)
 	file := run(`
 set -eu
 printf 'before\n' > "$2/note.txt"
-dir="$HOME/.pideck-v2/sessions"
-[ ! -L "$HOME/.pideck-v2" ] && [ ! -L "$dir" ]
+dir="$HOME/.pinica/sessions"
+[ ! -L "$HOME/.pinica" ] && [ ! -L "$dir" ]
 mkdir -p "$dir"
 file="$dir/$3.jsonl"
 printf '%s\n' "$4" '{"type":"message","id":"entry","message":{"role":"user","content":"history"}}' > "$file"
@@ -87,14 +87,14 @@ printf '%s\n' "$file"
 	if err != nil || len(msgs) != 1 || msgs[0].EntryID != "entry" {
 		t.Fatalf("remote transcript: %v, %v", msgs, err)
 	}
-	if _, err := target.trashSession(ctx, root+"/.pideck-v2/sessions/not-owned.jsonl"); !errors.Is(err, errFilePath) {
+	if _, err := target.trashSession(ctx, root+"/.pinica/sessions/not-owned.jsonl"); !errors.Is(err, errFilePath) {
 		t.Fatalf("deleting outside the app's remote store: %v", err)
 	}
 	trash, err = target.trashSession(ctx, file)
 	if err != nil || trash == "" {
 		t.Fatalf("move session to remote trash: %q, %v", trash, err)
 	}
-	if got := run(`set -eu; test ! -e "$2"; cat "$HOME/.pideck-v2/trash/$3"`, file, trash); !strings.Contains(got, `"content":"history"`) {
+	if got := run(`set -eu; test ! -e "$2"; cat "$HOME/.pinica/trash/$3"`, file, trash); !strings.Contains(got, `"content":"history"`) {
 		t.Fatalf("remote trash contents: %q", got)
 	}
 }

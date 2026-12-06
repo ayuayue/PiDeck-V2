@@ -173,7 +173,7 @@ func (t target) trashSession(ctx context.Context, file string) (string, error) {
 	}
 	name := newSessionID() + ".jsonl"
 	cmd, err := t.workspaceCommand(ctx, "/", targetSessionGuard+`
-trash="$HOME/.pideck-v2/trash"
+trash="$root/trash"
 [ ! -L "$trash" ] && mkdir -p "$trash" || exit 43
 mv "$file" "$trash/$3"`, file, name)
 	if err != nil {

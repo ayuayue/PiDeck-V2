@@ -180,7 +180,7 @@ macOS 构建从本仓库的 Actions Secrets / Variables 读取以下配置；独
 ### 通道与自动更新
 
 - 稳定版 feed 保留 `https://github.com/ayuayue/PiDeck/releases/download/nsgo-stable/`，Dev 版保留 `https://github.com/ayuayue/PiDeck/releases/download/nsgo-dev/`；各平台读取对应基址下的 `appcast-<目标>.xml`。它们仍指向旧 Releases 供给，不改为源码仓库 `PiDeck-V2`。
-- 稳定版与 Dev 版使用独立应用 ID 和数据目录；保留 `dev.nsgo.pideckv2`、既有 `PIDECK_V2_*`、`pideck-v2` URL scheme 及插件 / MCP / 协议标识。品牌改名不迁移这些兼容入口。
+- 稳定版与 Dev 版使用独立应用 ID 和业务数据目录 `pinica` / `pinica-dev`；保留 `dev.nsgo.pideckv2`、既有 `PIDECK_V2_*`、`pideck-v2` URL scheme 及插件 / MCP / 协议标识。首次默认启动复制旧原生目录，保留来源、拒绝合并，失败不打开半份数据；显式 `PIDECK_V2_HOME` 不参与复制。框架基础状态仍可能使用兼容 ID 目录，见[目录边界](BRANDING.md#安装目录与业务数据目录)。
 - 现有 Release 使用 `make_latest: false`。下载入口应明确指向上述通道，不能把仓库全局 Latest 当作应用更新源。
 - 更新公钥位于 `nsgo.yaml` 的 `updates.key`（另存 `updates.pub`）；私钥 `updates.key` 不入库。`go tool nsgo keygen updates` 仅用于首次建立更新通道；已有通道必须继续使用与现有公钥配对的私钥。
 - macOS / Windows 由 Sparkle / WinSparkle 安装更新，Linux / Android 由应用下载并验证签名后交给系统安装器。应用入口是「设置 → 关于 → 检查更新」或同名命令。
@@ -193,7 +193,9 @@ macOS 构建从本仓库的 Actions Secrets / Variables 读取以下配置；独
 
 旧版本可能为 `2.0.0`；新品牌 `1.0.0` 较低，旧语义版本更新器可能不提示更新。首个 Pinica 包发布后需手动下载对应通道与平台的安装包。安装前正常退出应用，完整备份应用数据、pi 配置与会话、项目文件；设置导出不等于完整备份。
 
-保持应用 ID、更新公钥和平台签名连续，但不承诺所有平台无缝覆盖。Android 等平台可能因较低 `versionCode` 拒绝安装，即使包名和签名一致也不保证可覆盖。遇到拒绝时保留旧安装与备份，不先卸载；等待满足系统要求的包或明确迁移方案。更多边界见[品牌说明](BRANDING.md)与[手机端数据保留](REMOTE.md#更新安装与数据保留)。
+保持应用 ID、更新公钥和平台签名连续，但不承诺所有平台无缝覆盖。Windows 全新安装默认目录为 `%LOCALAPPDATA%\Programs\Pinica`（Dev 为 `Pinica Dev`）；升级默认沿用注册表中的旧安装位置，不能靠只改显示名称自动搬迁。新包发布后，在安装器选择新目录，或把 `/D=<完整安装目录>` 作为最后一个参数指定目录。此参数只改变程序位置，不移动业务数据；数据复制在应用启动后按独立规则执行。不要先卸载旧包来强行更换路径。
+
+Android 等平台可能因较低 `versionCode` 拒绝安装，即使包名和签名一致也不保证可覆盖。遇到拒绝时保留旧安装与备份，不先卸载；等待满足系统要求的包或明确迁移方案。更多边界见[品牌说明](BRANDING.md)与[手机端数据保留](REMOTE.md#更新安装与数据保留)。
 
 ### 其他自动化
 

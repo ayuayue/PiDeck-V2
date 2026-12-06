@@ -51,14 +51,36 @@ Pinica 小猫标识采用向右迈步、尾巴向上卷起的无五官猫剪影�
 | --- | --- |
 | 应用 ID | 稳定版 `dev.nsgo.pideckv2`、Dev 版 `dev.nsgo.pideckv2.dev`；通道间仍是独立安装与数据 |
 | 环境变量与 CLI | `PIDECK_V2_*`、现有 `PIDECK_ADDR` / `PIDECK_TOKEN` 和 `cmd/pideck` 等入口不随展示名称改名 |
-| 数据位置 | 既有应用数据目录、pi 配置与会话位置不搬迁；Windows 默认 `%APPDATA%\dev.nsgo.pideckv2`，Dev 版追加 `.dev`；`PIDECK_V2_HOME` 仍可覆盖 |
+| 数据位置 | 桌面业务数据改用 `pinica` / `pinica-dev`，首次启动按下述规则复制原生版旧目录；`PIDECK_V2_HOME` 保持显式覆盖语义；pi 自己的配置与共享会话不搬迁 |
 | URL scheme | `pideck-v2` / `pideck-v2-dev` 保留，已有深度链接继续使用这些协议名 |
 | 插件契约 | `runtime: "pideck-v2"`、清单版本及插件 ID 不因品牌改名而迁移 |
 | MCP 与远程协议 | 已有 MCP server / tool 名称及协议头（如 `X-PiDeck-Token`）保留，不按产品名批量替换 |
 | 更新签名 | `nsgo.yaml` 的更新公钥与 `updates.pub` 保留；发布继续使用配对私钥，不重新生成密钥来消除构建提示 |
 | 下载与更新源 | 上述 `nsgo-stable` / `nsgo-dev` feed 与旧 Releases 供给 URL 保留 |
 
-这些名称仍会出现在配置、路径、工具和错误信息中。显示名称变更不构成数据迁移或凭据迁移；既有 Electron 数据导入行为仍按[使用指南](USER-GUIDE.md#整理数据)执行。
+这些技术标识仍会出现在配置、工具和错误信息中。目录调整不修改配置文件格式或凭据语义；既有 Electron 元数据导入与本节的原生版目录复制是两种不同操作。
+
+## 安装目录与业务数据目录
+
+| 平台 | 稳定版业务数据 | Dev 版业务数据 |
+| --- | --- | --- |
+| Windows | `%APPDATA%\pinica` | `%APPDATA%\pinica-dev` |
+| macOS | `~/Library/Application Support/pinica` | `~/Library/Application Support/pinica-dev` |
+| Linux | `$XDG_DATA_HOME/pinica`，未设置时为 `~/.local/share/pinica` | 同级 `pinica-dev` |
+
+Windows **全新安装**默认进入 `%LOCALAPPDATA%\Programs\Pinica`（Dev 为 `Pinica Dev`）。已有安装的注册表位置优先，改名不会替你搬动正在使用的程序目录。新包发布后可在安装器选择新目录，或使用最终参数 `/D=<完整安装目录>` 指定位置；这是安装目录，不是业务数据目录。先正常退出旧应用并备份，不要通过卸载删除旧数据。macOS / Linux 的程序位置由所选安装方式决定。
+
+第一次以默认业务路径启动时，先退出所有旧应用（包括托盘和开发实例）。应用在后台把对应的 `dev.nsgo.pideckv2` / `.dev` 原生数据目录复制到新目录，然后才打开存储：
+
+- 旧目录和文件保留，不自动清理；新目录已经存在时以新目录为准，不覆盖、不合并旧数据。
+- 显式设置 `PIDECK_V2_HOME` 时不进行目录映射或这项自动复制，可继续使用独立测试环境或原位置。
+- 使用专属迁移锁和 `.pinica-migration-incomplete-v1` 标记；复制失败、中途退出、特殊文件或符号链接会阻断这项迁移，不把半份数据当作全新配置继续启动。
+- 若提示迁移中断，先退出全部相关进程，保留并核对旧目录、失败的新目录及同级 `<新目录>.migration-v1.lock`。将失败的新目录和锁另存备份后再重试；不要只移除标记就打开半份数据。也可在核对后临时用 `PIDECK_V2_HOME` 指向原目录回退。迁移不能替代完整备份，也不保证识别所有其他进程的并行写入。
+- 数据内已有的绝对附件路径、Git worktree 引用等不做字符串改写；旧目录、项目仓库和外部附件仍须保留。设置导出不是这些内容的完整备份。
+
+WSL / SSH **新会话**写入远端 `~/.pinica/sessions`；继续扫描和读取 `~/.pideck-v2/sessions` 中的旧会话，不自动搬动远端文件。删除已确认的会话时仍移入其所属根目录的 `trash/`，不越界处理其他项目文件。
+
+应用 ID 没有改变。当前 NSGo 仍可能在兼容 ID 对应的目录下保存框架基础状态、缓存或日志；上述 `pinica` 是工作台业务存储，不能承诺磁盘上不再出现任何 `pideckv2` 目录。此次代码变更没有实际执行用户数据迁移、安装或设备验收。
 
 ## 旧安装如何进入 Pinica
 

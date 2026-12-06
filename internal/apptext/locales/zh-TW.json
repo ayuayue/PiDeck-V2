@@ -1327,7 +1327,7 @@
   "在 SSH 主机上添加工作区…": "在 SSH 主機上新增工作區…",
   "在 WSL 里工作": "在 WSL 裡工作",
   "在 WSL 里添加工作区…": "在 WSL 裡新增工作區…",
-  "在 Windows 上通过 wsl.exe 运行 pi；会话存在该发行版的 ~/.pideck-v2/sessions。": "在 Windows 上透過 wsl.exe 執行 pi；工作階段存在該發行版的 ~/.pideck-v2/sessions。",
+  "在 Windows 上通过 wsl.exe 运行 pi；会话存在该发行版的 ~/.pinica/sessions。": "在 Windows 上透過 wsl.exe 執行 pi；工作階段存在該發行版的 ~/.pinica/sessions。",
   "在会话里查找": "在會話裡尋找",
   "在会话里查找…": "在會話裡尋找…",
   "在另一个会话里问什么？": "要在另一個工作階段裡問什麼？",

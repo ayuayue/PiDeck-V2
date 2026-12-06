@@ -1848,7 +1848,7 @@
   "读取中…": "読む中...",
   "系统选择器": "システムピッカー",
   "从 ~/.ssh/config 里读到的 Host；远端需要装好 pi，并已配置免密登录。": "~/.ssh/config; のホストリモートには PI のインストールとキーベースのログイン設定が必要です。",
-  "在 Windows 上通过 wsl.exe 运行 pi；会话存在该发行版的 ~/.pideck-v2/sessions。": "Windows 上で Pi を wsl.exe 経由で実行します。セッションはそのディストリビューションの ~/.pideck-v2/sessions に存在します。",
+  "在 Windows 上通过 wsl.exe 运行 pi；会话存在该发行版的 ~/.pinica/sessions。": "Windows 上で Pi を wsl.exe 経由で実行します。セッションはそのディストリビューションの ~/.pinica/sessions に存在します。",
   "在 WSL 里工作": "WSLでの活動",
   "在 SSH 主机上工作": "SSHホストで作業する",
   "没有读到可用的目标：先在系统里配一个 WSL 发行版或 SSH Host。": "ターゲットは見つかりませんでした:まずWSLディストリビューションまたはSSHホストをセットアップしてください。",
