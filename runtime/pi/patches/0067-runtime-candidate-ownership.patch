@@ -1,0 +1,409 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index 370a24171afd5f078b93a70a7ca1bc88ca48d9d7..fc6b9387c0be27ca5ae18ce3e8f84ac81483c6c9 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -198 +198,6 @@ export class AgentSessionRuntime {
+-	private teardownCurrent(reason: SessionShutdownEvent["reason"], targetSessionFile?: string): Promise<void> {
++	private teardownCurrent(
++		outgoing: AgentSession,
++		reason: SessionShutdownEvent["reason"],
++		targetSessionFile?: string,
++	): Promise<void> {
++		if (this.session !== outgoing) throw new Error("Session replacement source is no longer current");
+@@ -255,0 +261,2 @@ export class AgentSessionRuntime {
++		result: CreateAgentSessionRuntimeResult,
++		outgoing: AgentSession,
+@@ -258,0 +266,11 @@ export class AgentSessionRuntime {
++		if (this.session !== outgoing) {
++			const failure = new Error("Session replacement source is no longer current");
++			const candidate = new AgentSessionRuntime(result.session, result.services, this.createRuntime);
++			try {
++				await candidate.dispose();
++			} catch (error) {
++				throw new AggregateError([failure, error], failure.message);
++			}
++			throw failure;
++		}
++		this.apply(result);
+@@ -277 +295,2 @@ export class AgentSessionRuntime {
+-	private async withReplacementWork<T>(replace: () => Promise<T>): Promise<T> {
++	private async withReplacementWork<T>(replace: (outgoing: AgentSession) => Promise<T>): Promise<T> {
++		const outgoing = this.session;
+@@ -280 +299 @@ export class AgentSessionRuntime {
+-			return await replace();
++			return await replace(outgoing);
+@@ -294 +313 @@ export class AgentSessionRuntime {
+-		return this.withReplacementWork(async () => {
++		return this.withReplacementWork(async (outgoing) => {
+@@ -307,2 +326,2 @@ export class AgentSessionRuntime {
+-			await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-			this.apply(
++			await this.teardownCurrent(outgoing, "resume", sessionManager.getSessionFile());
++			await this.finishSessionReplacement(
+@@ -315,0 +335,2 @@ export class AgentSessionRuntime {
++				outgoing,
++				options?.withSession,
+@@ -317 +337,0 @@ export class AgentSessionRuntime {
+-			await this.finishSessionReplacement(options?.withSession);
+@@ -327 +347 @@ export class AgentSessionRuntime {
+-		return this.withReplacementWork(async () => {
++		return this.withReplacementWork(async (outgoing) => {
+@@ -342,2 +362,2 @@ export class AgentSessionRuntime {
+-			await this.teardownCurrent("new", sessionManager.getSessionFile());
+-			this.apply(
++			await this.teardownCurrent(outgoing, "new", sessionManager.getSessionFile());
++			await this.finishSessionReplacement(
+@@ -349,0 +370,3 @@ export class AgentSessionRuntime {
++				outgoing,
++				options?.withSession,
++				options?.setup,
+@@ -351 +373,0 @@ export class AgentSessionRuntime {
+-			await this.finishSessionReplacement(options?.withSession, options?.setup);
+@@ -360 +382 @@ export class AgentSessionRuntime {
+-		return this.withReplacementWork(async () => {
++		return this.withReplacementWork(async (outgoing) => {
+@@ -394,2 +416,2 @@ export class AgentSessionRuntime {
+-					await this.teardownCurrent("fork", sessionManager.getSessionFile());
+-					this.apply(
++					await this.teardownCurrent(outgoing, "fork", sessionManager.getSessionFile());
++					await this.finishSessionReplacement(
+@@ -401,0 +424,2 @@ export class AgentSessionRuntime {
++						outgoing,
++						options?.withSession,
+@@ -403 +426,0 @@ export class AgentSessionRuntime {
+-					await this.finishSessionReplacement(options?.withSession);
+@@ -416,2 +439,2 @@ export class AgentSessionRuntime {
+-				await this.teardownCurrent("fork", sessionManager.getSessionFile());
+-				this.apply(
++				await this.teardownCurrent(outgoing, "fork", sessionManager.getSessionFile());
++				await this.finishSessionReplacement(
+@@ -423,0 +447,2 @@ export class AgentSessionRuntime {
++					outgoing,
++					options?.withSession,
+@@ -425 +449,0 @@ export class AgentSessionRuntime {
+-				await this.finishSessionReplacement(options?.withSession);
+@@ -430 +454 @@ export class AgentSessionRuntime {
+-			await this.teardownCurrent("fork", sessionManager.getSessionFile());
++			await this.teardownCurrent(outgoing, "fork", sessionManager.getSessionFile());
+@@ -436 +460 @@ export class AgentSessionRuntime {
+-			this.apply(
++			await this.finishSessionReplacement(
+@@ -442,0 +467,2 @@ export class AgentSessionRuntime {
++				outgoing,
++				options?.withSession,
+@@ -444 +469,0 @@ export class AgentSessionRuntime {
+-			await this.finishSessionReplacement(options?.withSession);
+@@ -457 +482 @@ export class AgentSessionRuntime {
+-		return this.withReplacementWork(async () => {
++		return this.withReplacementWork(async (outgoing) => {
+@@ -499,2 +524,2 @@ export class AgentSessionRuntime {
+-			await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-			this.apply(
++			await this.teardownCurrent(outgoing, "resume", sessionManager.getSessionFile());
++			await this.finishSessionReplacement(
+@@ -506,0 +532 @@ export class AgentSessionRuntime {
++				outgoing,
+@@ -508 +533,0 @@ export class AgentSessionRuntime {
+-			await this.finishSessionReplacement();
+diff --git a/packages/coding-agent/test/agent-session-runtime-candidate-ownership.test.ts b/packages/coding-agent/test/agent-session-runtime-candidate-ownership.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd047a4324efab492d296a5f3870e961be1b4844
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-runtime-candidate-ownership.test.ts
+@@ -0,0 +1,289 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime, type CreateAgentSessionRuntimeFactory } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { createEventBus } from "../src/core/event-bus.ts";
++import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
++import type { ExtensionFactory } from "../src/core/extensions/types.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("AgentSessionRuntime replacement candidate ownership", () => {
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		for (const gate of gates.splice(0)) gate.resolve();
++		await Promise.allSettled(operations.splice(0));
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createHost(extensionFactory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-replacement-candidate-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory({ faux: { type: "api_key", key: "test-key" } }),
++			modelsPath: null,
++			modelsStore: new InMemoryModelsStore(),
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(fauxProvider({ models: [{ id: "test" }] }).provider);
++		await modelRuntime.refresh({ allowNetwork: false });
++		await modelRuntime.settleCredentialWrites();
++		const model = modelRuntime.getModel("faux", "test")!;
++		const factory = vi.fn<CreateAgentSessionRuntimeFactory>(async ({ sessionManager, sessionStartEvent }) => {
++			const settingsManager = SettingsManager.inMemory();
++			const resourceLoader = createTestResourceLoader();
++			const native = createExtensionRuntime();
++			const extension = await loadExtensionFromFactory(extensionFactory, cwd, createEventBus(), native);
++			resourceLoader.getExtensions = () => ({ extensions: [extension], errors: [], runtime: native });
++			const session = new AgentSession({
++				agent: new Agent({
++					initialState: { model, tools: [] },
++					streamFn: () => {
++						throw new Error("Unexpected model request");
++					},
++				}),
++				cwd,
++				modelRuntime,
++				settingsManager,
++				resourceLoader,
++				sessionManager,
++				sessionStartEvent,
++			});
++			cleanups.push(() => session.dispose());
++			if (sessionManager.getEntries().length === 0) {
++				sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++				sessionManager.appendMessage({
++					...fauxAssistantMessage("seed"),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				});
++				session.refreshContext();
++			}
++			return {
++				session,
++				extensionsResult: resourceLoader.getExtensions(),
++				diagnostics: [],
++				services: { cwd, agentDir: cwd, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
++			};
++		});
++		const initial = await factory({
++			cwd,
++			agentDir: cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++		});
++		const host = new AgentSessionRuntime(initial.session, initial.services, factory);
++		return { host, factory };
++	}
++
++	it.each(["new", "resume", "fork", "import"] as const)(
++		"retires a late %s candidate without replacing the winner",
++		async (operation) => {
++			const { host, factory } = await createHost();
++			const outgoing = host.session;
++			const outgoingWork = host.sessionWork;
++			const source = readFileSync(outgoing.sessionFile!, "utf8");
++			const assistant = outgoing.sessionManager
++				.getEntries()
++				.find((entry) => entry.type === "message" && entry.message.role === "assistant")!;
++			const entered = Promise.withResolvers<void>();
++			const releases = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
++			gates.push(...releases);
++			const create = factory.getMockImplementation()!;
++			const candidates: Awaited<ReturnType<CreateAgentSessionRuntimeFactory>>[] = [];
++			let calls = 0;
++			factory.mockImplementation(async (options) => {
++				const index = calls++;
++				const candidate = await create(options);
++				candidates[index] = candidate;
++				if (candidates.filter(Boolean).length === 2) entered.resolve();
++				await releases[index].promise;
++				return candidate;
++			});
++			const winnerOperation = host.newSession();
++			let late: Promise<{ cancelled: boolean }>;
++			switch (operation) {
++				case "new":
++					late = host.newSession();
++					break;
++				case "resume":
++					late = host.switchSession(outgoing.sessionFile!);
++					break;
++				case "fork":
++					late = host.fork(assistant.id, { position: "at" });
++					break;
++				case "import":
++					late = host.importFromJsonl(outgoing.sessionFile!);
++					break;
++			}
++			const observed = late.then(
++				() => ({ kind: "success" }) as const,
++				(error: unknown) => ({ kind: "failure", error }) as const,
++			);
++			operations.push(winnerOperation, observed);
++			await entered.promise;
++			const losing = candidates[1];
++			const losingNative = readFileSync(losing.session.sessionFile!, "utf8");
++			const abortEntered = Promise.withResolvers<void>();
++			const abortRelease = Promise.withResolvers<void>();
++			gates.push(abortRelease);
++			const originalAbort = losing.session.abort.bind(losing.session);
++			const abort = vi.spyOn(losing.session, "abort").mockImplementation(async () => {
++				abortEntered.resolve();
++				await abortRelease.promise;
++				await originalAbort();
++			});
++			const dispose = vi.spyOn(losing.session, "dispose");
++			const winnerDispose = vi.spyOn(candidates[0].session, "dispose");
++			const rebind = vi.fn(async () => {});
++			host.setRebindSession(rebind);
++			releases[0].resolve();
++			await winnerOperation;
++			const winner = host.session;
++			const winnerServices = host.services;
++			const winnerWork = host.sessionWork;
++			expect(outgoingWork.snapshot().continuation).toBe(1);
++			releases[1].resolve();
++			expect(await Promise.race([abortEntered.promise.then(() => "cleanup"), observed.then(() => "finished")])).toBe(
++				"cleanup",
++			);
++			expect(host.session).toBe(winner);
++			expect(host.services).toBe(winnerServices);
++			expect(host.sessionWork).toBe(winnerWork);
++			expect(outgoingWork.snapshot().continuation).toBe(1);
++			expect(losing.session.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 1 });
++			expect(dispose).not.toHaveBeenCalled();
++			abortRelease.resolve();
++			const result = await observed;
++			expect(result.kind).toBe("failure");
++			if (result.kind !== "failure") throw new Error("Late candidate unexpectedly installed");
++			expect(result.error).toEqual(new Error("Session replacement source is no longer current"));
++			expect(abort).toHaveBeenCalledTimes(1);
++			expect(dispose).toHaveBeenCalledTimes(1);
++			expect(winnerDispose).not.toHaveBeenCalled();
++			expect(rebind).toHaveBeenCalledTimes(1);
++			expect(rebind).toHaveBeenCalledWith(winner);
++			expect(outgoingWork.snapshot().continuation).toBe(0);
++			expect(losing.session.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0 });
++			expect(winnerWork.snapshot()).toMatchObject({ closed: false, continuation: 0, backgroundKnown: false });
++			expect(readFileSync(outgoing.sessionFile!, "utf8")).toBe(source);
++			expect(readFileSync(losing.session.sessionFile!, "utf8")).toBe(losingNative);
++			expect(factory).toHaveBeenCalledTimes(3);
++			await host.dispose();
++		},
++	);
++	it.each(["error", "undefined"] as const)(
++		"reports a %s cleanup failure without installing the late candidate",
++		async (outcome) => {
++			const { host, factory } = await createHost();
++			const outgoingWork = host.sessionWork;
++			const create = factory.getMockImplementation()!;
++			const entered = Promise.withResolvers<void>();
++			const release = Promise.withResolvers<void>();
++			const cleanupEntered = Promise.withResolvers<void>();
++			const cleanupRelease = Promise.withResolvers<void>();
++			gates.push(release, cleanupRelease);
++			let calls = 0;
++			let candidate: Awaited<ReturnType<CreateAgentSessionRuntimeFactory>> | undefined;
++			factory.mockImplementation(async (options) => {
++				const index = calls++;
++				const created = await create(options);
++				if (index === 1) {
++					candidate = created;
++					entered.resolve();
++					await release.promise;
++				}
++				return created;
++			});
++			const first = host.newSession();
++			const late = host.newSession().then(
++				() => ({ kind: "success" }) as const,
++				(error: unknown) => ({ kind: "failure", error }) as const,
++			);
++			operations.push(first, late);
++			await entered.promise;
++			await first;
++			if (!candidate) throw new Error("Missing late candidate");
++			const winner = host.session;
++			const failure = outcome === "error" ? new Error("candidate settings flush failed") : undefined;
++			const flush = vi.spyOn(candidate.services.settingsManager, "flush").mockImplementation(async () => {
++				cleanupEntered.resolve();
++				await cleanupRelease.promise;
++				throw failure;
++			});
++			const dispose = vi.spyOn(candidate.session, "dispose");
++			release.resolve();
++			expect(await Promise.race([cleanupEntered.promise.then(() => "cleanup"), late.then(() => "finished")])).toBe(
++				"cleanup",
++			);
++			expect(host.session).toBe(winner);
++			expect(dispose).toHaveBeenCalledTimes(1);
++			expect(outgoingWork.snapshot().continuation).toBe(1);
++			cleanupRelease.resolve();
++			const result = await late;
++			if (result.kind !== "failure") throw new Error("Late candidate unexpectedly installed");
++			expect(result.error).toBeInstanceOf(AggregateError);
++			if (!(result.error instanceof AggregateError)) throw new Error("Missing aggregate cleanup error");
++			expect(result.error.errors).toEqual([new Error("Session replacement source is no longer current"), failure]);
++			expect(flush).toHaveBeenCalledTimes(1);
++			expect(host.session).toBe(winner);
++			expect(outgoingWork.snapshot().continuation).toBe(0);
++			expect(candidate.session.sessionWork.snapshot()).toMatchObject({ closed: true, continuation: 0 });
++			await host.dispose();
++		},
++	);
++
++	it("rejects a delayed preflight before tearing down a newer installed session", async () => {
++		const entered = Promise.withResolvers<void>();
++		const release = Promise.withResolvers<void>();
++		gates.push(release);
++		let calls = 0;
++		const { host, factory } = await createHost((pi) => {
++			pi.on("session_before_switch", async () => {
++				if (++calls === 1) {
++					entered.resolve();
++					await release.promise;
++				}
++			});
++		});
++		const sourceFile = host.session.sessionFile!;
++		const source = readFileSync(sourceFile, "utf8");
++		const work = host.sessionWork;
++		const late = host.newSession().then(
++			() => ({ kind: "success" }) as const,
++			(error: unknown) => ({ kind: "failure", error }) as const,
++		);
++		operations.push(late);
++		await entered.promise;
++		await host.newSession();
++		const winner = host.session;
++		const winnerFile = winner.sessionFile!;
++		const native = readFileSync(winnerFile, "utf8");
++		const abort = vi.spyOn(winner, "abort");
++		const dispose = vi.spyOn(winner, "dispose");
++		release.resolve();
++		const result = await late;
++		if (result.kind !== "failure") throw new Error("Late preflight unexpectedly replaced the winner");
++		expect(result.error).toEqual(new Error("Session replacement source is no longer current"));
++		expect(host.session).toBe(winner);
++		expect(abort).not.toHaveBeenCalled();
++		expect(dispose).not.toHaveBeenCalled();
++		expect(factory).toHaveBeenCalledTimes(2);
++		expect(work.snapshot().continuation).toBe(0);
++		expect(readFileSync(sourceFile, "utf8")).toBe(source);
++		expect(readFileSync(winnerFile, "utf8")).toBe(native);
++		await host.dispose();
++	});
++});
+diff --git a/packages/coding-agent/test/agent-session-runtime-replacement-work.test.ts b/packages/coding-agent/test/agent-session-runtime-replacement-work.test.ts
+index 3ce6d2f72651c583fa767fee764f3daf1568aed9..5cd836c55471c744e2b87364d0c2a82a34ba78fc 100644
+--- a/packages/coding-agent/test/agent-session-runtime-replacement-work.test.ts
++++ b/packages/coding-agent/test/agent-session-runtime-replacement-work.test.ts
+@@ -231 +231 @@ describe("AgentSessionRuntime replacement operation work", () => {
+-		await second;
++		await expect(second).rejects.toThrow("Session replacement source is no longer current");
