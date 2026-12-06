@@ -1,0 +1,284 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index cd4c2a53109a8746e9e7d91700bd51887ca8f76c..3924b00cedbc558b77581925eb51f5fb82aea7de 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -627,0 +628,8 @@ export class ExtensionRunner {
++		// Preserve overloaded host signatures and the caller's receiver while guarding detached methods.
++		const guard = <T extends (...args: never[]) => unknown>(action: T): T =>
++			new Proxy(action, {
++				apply: (target, receiver, args) => {
++					this.assertActive();
++					return Reflect.apply(target, receiver, args);
++				},
++			});
+@@ -629,0 +638,22 @@ export class ExtensionRunner {
++			notify: guard(ui.notify),
++			onTerminalInput: guard(ui.onTerminalInput),
++			setStatus: guard(ui.setStatus),
++			setWorkingMessage: guard(ui.setWorkingMessage),
++			setWorkingVisible: guard(ui.setWorkingVisible),
++			setWorkingIndicator: guard(ui.setWorkingIndicator),
++			setHiddenThinkingLabel: guard(ui.setHiddenThinkingLabel),
++			setWidget: guard(ui.setWidget),
++			setFooter: guard(ui.setFooter),
++			setHeader: guard(ui.setHeader),
++			setTitle: guard(ui.setTitle),
++			pasteToEditor: guard(ui.pasteToEditor),
++			setEditorText: guard(ui.setEditorText),
++			getEditorText: guard(ui.getEditorText),
++			addAutocompleteProvider: guard(ui.addAutocompleteProvider),
++			setEditorComponent: guard(ui.setEditorComponent),
++			getEditorComponent: guard(ui.getEditorComponent),
++			getAllThemes: guard(ui.getAllThemes),
++			getTheme: guard(ui.getTheme),
++			setTheme: guard(ui.setTheme),
++			getToolsExpanded: guard(ui.getToolsExpanded),
++			setToolsExpanded: guard(ui.setToolsExpanded),
+diff --git a/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts b/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..00b15da5506b103b807d546a216c32748b5982c3
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
+@@ -0,0 +1,230 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ExtensionUIContext, UIPromptKind } from "../src/core/extensions/index.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("captured synchronous UI context lifetime", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-ui-sync-stale-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	const terminalHandler = () => undefined;
++	const indicator = { frames: ["busy"], intervalMs: 100 };
++	const lines = ["Widget"];
++	const widgetOptions = { placement: "belowEditor" as const };
++	const componentFactory = () => ({ render: () => [], invalidate: () => {} });
++	const autocomplete: Parameters<ExtensionUIContext["addAutocompleteProvider"]>[0] = (current) => current;
++	type SyncMethod = Exclude<keyof ExtensionUIContext, UIPromptKind | "theme">;
++	const cases: Array<{ name: SyncMethod; run: (ui: ExtensionUIContext) => unknown; args: unknown[] }> = [
++		{ name: "notify", run: (ui) => ui.notify("Message", "warning"), args: ["Message", "warning"] },
++		{ name: "onTerminalInput", run: (ui) => ui.onTerminalInput(terminalHandler), args: [terminalHandler] },
++		{ name: "setStatus", run: (ui) => ui.setStatus("key", "Status"), args: ["key", "Status"] },
++		{ name: "setWorkingMessage", run: (ui) => ui.setWorkingMessage("Working"), args: ["Working"] },
++		{ name: "setWorkingVisible", run: (ui) => ui.setWorkingVisible(false), args: [false] },
++		{ name: "setWorkingIndicator", run: (ui) => ui.setWorkingIndicator(indicator), args: [indicator] },
++		{ name: "setHiddenThinkingLabel", run: (ui) => ui.setHiddenThinkingLabel("Thinking"), args: ["Thinking"] },
++		{
++			name: "setWidget",
++			run: (ui) => ui.setWidget("key", lines, widgetOptions),
++			args: ["key", lines, widgetOptions],
++		},
++		{ name: "setFooter", run: (ui) => ui.setFooter(componentFactory), args: [componentFactory] },
++		{ name: "setHeader", run: (ui) => ui.setHeader(componentFactory), args: [componentFactory] },
++		{ name: "setTitle", run: (ui) => ui.setTitle("Title"), args: ["Title"] },
++		{ name: "pasteToEditor", run: (ui) => ui.pasteToEditor("Paste"), args: ["Paste"] },
++		{ name: "setEditorText", run: (ui) => ui.setEditorText("Text"), args: ["Text"] },
++		{ name: "getEditorText", run: (ui) => ui.getEditorText(), args: [] },
++		{ name: "addAutocompleteProvider", run: (ui) => ui.addAutocompleteProvider(autocomplete), args: [autocomplete] },
++		{ name: "setEditorComponent", run: (ui) => ui.setEditorComponent(undefined), args: [undefined] },
++		{ name: "getEditorComponent", run: (ui) => ui.getEditorComponent(), args: [] },
++		{ name: "getAllThemes", run: (ui) => ui.getAllThemes(), args: [] },
++		{ name: "getTheme", run: (ui) => ui.getTheme("test"), args: ["test"] },
++		{ name: "setTheme", run: (ui) => ui.setTheme("test"), args: ["test"] },
++		{ name: "getToolsExpanded", run: (ui) => ui.getToolsExpanded(), args: [] },
++		{ name: "setToolsExpanded", run: (ui) => ui.setToolsExpanded(true), args: [true] },
++	];
++
++	type WidgetArgs = Parameters<ExtensionUIContext["setWidget"]>;
++
++	function createUI(base: ExtensionUIContext) {
++		const unsubscribe = vi.fn();
++		const themes = [{ name: "test", path: undefined }];
++		const themeResult = { success: true };
++		const ui: ExtensionUIContext = {
++			...base,
++			notify: vi.fn<ExtensionUIContext["notify"]>(),
++			onTerminalInput: vi.fn<ExtensionUIContext["onTerminalInput"]>().mockReturnValue(unsubscribe),
++			setStatus: vi.fn<ExtensionUIContext["setStatus"]>(),
++			setWorkingMessage: vi.fn<ExtensionUIContext["setWorkingMessage"]>(),
++			setWorkingVisible: vi.fn<ExtensionUIContext["setWorkingVisible"]>(),
++			setWorkingIndicator: vi.fn<ExtensionUIContext["setWorkingIndicator"]>(),
++			setHiddenThinkingLabel: vi.fn<ExtensionUIContext["setHiddenThinkingLabel"]>(),
++			setWidget: vi.fn<(key: string, content: string[] | WidgetArgs[1], options?: WidgetArgs[2]) => void>(),
++			setFooter: vi.fn<ExtensionUIContext["setFooter"]>(),
++			setHeader: vi.fn<ExtensionUIContext["setHeader"]>(),
++			setTitle: vi.fn<ExtensionUIContext["setTitle"]>(),
++			pasteToEditor: vi.fn<ExtensionUIContext["pasteToEditor"]>(),
++			setEditorText: vi.fn<ExtensionUIContext["setEditorText"]>(),
++			getEditorText: vi.fn<ExtensionUIContext["getEditorText"]>().mockReturnValue("Editor"),
++			addAutocompleteProvider: vi.fn<ExtensionUIContext["addAutocompleteProvider"]>(),
++			setEditorComponent: vi.fn<ExtensionUIContext["setEditorComponent"]>(),
++			getEditorComponent: vi.fn<ExtensionUIContext["getEditorComponent"]>(),
++			getAllThemes: vi.fn<ExtensionUIContext["getAllThemes"]>().mockReturnValue(themes),
++			getTheme: vi.fn<ExtensionUIContext["getTheme"]>().mockReturnValue(base.theme),
++			setTheme: vi.fn<ExtensionUIContext["setTheme"]>().mockReturnValue(themeResult),
++			getToolsExpanded: vi.fn<ExtensionUIContext["getToolsExpanded"]>().mockReturnValue(true),
++			setToolsExpanded: vi.fn<ExtensionUIContext["setToolsExpanded"]>(),
++		};
++		return { ui, unsubscribe };
++	}
++
++	it.each(cases)("rejects captured $name before host access after reload or failed reload", async (spec) => {
++		for (const transition of ["reload", "failed reload"] as const) {
++			const { session, loader } = await createSession();
++			const host = createUI(session.extensionRunner.getUIContext());
++			await session.bindExtensions({ uiContext: host.ui, mode: "rpc" });
++			const context = session.createReplacedSessionContext();
++			const detached = { ...context.ui };
++			const coordinator = session.sessionWork;
++			if (transition === "failed reload") {
++				const failure = new Error("resource reload failed");
++				vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++				await expect(session.reload()).rejects.toBe(failure);
++			} else {
++				await session.reload();
++			}
++			const before = readFileSync(session.sessionFile!);
++			expect(session.sessionWork).toBe(coordinator);
++			expect(coordinator.snapshot().closed).toBe(false);
++			expect(() => context.ui).toThrow("stale");
++			expect(() => spec.run(detached)).toThrow("stale");
++			expect(host.ui[spec.name]).not.toHaveBeenCalled();
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++			expect(coordinator.snapshot()).toMatchObject({
++				task: 0,
++				continuation: 0,
++				notification: 0,
++				backgroundKnown: false,
++			});
++		}
++	});
++
++	it.each(cases)("preserves arguments, receiver and return value of fresh $name", async (spec) => {
++		const { session } = await createSession();
++		const host = createUI(session.extensionRunner.getUIContext());
++		await session.bindExtensions({ uiContext: host.ui, mode: "rpc" });
++		await session.reload();
++		const expected = spec.run(host.ui);
++		vi.mocked(host.ui[spec.name]).mockClear();
++		const ui = session.createReplacedSessionContext().ui;
++		const before = readFileSync(session.sessionFile!);
++		expect(spec.run(ui)).toBe(expected);
++		expect(host.ui[spec.name]).toHaveBeenCalledExactlyOnceWith(...spec.args);
++		expect(vi.mocked(host.ui[spec.name]).mock.contexts[0]).toBe(ui);
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, continuation: 0, notification: 0 });
++	});
++
++	it("keeps the component widget overload and an accepted unsubscribe usable after invalidation", async () => {
++		const { session } = await createSession();
++		const host = createUI(session.extensionRunner.getUIContext());
++		await session.bindExtensions({ uiContext: host.ui, mode: "rpc" });
++		const ui = session.createReplacedSessionContext().ui;
++		const setWidget = ui.setWidget;
++		setWidget("factory", componentFactory, widgetOptions);
++		expect(host.ui.setWidget).toHaveBeenCalledExactlyOnceWith("factory", componentFactory, widgetOptions);
++		const unsubscribe = ui.onTerminalInput(terminalHandler);
++		expect(unsubscribe).toBe(host.unsubscribe);
++		await session.reload();
++		unsubscribe();
++		expect(host.unsubscribe).toHaveBeenCalledOnce();
++		expect(() => setWidget("late", componentFactory)).toThrow("stale");
++		expect(host.ui.setWidget).toHaveBeenCalledTimes(1);
++	});
++
++	it.each([new Error("host UI failed"), undefined])(
++		"preserves an original synchronous host failure %s",
++		async (failure) => {
++			const { session } = await createSession();
++			const host = createUI(session.extensionRunner.getUIContext());
++			host.ui.setStatus = () => {
++				throw failure;
++			};
++			await session.bindExtensions({ uiContext: host.ui, mode: "rpc" });
++			const { setStatus } = session.createReplacedSessionContext().ui;
++			let failed = false;
++			let actual: unknown;
++			try {
++				setStatus("key", "Status");
++			} catch (error) {
++				failed = true;
++				actual = error;
++			}
++			expect(failed).toBe(true);
++			expect(actual).toBe(failure);
++		},
++	);
++});
+diff --git a/packages/coding-agent/test/extensions-runner.test.ts b/packages/coding-agent/test/extensions-runner.test.ts
+index e5d86968ecb3ab036f869b603529edb338f3684c..216228e08cf34c81120579ba4501d7d80217df4e 100644
+--- a/packages/coding-agent/test/extensions-runner.test.ts
++++ b/packages/coding-agent/test/extensions-runner.test.ts
+@@ -23 +22,0 @@ import type {
+-	ExtensionUIContext,
+@@ -585 +584 @@ describe("ExtensionRunner", () => {
+-			runner.setUIContext({} as ExtensionUIContext, "rpc");
++			runner.setUIContext({ ...runner.getUIContext() }, "rpc");
+@@ -596 +595 @@ describe("ExtensionRunner", () => {
+-			runner.setUIContext({} as ExtensionUIContext, "tui");
++			runner.setUIContext({ ...runner.getUIContext() }, "tui");
