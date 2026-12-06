@@ -1,0 +1,276 @@
+diff --git a/packages/coding-agent/src/core/agent-session-runtime.ts b/packages/coding-agent/src/core/agent-session-runtime.ts
+index fc6b9387c0be27ca5ae18ce3e8f84ac81483c6c9..868557ea5e2dcc27e7f11c97d3761a24ee13baaa 100644
+--- a/packages/coding-agent/src/core/agent-session-runtime.ts
++++ b/packages/coding-agent/src/core/agent-session-runtime.ts
+@@ -281,0 +282 @@ export class AgentSessionRuntime {
++				if (this.session !== session) throw new Error("Session replacement source is no longer current");
+@@ -285,0 +287 @@ export class AgentSessionRuntime {
++				if (this.session !== session) throw new Error("Session replacement source is no longer current");
+@@ -288,0 +291 @@ export class AgentSessionRuntime {
++				if (this.session !== session) throw new Error("Session replacement source is no longer current");
+diff --git a/packages/coding-agent/test/agent-session-runtime-superseded-callback-work.test.ts b/packages/coding-agent/test/agent-session-runtime-superseded-callback-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e58a65c50a1cdf671295a71f9bdef455d1a0f55
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-runtime-superseded-callback-work.test.ts
+@@ -0,0 +1,260 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AgentSessionRuntime, type CreateAgentSessionRuntimeFactory } from "../src/core/agent-session-runtime.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { createTestResourceLoader } from "./utilities.ts";
++
++describe("AgentSessionRuntime superseded replacement callbacks", () => {
++	const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = [];
++	const operations: Promise<unknown>[] = [];
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		for (const gate of gates.splice(0)) gate.resolve();
++		await Promise.allSettled(operations.splice(0));
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createHost() {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-superseded-callback-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory({ faux: { type: "api_key", key: "test-key" } }),
++			modelsPath: null,
++			modelsStore: new InMemoryModelsStore(),
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(fauxProvider({ models: [{ id: "test" }] }).provider);
++		await modelRuntime.refresh({ allowNetwork: false });
++		await modelRuntime.settleCredentialWrites();
++		const model = modelRuntime.getModel("faux", "test")!;
++		const factory = vi.fn<CreateAgentSessionRuntimeFactory>(async ({ sessionManager, sessionStartEvent }) => {
++			const settingsManager = SettingsManager.inMemory();
++			const resourceLoader = createTestResourceLoader();
++			const session = new AgentSession({
++				agent: new Agent({
++					initialState: { model, tools: [] },
++					streamFn: () => {
++						throw new Error("Unexpected model request");
++					},
++				}),
++				cwd,
++				modelRuntime,
++				settingsManager,
++				resourceLoader,
++				sessionManager,
++				sessionStartEvent,
++			});
++			cleanups.push(() => session.dispose());
++			if (sessionManager.getEntries().length === 0) {
++				sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++				sessionManager.appendMessage({
++					...fauxAssistantMessage("seed"),
++					api: model.api,
++					provider: model.provider,
++					model: model.id,
++				});
++				session.refreshContext();
++			}
++			return {
++				session,
++				extensionsResult: resourceLoader.getExtensions(),
++				diagnostics: [],
++				services: { cwd, agentDir: cwd, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
++			};
++		});
++		const initial = await factory({
++			cwd,
++			agentDir: cwd,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++		});
++		const host = new AgentSessionRuntime(initial.session, initial.services, factory);
++		return { host, factory };
++	}
++
++	it.each(["new", "resume", "fork", "import"] as const)(
++		"stops the old %s continuation after a superseded rebind exits",
++		async (operation) => {
++			const { host, factory } = await createHost();
++			const outgoing = host.session;
++			const outgoingWork = host.sessionWork;
++			const source = readFileSync(outgoing.sessionFile!, "utf8");
++			const assistant = outgoing.sessionManager
++				.getEntries()
++				.find((entry) => entry.type === "message" && entry.message.role === "assistant")!;
++			const entered = Promise.withResolvers<void>();
++			const release = Promise.withResolvers<void>();
++			gates.push(release);
++			const rebound: AgentSession[] = [];
++			host.setRebindSession(async (session) => {
++				rebound.push(session);
++				if (rebound.length === 1) {
++					entered.resolve();
++					await release.promise;
++				}
++			});
++			const withSession = vi.fn(async () => {});
++			let replacing: Promise<{ cancelled: boolean }>;
++			switch (operation) {
++				case "new":
++					replacing = host.newSession({ withSession });
++					break;
++				case "resume":
++					replacing = host.switchSession(outgoing.sessionFile!, { withSession });
++					break;
++				case "fork":
++					replacing = host.fork(assistant.id, { position: "at", withSession });
++					break;
++				case "import":
++					replacing = host.importFromJsonl(outgoing.sessionFile!);
++					break;
++			}
++			const observed = replacing.then(
++				() => ({ kind: "success" }) as const,
++				(error: unknown) => ({ kind: "failure", error }) as const,
++			);
++			operations.push(observed);
++			await entered.promise;
++			const superseded = host.session;
++			const supersededWork = host.sessionWork;
++			const supersededNative = readFileSync(superseded.sessionFile!, "utf8");
++			await host.newSession();
++			const winner = host.session;
++			const winnerServices = host.services;
++			const winnerWork = host.sessionWork;
++			const winnerNative = readFileSync(winner.sessionFile!, "utf8");
++			expect(supersededWork.snapshot()).toMatchObject({ closed: true, continuation: 1 });
++			expect(outgoingWork.snapshot().continuation).toBe(1);
++			release.resolve();
++			const result = await observed;
++			expect(result.kind).toBe("failure");
++			if (result.kind !== "failure") throw new Error("Superseded replacement unexpectedly succeeded");
++			expect(result.error).toEqual(new Error("Session replacement source is no longer current"));
++			expect(withSession).not.toHaveBeenCalled();
++			expect(host.session).toBe(winner);
++			expect(host.services).toBe(winnerServices);
++			expect(host.sessionWork).toBe(winnerWork);
++			expect(rebound).toEqual([superseded, winner]);
++			expect(outgoingWork.snapshot().continuation).toBe(0);
++			expect(supersededWork.snapshot().continuation).toBe(0);
++			expect(winnerWork.snapshot()).toMatchObject({ closed: false, continuation: 0, backgroundKnown: false });
++			expect(readFileSync(outgoing.sessionFile!, "utf8")).toBe(source);
++			expect(readFileSync(superseded.sessionFile!, "utf8")).toBe(supersededNative);
++			expect(readFileSync(winner.sessionFile!, "utf8")).toBe(winnerNative);
++			expect(factory).toHaveBeenCalledTimes(3);
++			await host.dispose();
++		},
++	);
++
++	it("does not refresh or rebind a superseded session after setup returns", async () => {
++		const { host, factory } = await createHost();
++		const outgoingWork = host.sessionWork;
++		const entered = Promise.withResolvers<void>();
++		const release = Promise.withResolvers<void>();
++		gates.push(release);
++		const rebind = vi.fn(async () => {});
++		const withSession = vi.fn(async () => {});
++		host.setRebindSession(rebind);
++		const observed = host
++			.newSession({
++				setup: async () => {
++					entered.resolve();
++					await release.promise;
++				},
++				withSession,
++			})
++			.then(
++				() => ({ kind: "success" }) as const,
++				(error: unknown) => ({ kind: "failure", error }) as const,
++			);
++		operations.push(observed);
++		await entered.promise;
++		const superseded = host.session;
++		const work = host.sessionWork;
++		const refresh = vi.spyOn(superseded, "refreshContext");
++		await host.newSession();
++		const winner = host.session;
++		const native = readFileSync(winner.sessionFile!, "utf8");
++		expect(work.snapshot().continuation).toBe(1);
++		release.resolve();
++		const result = await observed;
++		if (result.kind !== "failure") throw new Error("Superseded setup unexpectedly succeeded");
++		expect(result.error).toEqual(new Error("Session replacement source is no longer current"));
++		expect(refresh).not.toHaveBeenCalled();
++		expect(rebind).toHaveBeenCalledExactlyOnceWith(winner);
++		expect(withSession).not.toHaveBeenCalled();
++		expect(host.session).toBe(winner);
++		expect(work.snapshot().continuation).toBe(0);
++		expect(outgoingWork.snapshot().continuation).toBe(0);
++		expect(readFileSync(winner.sessionFile!, "utf8")).toBe(native);
++		expect(factory).toHaveBeenCalledTimes(3);
++		await host.dispose();
++	});
++
++	it("does not report success after withSession replaces its own session", async () => {
++		const { host } = await createHost();
++		const outgoingWork = host.sessionWork;
++		let superseded: AgentSession | undefined;
++		let winner: AgentSession | undefined;
++		await expect(
++			host.newSession({
++				withSession: async (ctx) => {
++					superseded = host.session;
++					expect(ctx.sessionManager).toBe(superseded.sessionManager);
++					await host.newSession();
++					winner = host.session;
++					expect(superseded.sessionWork.snapshot().continuation).toBe(1);
++				},
++			}),
++		).rejects.toThrow("Session replacement source is no longer current");
++		expect(host.session).toBe(winner);
++		expect(superseded?.sessionWork.snapshot().continuation).toBe(0);
++		expect(outgoingWork.snapshot().continuation).toBe(0);
++		expect(host.sessionWork.snapshot()).toMatchObject({ closed: false, continuation: 0 });
++		await host.dispose();
++	});
++
++	it.each(["error", "undefined"] as const)("preserves a superseded callback's %s rejection", async (outcome) => {
++		const { host } = await createHost();
++		const entered = Promise.withResolvers<void>();
++		const release = Promise.withResolvers<void>();
++		gates.push(release);
++		const failure = outcome === "error" ? new Error("original rebind failed") : undefined;
++		let calls = 0;
++		host.setRebindSession(async () => {
++			if (++calls === 1) {
++				entered.resolve();
++				await release.promise;
++				throw failure;
++			}
++		});
++		const withSession = vi.fn(async () => {});
++		const observed = host.newSession({ withSession }).then(
++			() => ({ kind: "success" }) as const,
++			(error: unknown) => ({ kind: "failure", error }) as const,
++		);
++		operations.push(observed);
++		await entered.promise;
++		const work = host.sessionWork;
++		await host.newSession();
++		const winner = host.session;
++		release.resolve();
++		const result = await observed;
++		if (result.kind !== "failure") throw new Error("Callback unexpectedly succeeded");
++		expect(result.error).toBe(failure);
++		expect(withSession).not.toHaveBeenCalled();
++		expect(work.snapshot().continuation).toBe(0);
++		expect(host.session).toBe(winner);
++		await host.dispose();
++	});
++});
