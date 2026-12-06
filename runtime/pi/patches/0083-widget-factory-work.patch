@@ -1,0 +1,121 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index b69c6c1440dcdc0e5dc6286a7ef3d7d35ab04509..0ddbf6d285e141ae2873c16b249b655281f33f13 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -643,0 +644,12 @@ export class ExtensionRunner {
++		const setWidget: ExtensionUIContext["setWidget"] = function (
++			this: unknown,
++			...args: [
++				key: string,
++				content: string[] | Parameters<ExtensionUIContext["setWidget"]>[1],
++				options?: Parameters<ExtensionUIContext["setWidget"]>[2],
++			]
++		) {
++			runner.assertActive();
++			if (typeof args[1] === "function") args[1] = bindComponentFactory(args[1]);
++			return Reflect.apply(ui.setWidget, this, args);
++		};
+@@ -709 +721 @@ export class ExtensionRunner {
+-			setWidget: guard(ui.setWidget),
++			setWidget,
+diff --git a/packages/coding-agent/test/agent-session-component-factory-work.test.ts b/packages/coding-agent/test/agent-session-component-factory-work.test.ts
+index 9d7b3d7d34738d8484199cef4073f68238bd790c..bfe1ec33ab956b2bab7f5bbd2b5b475179db8aca 100644
+--- a/packages/coding-agent/test/agent-session-component-factory-work.test.ts
++++ b/packages/coding-agent/test/agent-session-component-factory-work.test.ts
+@@ -16 +16 @@ import { createTestExtensionsResult, createTestResourceLoader } from "./utilitie
+-describe("registered footer and header factory lifetime", () => {
++describe("registered footer, header and widget factory lifetime", () => {
+@@ -75 +75 @@ describe("registered footer and header factory lifetime", () => {
+-	type Kind = "footer" | "header";
++	type Kind = "footer" | "header" | "widget";
+@@ -106,0 +107,2 @@ describe("registered footer and header factory lifetime", () => {
++		type WidgetArgs = Parameters<ExtensionUIContext["setWidget"]>;
++		const widget = vi.fn<(key: string, content: string[] | WidgetArgs[1], options?: WidgetArgs[2]) => void>();
+@@ -108 +110,6 @@ describe("registered footer and header factory lifetime", () => {
+-			uiContext: { ...session.extensionRunner.getUIContext(), setFooter: footer, setHeader: header },
++			uiContext: {
++				...session.extensionRunner.getUIContext(),
++				setFooter: footer,
++				setHeader: header,
++				setWidget: widget,
++			},
+@@ -124,0 +132,15 @@ describe("registered footer and header factory lifetime", () => {
++		if (kind === "widget") {
++			const options = { placement: "belowEditor" as const };
++			ui.setWidget("test", factory, options);
++			const registered = widget.mock.calls[0][1];
++			if (typeof registered !== "function") throw new Error("Widget factory was not registered");
++			expect(widget).toHaveBeenCalledWith("test", expect.any(Function), options);
++			return {
++				ui,
++				host: widget,
++				receiver,
++				expected: [tui, ui.theme],
++				invoke: () => registered.call(receiver, tui, ui.theme),
++				clear: () => ui.setWidget("test", undefined),
++			};
++		}
+@@ -137 +159,52 @@ describe("registered footer and header factory lifetime", () => {
+-	describe.each(["footer", "header"] as const)("%s", (kind) => {
++	it("preserves detached widget string and clear overloads, exact arity and host failures", async () => {
++		const { session } = await createSession();
++		type WidgetArgs = Parameters<ExtensionUIContext["setWidget"]>;
++		const host = vi.fn<(key: string, content: string[] | WidgetArgs[1], options?: WidgetArgs[2]) => void>();
++		await session.bindExtensions({ uiContext: { ...session.extensionRunner.getUIContext(), setWidget: host } });
++		const { setWidget } = session.createReplacedSessionContext().ui;
++		const receiver = { detached: true };
++		const lines = ["widget"];
++		const options = { placement: "belowEditor" as const };
++		Reflect.apply(setWidget, receiver, ["text", lines, options]);
++		expect(host).toHaveBeenLastCalledWith("text", lines, options);
++		expect(host.mock.calls[0][1]).toBe(lines);
++		expect(host.mock.calls[0][2]).toBe(options);
++		expect(host.mock.contexts[0]).toBe(receiver);
++		setWidget("clear", undefined);
++		expect(host.mock.calls[1]).toEqual(["clear", undefined]);
++		for (const failure of [new Error("widget host failed"), undefined]) {
++			host.mockImplementationOnce(() => {
++				throw failure;
++			});
++			let failed = false;
++			let actual: unknown;
++			try {
++				setWidget("text", lines);
++			} catch (error) {
++				failed = true;
++				actual = error;
++			}
++			expect(failed).toBe(true);
++			expect(actual).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		}
++	});
++
++	it("counts a widget factory invoked immediately by the host until its actual return", async () => {
++		const { session } = await createSession();
++		const component = { render: () => [], invalidate: () => {} };
++		const host: ExtensionUIContext["setWidget"] = (_key, content) => {
++			if (typeof content === "function")
++				expect(content(tui, session.extensionRunner.getUIContext().theme)).toBe(component);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		};
++		await session.bindExtensions({ uiContext: { ...session.extensionRunner.getUIContext(), setWidget: host } });
++		const factory = vi.fn(() => {
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			return component;
++		});
++		session.createReplacedSessionContext().ui.setWidget("immediate", factory);
++		expect(factory).toHaveBeenCalledOnce();
++	});
++
++	describe.each(["footer", "header", "widget"] as const)("%s", (kind) => {
+@@ -242 +315 @@ describe("registered footer and header factory lifetime", () => {
+-			expect(registered.host).toHaveBeenLastCalledWith(undefined);
++			expect(registered.host).toHaveBeenLastCalledWith(...(kind === "widget" ? ["test", undefined] : [undefined]));
+diff --git a/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts b/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
+index 00051b79d43e20850fa3f1802d80ede13e695d2f..6a6f28641d825afb070851b57d73a3b9f66afb44 100644
+--- a/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
++++ b/packages/coding-agent/test/agent-session-ui-sync-stale-context.test.ts
+@@ -202 +202 @@ describe("captured synchronous UI context lifetime", () => {
+-		expect(host.ui.setWidget).toHaveBeenCalledExactlyOnceWith("factory", componentFactory, widgetOptions);
++		expect(host.ui.setWidget).toHaveBeenCalledExactlyOnceWith("factory", expect.any(Function), widgetOptions);
