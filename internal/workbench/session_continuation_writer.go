@@ -28,6 +28,8 @@ type continuationWriterLease struct {
 	// Minted only while publishing a fresh native preparation under mu.
 	// Every target launcher consumes it before attempting process creation.
 	unstarted continuationSwitchToken
+	// Protected by mu: replacing a plan does not authorize another process attempt.
+	launchHandoffID string
 }
 
 func (s *store) acquireContinuationWriter(ctx context.Context, sessionID string, bindings []continuationNativeBinding) (*continuationWriterLease, error) {

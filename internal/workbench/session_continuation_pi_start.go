@@ -97,8 +97,12 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 	if err != nil {
 		return nil, c, err
 	}
+	if lease.launchHandoffID == token.HandoffID {
+		return nil, c, errContinuationSourceBusy
+	}
 	plan.used = true
 	client, err := startPiCommand(plan.command, hooks{}, func() {
+		lease.launchHandoffID = token.HandoffID
 		lease.unstarted = continuationSwitchToken{}
 	})
 	if err != nil {

@@ -49,8 +49,12 @@ func (st *store) startContinuationCodex(ctx context.Context, token continuationS
 	if err != nil {
 		return nil, c, err
 	}
+	if lease.launchHandoffID == token.HandoffID {
+		return nil, c, errContinuationSourceBusy
+	}
 	plan.used = true
 	client, err := startExternalAgentCommand(plan.command, &codexSession{settings: plan.settings}, plan.hooks, func() {
+		lease.launchHandoffID = token.HandoffID
 		lease.unstarted = continuationSwitchToken{}
 	})
 	if err != nil {

@@ -58,8 +58,12 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 	if err != nil {
 		return nil, c, err
 	}
+	if lease.launchHandoffID == token.HandoffID {
+		return nil, c, errContinuationSourceBusy
+	}
 	plan.used = true
 	client, err := startExternalAgentCommand(plan.command, nil, acpHooks{}, func() {
+		lease.launchHandoffID = token.HandoffID
 		lease.unstarted = continuationSwitchToken{}
 	})
 	if err != nil {
