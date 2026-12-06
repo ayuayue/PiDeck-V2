@@ -1,0 +1,389 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index d58870e765002eedb27251f3e4fe72179c32dbc2..05f4785b42a5ce6dd5ffa1ba08a0a5928067a3c8 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -647,0 +648 @@ export class ExtensionRunner {
++			const textReadMethods = new WeakMap<object, object>();
+@@ -739,0 +741,22 @@ export class ExtensionRunner {
++						if (property === "getText" || property === "getExpandedText") {
++							const read = () => {
++								const action: unknown = Reflect.get(component, property, component);
++								if (typeof action !== "function") return action;
++								let method = textReadMethods.get(action);
++								if (!method) {
++									method = new Proxy(action, {
++										apply: (handler, receiver, args) => {
++											const invoke = () =>
++												Reflect.apply(handler, receiver === bound ? component : receiver, args);
++											return runner.staleMessage
++												? invoke()
++												: withExtensionHandlerWork(runner.runtime, invoke);
++										},
++									});
++									textReadMethods.set(action, method);
++								}
++								return method;
++							};
++							// The host still reads retired editors when restoring their unsaved draft.
++							return runner.staleMessage ? read() : withExtensionHandlerWork(runner.runtime, read);
++						}
+diff --git a/packages/coding-agent/test/agent-session-editor-read-work.test.ts b/packages/coding-agent/test/agent-session-editor-read-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..abae339c3cab6be9cd30d9860a1ef5bc65fad5d8
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-editor-read-work.test.ts
+@@ -0,0 +1,354 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { type Terminal, TuiMainScreen } from "@earendil-works/pi-tui";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ExtensionUIContext } from "../src/core/extensions/index.ts";
++import { KeybindingsManager } from "../src/core/keybindings.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { getEditorTheme } from "../src/modes/interactive/theme/theme.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("active editor text read work", () => {
++	const cleanups: Array<() => void> = [];
++
++	afterEach(async () => {
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-editor-read-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	const terminal: Terminal = {
++		start: () => {},
++		stop: () => {},
++		drainInput: async () => {},
++		write: () => {},
++		columns: 80,
++		rows: 24,
++		kittyProtocolActive: false,
++		moveBy: () => {},
++		hideCursor: () => {},
++		showCursor: () => {},
++		clearLine: () => {},
++		clearFromCursor: () => {},
++		clearScreen: () => {},
++		setTitle: () => {},
++		setProgress: () => {},
++		setProgramStatus: () => {},
++	};
++	const tui = new TuiMainScreen(terminal);
++	type Factory = NonNullable<Parameters<ExtensionUIContext["setEditorComponent"]>[0]>;
++	const editorTheme = getEditorTheme();
++	const keybindings = new KeybindingsManager();
++
++	async function register(session: AgentSession, factory: Factory) {
++		const host = vi.fn<ExtensionUIContext["setEditorComponent"]>();
++		await session.bindExtensions({
++			uiContext: {
++				...session.extensionRunner.getUIContext(),
++				setEditorComponent: host,
++				getEditorComponent: () => host.mock.calls.at(-1)?.[0],
++			},
++			mode: "tui",
++		});
++		const ui = session.createReplacedSessionContext().ui;
++		const { setEditorComponent } = ui;
++		const hostReceiver = { host: "editor" };
++		setEditorComponent.call(hostReceiver, factory);
++		const registered = ui.getEditorComponent()!;
++		const receiver = { factory: "editor" };
++		return {
++			ui,
++			host,
++			hostReceiver,
++			receiver,
++			invoke: () => registered.call(receiver, tui, editorTheme, keybindings),
++		};
++	}
++
++	function editor() {
++		return {
++			render: () => [],
++			invalidate: () => {},
++			handleInput: () => {},
++			setText: () => {},
++			getText: () => "draft",
++			getExpandedText: () => "expanded draft",
++		};
++	}
++
++	for (const method of ["getText", "getExpandedText"] as const) {
++		describe(method, () => {
++			it.each(["reload", "failed reload", "dispose"] as const)(
++				"preserves retained draft recovery after %s without claiming stale work coverage",
++				async (transition) => {
++					const { session, loader } = await createSession();
++					const action = vi.fn(() => "unsaved draft");
++					const original = editor();
++					Object.defineProperty(original, method, { value: action });
++					Object.freeze(original);
++					const bound = (await register(session, () => original)).invoke();
++					const saved = bound[method]!;
++					const before = readFileSync(session.sessionFile!);
++					if (transition === "failed reload") {
++						const failure = new Error("draft reload failed");
++						vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++						await expect(session.reload()).rejects.toBe(failure);
++					} else if (transition === "reload") await session.reload();
++					else session.dispose();
++					session.sessionWork.close();
++					expect(saved.call(bound)).toBe("unsaved draft");
++					expect(bound[method]!()).toBe("unsaved draft");
++					expect(action).toHaveBeenCalledTimes(2);
++					expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++					expect(readFileSync(session.sessionFile!)).toEqual(before);
++				},
++			);
++
++			it.each([new Error("draft read failed"), undefined])("preserves original read error %s", async (failure) => {
++				const { session } = await createSession();
++				const original = editor();
++				Object.defineProperty(original, method, {
++					value: () => {
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						throw failure;
++					},
++				});
++				const bound = (await register(session, () => original)).invoke();
++				let threw = false;
++				let received: unknown;
++				try {
++					bound[method]!();
++				} catch (error) {
++					threw = true;
++					received = error;
++				}
++				expect(threw).toBe(true);
++				expect(received).toBe(failure);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++			});
++
++			it.each([new Error("draft getter failed"), undefined])(
++				"preserves original getter error %s",
++				async (failure) => {
++					const { session } = await createSession();
++					const original = editor();
++					Object.defineProperty(original, method, {
++						get() {
++							expect(session.sessionWork.snapshot().task).toBe(1);
++							throw failure;
++						},
++					});
++					const bound = (await register(session, () => original)).invoke();
++					let threw = false;
++					let received: unknown;
++					try {
++						void bound[method];
++					} catch (error) {
++						threw = true;
++						received = error;
++					}
++					expect(threw).toBe(true);
++					expect(received).toBe(failure);
++					expect(session.sessionWork.snapshot().task).toBe(0);
++				},
++			);
++
++			it("rejects active getter and saved reads after close without borrowing another notification", async () => {
++				const { session } = await createSession();
++				const action = vi.fn(() => "draft");
++				const getter = vi.fn(() => action);
++				const original = editor();
++				Object.defineProperty(original, method, { get: getter });
++				const bound = (await register(session, () => original)).invoke();
++				const saved = bound[method]!;
++				getter.mockClear();
++				const other = session.sessionWork.registerOwner("unrelated draft read", "managed").begin("notification");
++				session.sessionWork.close();
++				try {
++					expect(() => saved.call(bound)).toThrow("admission is closed");
++					expect(() => bound[method]).toThrow("admission is closed");
++					expect(getter).not.toHaveBeenCalled();
++					expect(action).not.toHaveBeenCalled();
++					expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++				} finally {
++					other.finish();
++				}
++			});
++
++			it("holds an accepted read through reentrant invalidation and close", async () => {
++				const { session } = await createSession();
++				const original = editor();
++				Object.defineProperty(original, method, {
++					value: () => {
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						session.extensionRunner.invalidate("draft reader stale");
++						session.sessionWork.close();
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						return "accepted draft";
++					},
++				});
++				const bound = (await register(session, () => original)).invoke();
++				const saved = bound[method]!;
++				const before = readFileSync(session.sessionFile!);
++				expect(saved.call(bound)).toBe("accepted draft");
++				expect(session.sessionWork.snapshot().task).toBe(0);
++				expect(readFileSync(session.sessionFile!)).toEqual(before);
++			});
++
++			it("holds an asynchronous accepted read until actual exit", async () => {
++				const { session } = await createSession();
++				let release!: () => void;
++				const blocked = new Promise<void>((resolve) => {
++					release = resolve;
++				});
++				const original = editor();
++				Object.defineProperty(original, method, {
++					value: async () => {
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						await blocked;
++						expect(session.sessionWork.snapshot().task).toBe(1);
++						return "asynchronous draft";
++					},
++				});
++				const bound = (await register(session, () => original)).invoke();
++				const running = bound[method]!();
++				try {
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					session.extensionRunner.invalidate("async draft reader stale");
++					session.sessionWork.close();
++				} finally {
++					release();
++					expect(await running).toBe("asynchronous draft");
++				}
++				expect(session.sessionWork.snapshot().task).toBe(0);
++			});
++
++			it("registers getters and saved dynamic methods with original receivers and private draft recovery", async () => {
++				const { session } = await createSession();
++				class Editor {
++					#draft = "private draft";
++					render() {
++						return [];
++					}
++					invalidate() {}
++					handleInput() {}
++					setText() {}
++					getText() {
++						return this.#draft;
++					}
++					getExpandedText() {
++						return this.#draft;
++					}
++					dispose() {
++						return this.#draft;
++					}
++				}
++				const original = new Editor();
++				let action = vi.fn(function (this: unknown) {
++					expect(this).toBe(original);
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					return Editor.prototype[method].call(original);
++				});
++				const getter = vi.fn(function (this: unknown) {
++					expect(this).toBe(original);
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					return action;
++				});
++				Object.defineProperty(original, method, { get: getter });
++				const bound = (await register(session, () => original)).invoke();
++				const saved = bound[method]!;
++				expect(bound[method]).toBe(saved);
++				expect(saved.call(bound)).toBe("private draft");
++				const alternate = { alternate: true };
++				action = vi.fn(function (this: unknown) {
++					expect(this).toBe(alternate);
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					return "replacement draft";
++				});
++				expect(bound[method]).not.toBe(saved);
++				expect(bound[method]!.call(alternate)).toBe("replacement draft");
++				expect(saved.call(bound)).toBe("private draft");
++				const cleanup: unknown = Reflect.get(bound, "dispose");
++				if (typeof cleanup !== "function") throw new Error("Missing draft cleanup");
++				session.extensionRunner.invalidate("recover private draft");
++				session.sessionWork.close();
++				expect(cleanup.call(bound)).toBe("private draft");
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++			});
++		});
++	}
++
++	it("preserves missing optional expanded reads and required draft fallback after retirement", async () => {
++		const { session } = await createSession();
++		const original = {
++			render: () => [],
++			invalidate: () => {},
++			handleInput: () => {},
++			setText: () => {},
++			getText: () => "fallback draft",
++		};
++		const bound = (await register(session, () => Object.freeze(original))).invoke();
++		expect(bound.getExpandedText).toBeUndefined();
++		session.extensionRunner.invalidate("host draft fallback");
++		session.sessionWork.close();
++		expect(bound.getExpandedText?.() ?? bound.getText()).toBe("fallback draft");
++		expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++	});
++});
