@@ -220,6 +220,49 @@ func TestSessionContinuationSwitchCancellationDoesNotMutateDurableState(t *testi
 	}
 }
 
+func TestSessionContinuationSwitchPrepareChecksCancellationAtWrites(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		check int
+	}{
+		{name: "before saving handoff", check: 1},
+		{name: "before publishing pending pointer", check: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, m, draft := continuationContextFixture(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			h, err := st.buildSessionHandoff(ctx, m.SessionID, m.Revision, draft, continuationContextBudget{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			_, err = st.prepareContinuationSwitchWithCheck(ctx, m.Revision, h, func() error {
+				calls++
+				if calls == tc.check {
+					cancel()
+				}
+				return nil
+			})
+			if !errors.Is(err, context.Canceled) || calls != tc.check {
+				t.Fatalf("preparation after cancellation = %v, checks = %d; want context.Canceled after %d checks", err, calls, tc.check)
+			}
+			stored, err := (&store{dir: st.dir}).readSessionContinuation(m.SessionID)
+			if err != nil || !reflect.DeepEqual(stored, m) {
+				t.Fatalf("cancelled preparation changed manifest: %+v, %v", stored, err)
+			}
+			saved, err := st.readSessionHandoff(m.SessionID, h.ID)
+			if tc.check == 1 {
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("first cancelled check left a handoff: %+v, %v", saved, err)
+				}
+			} else if err != nil || saved.Revision != 1 || saved.Phase != continuationPrepared || !sameContinuationHandoffPayload(saved, h) {
+				t.Fatalf("second cancelled check did not preserve the unreferenced handoff: %+v, %v", saved, err)
+			}
+		})
+	}
+}
+
 func TestSessionContinuationSwitchRecoveryRejectsCorruptFrozenRequest(t *testing.T) {
 	st, c, _ := continuationSwitchFixture(t)
 	path := filepath.Join(st.dir, "session-continuations", c.Manifest.SessionID, "handoffs", c.Handoff.ID+".json")

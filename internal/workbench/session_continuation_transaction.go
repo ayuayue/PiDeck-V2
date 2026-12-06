@@ -90,11 +90,17 @@ func (s *store) prepareContinuationSwitchWithCheck(ctx context.Context, revision
 	if err := check(); err != nil {
 		return c, err
 	}
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
 	c.Handoff, err = saveContinuationHandoff(root, h)
 	if err != nil {
 		return c, err
 	}
 	if err := check(); err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
 		return c, err
 	}
 	m.PendingHandoffID = h.ID
