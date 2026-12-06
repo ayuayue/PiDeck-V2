@@ -89,32 +89,110 @@ func TestSessionContinuationPiRecoveryRechecksRetirementDuringStorage(t *testing
 	}
 }
 
-func TestSessionContinuationPiCancelUnsentRequiresRetiredTarget(t *testing.T) {
-	st, c, run, packet, commands := continuationPiSendFixture(t, "started")
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	before, err := os.ReadFile(commands)
-	if err != nil {
-		t.Fatal(err)
+func TestSessionContinuationPiCancelUnsentRetiresExactTarget(t *testing.T) {
+	for _, alreadyRetired := range []bool{false, true} {
+		name := "live"
+		if alreadyRetired {
+			name = "already-retired"
+		}
+		t.Run(name, func(t *testing.T) {
+			st, c, run, packet, commands := continuationPiSendFixture(t, "started")
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			before, err := os.ReadFile(commands)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.cancelContinuationSwitch(ctx, c.token(), run.senderStopped); !errors.Is(err, errContinuationSourceBusy) {
+				t.Fatalf("store cancellation with a live pi target = %v", err)
+			}
+			assertContinuationSwitchUnchanged(t, st, c)
+			if alreadyRetired {
+				if err := run.retire(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := run.cancelUnsent(ctx, c.token())
+			if err != nil || got.Handoff.Phase != continuationFailed || got.Manifest.ActiveSegmentID != c.Handoff.SourceSegmentID ||
+				got.Manifest.PendingHandoffID != "" || len(got.Manifest.Segments) != len(c.Manifest.Segments) || !sameContinuationHandoffPayload(got.Handoff, c.Handoff) {
+				t.Fatalf("cancel pi target = %+v, %v", got, err)
+			}
+			if err := run.senderStopped(ctx); err != nil {
+				t.Fatalf("cancel returned before process exit and drainage: %v", err)
+			}
+			assertContinuationSwitchUnchanged(t, st, got)
+			if _, err := run.send(ctx, c.token(), settledContinuationSource(c.Handoff.Generation)); !errors.Is(err, errContinuationSourceBusy) {
+				t.Fatalf("late send after cancel = %v", err)
+			}
+			if after, err := os.ReadFile(commands); err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("cancel sent a native command: %q, %v", after, err)
+			}
+			if _, err := os.Stat(packet); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("cancel delivered a prompt", err)
+			}
+			if _, err := os.Stat(run.binding.NativePath); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("cancel wrote an empty native transcript", err)
+			}
+		})
 	}
-	if _, err := st.cancelContinuationSwitch(ctx, c.token(), run.senderStopped); !errors.Is(err, errContinuationSourceBusy) {
-		t.Fatalf("cancel with a live pi target = %v", err)
-	}
-	assertContinuationSwitchUnchanged(t, st, c)
-	if err := run.retire(ctx); err != nil {
-		t.Fatal(err)
-	}
-	got, err := st.cancelContinuationSwitch(ctx, c.token(), run.senderStopped)
-	if err != nil || got.Handoff.Phase != continuationFailed || got.Manifest.ActiveSegmentID != c.Handoff.SourceSegmentID ||
-		got.Manifest.PendingHandoffID != "" || len(got.Manifest.Segments) != len(c.Manifest.Segments) || !sameContinuationHandoffPayload(got.Handoff, c.Handoff) {
-		t.Fatalf("cancel with a retired pi target = %+v, %v", got, err)
-	}
-	assertContinuationSwitchUnchanged(t, st, got)
-	if after, err := os.ReadFile(commands); err != nil || !bytes.Equal(before, after) {
-		t.Fatalf("cancel sent a native command: %q, %v", after, err)
-	}
-	if _, err := os.Stat(packet); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("cancel delivered a prompt", err)
+}
+
+func TestSessionContinuationPiCancelUnsentRefusesBeforeStopping(t *testing.T) {
+	for _, mode := range []string{"foreign", "stale", "lease-locked", "activity", "cancelled", "already-sent"} {
+		t.Run(mode, func(t *testing.T) {
+			st, ready, run, _, commands := continuationPiSendFixture(t, "started")
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			c, token, want := ready, ready.token(), errContinuationConflict
+			switch mode {
+			case "foreign":
+				token.HandoffID = "other-handoff"
+			case "stale":
+				token.ManifestRevision--
+			case "lease-locked":
+				run.lease.mu.Lock()
+				defer run.lease.mu.Unlock()
+				want = errContinuationSourceBusy
+			case "activity":
+				end, err := run.beginActivity()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer end()
+				want = errContinuationSourceBusy
+			case "cancelled":
+				cancel()
+				want = context.Canceled
+			case "already-sent":
+				var err error
+				c, err = run.send(ctx, token, settledContinuationSource(c.Handoff.Generation))
+				if err != nil || c.Handoff.Phase != continuationAccepted {
+					t.Fatalf("send before cancel = %+v, %v", c.Handoff, err)
+				}
+				if _, err := run.cancelUnsent(ctx, c.token()); !errors.Is(err, want) {
+					t.Fatalf("cancel using current accepted token = %v, want %v", err, want)
+				}
+			}
+			before, err := os.ReadFile(commands)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := run.cancelUnsent(ctx, token); !errors.Is(err, want) {
+				t.Fatalf("cancel = %v, want %v", err, want)
+			}
+			assertContinuationSwitchUnchanged(t, st, c)
+			if err := run.checkNotRetiring(); err != nil || run.input.revoked.Load() {
+				t.Fatalf("refused cancellation fenced the target: %v", err)
+			}
+			select {
+			case <-run.client.exited:
+				t.Fatal("refused cancellation stopped the target")
+			default:
+			}
+			if after, err := os.ReadFile(commands); err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("refused cancellation sent a native command: %q, %v", after, err)
+			}
+		})
 	}
 }
 

@@ -14,13 +14,14 @@ import (
 // The target stays private and fenced until a sender takes over. Its empty
 // transcript path is reserved, not a claim that pi has persisted a conversation.
 type continuationPiRuntime struct {
-	store   *store
-	source  continuationSourceFiles
-	client  *piClient
-	lease   *continuationWriterLease
-	plan    *continuationPiPlan
-	binding continuationNativeBinding
-	input   *continuationPiSource
+	store      *store
+	source     continuationSourceFiles
+	client     *piClient
+	lease      *continuationWriterLease
+	plan       *continuationPiPlan
+	binding    continuationNativeBinding
+	input      *continuationPiSource
+	readyToken continuationSwitchToken
 
 	activityMu sync.Mutex
 	active     int
@@ -155,6 +156,9 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 		}
 		return plan.checkNewPath(run.binding.NativePath)
 	})
+	if err == nil {
+		run.readyToken = c.token()
+	}
 	return run, c, err
 }
 
