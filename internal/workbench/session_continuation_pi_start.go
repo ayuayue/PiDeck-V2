@@ -21,6 +21,7 @@ type continuationPiRuntime struct {
 	plan       *continuationPiPlan
 	binding    continuationNativeBinding
 	input      *continuationPiSource
+	startToken continuationSwitchToken
 	readyToken continuationSwitchToken
 
 	activityMu sync.Mutex
@@ -108,7 +109,7 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 		client.exited = make(chan struct{})
 	}
 	client.mu.Unlock()
-	run = &continuationPiRuntime{store: st, source: source, client: client, lease: lease, plan: plan}
+	run = &continuationPiRuntime{store: st, source: source, client: client, lease: lease, plan: plan, startToken: token}
 	defer func() {
 		if err != nil {
 			stopCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
