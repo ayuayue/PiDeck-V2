@@ -1,0 +1,139 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index b018bfe4a0d3fede5dee64d8741f2c453a5e17db..c7213ea0f4c066d8d46cef2aebde833f01c194a7 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -665 +665,2 @@ export class ExtensionRunner {
+-					return provider.triggerCharacters;
++					if (runner.staleMessage) return undefined;
++					return withExtensionHandlerWork(runner.runtime, () => provider.triggerCharacters);
+diff --git a/packages/coding-agent/test/agent-session-autocomplete-provider-work.test.ts b/packages/coding-agent/test/agent-session-autocomplete-provider-work.test.ts
+index 1e8399f5e58d4d00b5e3af0479d6aeb5a9760981..64002821e2b34d362101527e3873a80e524f1e4e 100644
+--- a/packages/coding-agent/test/agent-session-autocomplete-provider-work.test.ts
++++ b/packages/coding-agent/test/agent-session-autocomplete-provider-work.test.ts
+@@ -294,0 +295,126 @@ describe("registered autocomplete provider lifetime", () => {
++	it.each(["reload", "failed reload", "dispose"] as const)(
++		"does not read retained trigger metadata after %s",
++		async (transition) => {
++			const { session, loader } = await createSession();
++			const read = vi.fn(() => ["@"]);
++			const original: Provider = {
++				...provider(),
++				get triggerCharacters() {
++					return read();
++				},
++			};
++			const bound = await register(session, original);
++			const before = readFileSync(session.sessionFile!);
++			if (transition === "failed reload") {
++				const failure = new Error("metadata resource reload failed");
++				vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++				await expect(session.reload()).rejects.toBe(failure);
++			} else if (transition === "reload") await session.reload();
++			else session.dispose();
++			expect(bound.triggerCharacters).toBeUndefined();
++			expect(read).not.toHaveBeenCalled();
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it("holds each trigger metadata read and preserves receiver, live array identity and absence", async () => {
++		const { session } = await createSession();
++		const first = ["@"];
++		const second = ["#"];
++		let characters: string[] | undefined = first;
++		let reads = 0;
++		const original: Provider = {
++			...provider(),
++			get triggerCharacters() {
++				expect(this).toBe(original);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				reads++;
++				return characters;
++			},
++		};
++		const bound = await register(session, original);
++		const before = readFileSync(session.sessionFile!);
++		expect(reads).toBe(0);
++		expect(bound.triggerCharacters).toBe(first);
++		characters = second;
++		expect(bound.triggerCharacters).toBe(second);
++		characters = undefined;
++		expect(bound.triggerCharacters).toBeUndefined();
++		expect(reads).toBe(3);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++	});
++
++	it.each([new Error("trigger metadata failed"), undefined])(
++		"preserves trigger metadata failure %s and releases its read",
++		async (failure) => {
++			const { session } = await createSession();
++			const original: Provider = {
++				...provider(),
++				get triggerCharacters(): string[] | undefined {
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					throw failure;
++				},
++			};
++			const bound = await register(session, original);
++			let failed = false;
++			let actual: unknown;
++			try {
++				void bound.triggerCharacters;
++			} catch (error) {
++				failed = true;
++				actual = error;
++			}
++			expect(failed).toBe(true);
++			expect(actual).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it("rejects new trigger metadata reads at closed admission without borrowing another notification", async () => {
++		const { session } = await createSession();
++		const read = vi.fn(() => ["@"]);
++		const original: Provider = {
++			...provider(),
++			get triggerCharacters() {
++				return read();
++			},
++		};
++		const bound = await register(session, original);
++		const other = session.sessionWork.registerOwner("other-metadata", "managed").begin("notification");
++		session.sessionWork.close();
++		try {
++			expect(() => bound.triggerCharacters).toThrow("admission is closed");
++			expect(read).not.toHaveBeenCalled();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		} finally {
++			other.finish();
++		}
++	});
++
++	it("holds an accepted trigger metadata read through synchronous invalidation and close", async () => {
++		const { session } = await createSession();
++		const characters = ["@"];
++		const read = vi.fn(() => {
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			session.extensionRunner.invalidate("metadata source is stale");
++			session.sessionWork.close();
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			return characters;
++		});
++		const original: Provider = {
++			...provider(),
++			get triggerCharacters() {
++				return read();
++			},
++		};
++		const bound = await register(session, original);
++		const before = readFileSync(session.sessionFile!);
++		expect(bound.triggerCharacters).toBe(characters);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(bound.triggerCharacters).toBeUndefined();
++		expect(read).toHaveBeenCalledOnce();
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++	});
++
