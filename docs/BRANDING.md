@@ -33,7 +33,7 @@ Pinica 小猫标识采用向右迈步、尾巴向上卷起的无五官猫剪影�
 
 ## 源码仓库与下载通道
 
-源码仓库为 <https://github.com/ayuayue/PiDeck-V2>，Git origin 为 `https://github.com/ayuayue/PiDeck-V2.git`，默认分支为 `main`。
+源码仓库为 <https://github.com/ayuayue/pinica>，Git origin 为 `https://github.com/ayuayue/pinica.git`，默认分支为 `main`。
 不再将本仓库描述为与 Electron 版共享仓库的 `nsgo` 分支。历史工作流或发布标签中出现的 `nsgo` 需按其实际配置理解，不能据此选择 PR 目标分支。
 
 **源码仓库地址与更新供给地址分别保留各自用途。** 下载和更新继续使用旧仓库中的两个固定通道：

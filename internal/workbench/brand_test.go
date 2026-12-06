@@ -25,7 +25,7 @@ func TestBrandDefaultsAndNormalization(t *testing.T) {
 	if brandNameDefault != "Pinica" {
 		t.Fatalf("default brand = %q, want Pinica", brandNameDefault)
 	}
-	if appRepoURL != "https://github.com/ayuayue/PiDeck-V2" {
+	if appRepoURL != "https://github.com/ayuayue/pinica" {
 		t.Fatalf("project homepage = %q", appRepoURL)
 	}
 	for _, tt := range []struct{ value, want string }{

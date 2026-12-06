@@ -32,7 +32,7 @@ Run NSGo build/check/test commands serially in one checkout. A Windows build wri
 
 ## Code review
 
-Pinica development uses [ayuayue/PiDeck-V2](https://github.com/ayuayue/PiDeck-V2), with `main` as the default branch and pull request target. It is no longer described as the native `nsgo` branch of a repository shared with Electron. The [mirror workflow](.github/workflows/sync-atomgit.yml) still reads the legacy `nsgo` source branch; that wiring needs a separate correction and does not change the contribution target.
+Pinica development uses [ayuayue/pinica](https://github.com/ayuayue/pinica), with `main` as the default branch and pull request target. It is no longer described as the native `nsgo` branch of a repository shared with Electron. The [mirror workflow](.github/workflows/sync-atomgit.yml) still reads the legacy `nsgo` source branch; that wiring needs a separate correction and does not change the contribution target.
 
 ### PR description
 

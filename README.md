@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/Icon.png" width="96" alt="Pinica 应用图标">
+  <img src="assets/logo.png" width="128" alt="Pinica 应用图标">
 </p>
 
 <h1 align="center">Pinica</h1>
@@ -71,11 +71,11 @@ pi --version
 
 ### 3. 从源码运行
 
-当前源码仓库为 `ayuayue/PiDeck-V2`，默认分支为 `main`：
+当前源码仓库为 `ayuayue/pinica`，默认分支为 `main`：
 
 ```sh
-git clone --branch main https://github.com/ayuayue/PiDeck-V2.git
-cd PiDeck-V2
+git clone --branch main https://github.com/ayuayue/pinica.git
+cd pinica
 go run ./scripts dev
 ```
 
@@ -132,5 +132,5 @@ Android 可选本机运行环境有独立的安装与设备限制，见 [Android
 | [架构说明](ARCHITECTURE.md) | 桌面宿主、客户端与状态边界 |
 | [路线图](docs/ROADMAP.md) | 已实现能力、规划和待验收项 |
 
-问题与建议请提交到 [PiDeck-V2 Issues](https://github.com/ayuayue/PiDeck-V2/issues)，贡献从 [CONTRIBUTING.md](CONTRIBUTING.md) 开始，PR 目标分支为 `main`。
+问题与建议请提交到 [Pinica Issues](https://github.com/ayuayue/pinica/issues)，贡献从 [CONTRIBUTING.md](CONTRIBUTING.md) 开始，PR 目标分支为 `main`。
 Pinica 使用 NSGo 构建原生界面；感谢 pi、NSGo 和各 Agent 协议生态的维护者。

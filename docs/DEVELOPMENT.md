@@ -6,11 +6,11 @@
 
 ## 仓库与源码上手
 
-当前 origin 为 `https://github.com/ayuayue/PiDeck-V2.git`，默认分支和 PR 目标均为 `main`；本仓库不再是与 Electron 版共享仓库的 `nsgo` 分支。
+当前 origin 为 `https://github.com/ayuayue/pinica.git`，默认分支和 PR 目标均为 `main`；本仓库不再是与 Electron 版共享仓库的 `nsgo` 分支。
 
 ```sh
-git clone --branch main https://github.com/ayuayue/PiDeck-V2.git
-cd PiDeck-V2
+git clone --branch main https://github.com/ayuayue/pinica.git
+cd pinica
 go run ./scripts dev
 ```
 
