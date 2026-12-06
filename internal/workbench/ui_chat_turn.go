@@ -65,7 +65,10 @@ func (a *app) turnView(s *session, t func() turn, index func() int, selection *c
 				core.Show{When: func() bool { tt := t(); return !tt.running() && exportFinal(tt) != "" }, Then: func(cx *core.Scope) core.Node {
 					return a.replyContent(s, t, &reply, selection, a.chatMarkdownLive(s, func() string { return exportFinal(t()) }, func() bool { return false }, core.Style{}))
 				}},
-				a.turnFooter(s, t, now),
+				core.Show{When: func() bool {
+					tt := t()
+					return !tt.System || len(tt.Steps) != 1 || len(delegationResults(tt.Steps[0])) == 0
+				}, Then: func(*core.Scope) core.Node { return a.turnFooter(s, t, now) }},
 				core.Show{When: func() bool { tt := t(); return !tt.running() && tt.Final != "" },
 					Then: func(cx *core.Scope) core.Node {
 						return core.View{TestID: "reply-actions", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 4},

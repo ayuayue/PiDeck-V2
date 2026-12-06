@@ -82,7 +82,10 @@ func (a *app) turnProcess(s *session, t func() turn, expanded func() bool, selec
 	return core.Each(func() []processNode {
 		return processNodes(a.processItems(s, t))
 	}, func(n processNode) string { return n.id }, func(cx *core.Scope, node func() processNode, _ func() int) core.Node {
-		return core.Show{When: func() bool { return node().kind == processProse || expanded() },
+		return core.Show{When: func() bool {
+			return node().kind == processProse || expanded() ||
+				(node().kind == processNote && len(delegationResults(stepOf(t(), node().step))) > 0)
+		},
 			Then: func(*core.Scope) core.Node { return a.processRow(s, t, node, selection) }}
 	})
 }
@@ -111,7 +114,8 @@ func (a *app) processRow(s *session, t func() turn, node func() processNode, sel
 		case processProse:
 			mirroredFinal := func() bool {
 				tt := t()
-				return !tt.running() && tt.Final != "" && len(tt.Steps) > 0 && exportFinal(tt) == "" && tt.Steps[len(tt.Steps)-1].ID == n.step
+				index := mirroredFinalStep(tt)
+				return !tt.running() && tt.Final != "" && index >= 0 && tt.Steps[index].ID == n.step
 			}
 			body := func() core.Node { return a.chatMarkdownLive(s, src.text, src.live, core.Style{}) }
 			var reply core.Ref
@@ -145,6 +149,9 @@ func (a *app) noteBlock(s *session, step func() turnStep, status func() chat.Sta
 		colors := ui.ColorsOf(cx)
 		state := status()
 		st := step()
+		if len(delegationResults(st)) > 0 {
+			return a.subagentResultBlock(s, step)
+		}
 		key := s.ID + "/note/" + st.ID
 		s.uiSeq.Get()
 		open := s.foldOpen(key, false)

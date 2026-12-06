@@ -194,14 +194,25 @@ func renderSessionMarkdown(d exportData) string {
 	return b.String()
 }
 
-// Some transcripts mirror the last step's prose into Final. It is already
-// rendered with that step; earlier repeated text and system notes are distinct.
-func exportFinal(t turn) string {
-	if len(t.Steps) > 0 {
-		last := t.Steps[len(t.Steps)-1]
-		if last.Note == "" && last.Text == t.Final {
-			return ""
+// Some transcripts mirror the last assistant step's prose into Final. Late
+// child results do not replace that answer; ordinary notes remain distinct.
+func mirroredFinalStep(t turn) int {
+	for i := len(t.Steps) - 1; i >= 0; i-- {
+		last := t.Steps[i]
+		if len(delegationResults(last)) > 0 {
+			continue
 		}
+		if last.Note == "" && last.Text == t.Final {
+			return i
+		}
+		break
+	}
+	return -1
+}
+
+func exportFinal(t turn) string {
+	if mirroredFinalStep(t) >= 0 {
+		return ""
 	}
 	return t.Final
 }
