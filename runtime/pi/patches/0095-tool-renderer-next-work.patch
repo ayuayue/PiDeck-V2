@@ -1,0 +1,287 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 2ccbedb464d1ba7efc2fc5e8c14ff5306821124e..7ab0232746f8ae5638b4d3ff62ba4f2b15af9f65 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -1062,0 +1063 @@ export class ExtensionRunner {
++		let resolving = false;
+@@ -1064,2 +1065,16 @@ export class ExtensionRunner {
+-			!this.staleMessage && index < resolvers.length ? resolvers[index](toolName, () => resolve(index + 1)) : base();
+-		return withExtensionHandlerWork(this.runtime, () => resolve(0));
++			!this.staleMessage && index < resolvers.length
++				? resolvers[index](toolName, () => resolveWithWork(index + 1))
++				: base();
++		const resolveWithWork = (index: number): ToolRenderers | undefined => {
++			if (resolving) return resolve(index);
++			if (this.staleMessage) return base();
++			return withExtensionHandlerWork(this.runtime, () => {
++				resolving = true;
++				try {
++					return resolve(index);
++				} finally {
++					resolving = false;
++				}
++			});
++		};
++		return resolveWithWork(0);
+diff --git a/packages/coding-agent/test/agent-session-tool-renderer-resolver-work.test.ts b/packages/coding-agent/test/agent-session-tool-renderer-resolver-work.test.ts
+index 4ed1382228654f8f7e39ad0a71e24d694ed9719a..9080bc8cdaf96ef1bb1598b2afbdbd0e903179a0 100644
+--- a/packages/coding-agent/test/agent-session-tool-renderer-resolver-work.test.ts
++++ b/packages/coding-agent/test/agent-session-tool-renderer-resolver-work.test.ts
+@@ -234,0 +235,257 @@ describe("tool renderer resolution lifetime", () => {
++	it("registers each saved next call after the original chain exits and preserves repeated downstream calls", async () => {
++		let saved: () => ToolRenderers | undefined = () => {
++			throw new Error("Missing next");
++		};
++		const result: ToolRenderers = Object.freeze({ renderShell: "self" });
++		const calls: Array<{ name: string; task: number }> = [];
++		const first: ToolRendererResolver = (_name, next) => {
++			saved = next;
++			return undefined;
++		};
++		const second: ToolRendererResolver = function (this: unknown, name, next) {
++			expect(this).toEqual([first, second]);
++			expect(name).toBe("read");
++			calls.push({ name: "second", task: session.sessionWork.snapshot().task });
++			expect(next()).toBe(result);
++			return next();
++		};
++		const { session, runner } = await register([first, second]);
++		const base = () => {
++			calls.push({ name: "base", task: session.sessionWork.snapshot().task });
++			return result;
++		};
++		expect(runner.resolveToolRenderers("read", base)).toBeUndefined();
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		const before = readFileSync(session.sessionFile!);
++		for (let i = 0; i < 2; i++) {
++			expect(saved()).toBe(result);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		}
++		expect(calls).toEqual(
++			Array.from({ length: 2 }, () => [
++				{ name: "second", task: 1 },
++				{ name: "base", task: 1 },
++				{ name: "base", task: 1 },
++			]).flat(),
++		);
++		expect(readFileSync(session.sessionFile!)).toEqual(before);
++	});
++
++	it("rejects saved next after close without borrowing another active notification", async () => {
++		let saved: () => ToolRenderers | undefined = () => {
++			throw new Error("Missing next");
++		};
++		const downstream = vi.fn(() => undefined);
++		const { session, runner } = await register([
++			(_name, next) => {
++				saved = next;
++				return undefined;
++			},
++			downstream,
++		]);
++		const base = vi.fn(() => undefined);
++		runner.resolveToolRenderers("read", base);
++		const other = session.sessionWork.registerOwner("saved-next-other", "managed").begin("notification");
++		session.sessionWork.close();
++		try {
++			expect(() => saved()).toThrow("admission is closed");
++			expect(downstream).not.toHaveBeenCalled();
++			expect(base).not.toHaveBeenCalled();
++			expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++		} finally {
++			other.finish();
++		}
++	});
++
++	it.each(["reload", "failed reload", "dispose"] as const)(
++		"falls back without old extension work for saved next after %s",
++		async (transition) => {
++			let saved: () => ToolRenderers | undefined = () => {
++				throw new Error("Missing next");
++			};
++			const downstream = vi.fn(() => undefined);
++			const { session, runner, loader } = await register([
++				(_name, next) => {
++					saved = next;
++					return undefined;
++				},
++				downstream,
++			]);
++			const result: ToolRenderers = { renderShell: "default" };
++			const base = vi.fn(() => {
++				expect(session.sessionWork.snapshot().task).toBe(0);
++				return result;
++			});
++			runner.resolveToolRenderers("read", base);
++			if (transition === "failed reload") {
++				const failure = new Error("saved next reload failed");
++				vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++				await expect(session.reload()).rejects.toBe(failure);
++			} else if (transition === "reload") await session.reload();
++			else session.dispose();
++			expect(saved()).toBe(result);
++			expect(downstream).not.toHaveBeenCalled();
++			expect(base).toHaveBeenCalledOnce();
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		},
++	);
++
++	it.each([new Error("saved next failed"), undefined])(
++		"releases saved next work and resets synchronous ownership after failure %s",
++		async (failure) => {
++			let saved: () => ToolRenderers | undefined = () => {
++				throw new Error("Missing next");
++			};
++			const tasks: number[] = [];
++			const { session, runner } = await register([
++				(_name, next) => {
++					saved = next;
++					return undefined;
++				},
++				(_name, next) => {
++					tasks.push(session.sessionWork.snapshot().task);
++					return next();
++				},
++			]);
++			let shouldFail = true;
++			const result: ToolRenderers = { renderShell: "self" };
++			runner.resolveToolRenderers("read", () => {
++				if (shouldFail) throw failure;
++				return result;
++			});
++			let failed = false;
++			let actual: unknown;
++			try {
++				saved();
++			} catch (error) {
++				failed = true;
++				actual = error;
++			}
++			expect(failed).toBe(true);
++			expect(actual).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			shouldFail = false;
++			expect(saved()).toBe(result);
++			expect(tasks).toEqual([1, 1]);
++			session.sessionWork.close();
++			expect(() => saved()).toThrow("admission is closed");
++			expect(tasks).toEqual([1, 1]);
++		},
++	);
++
++	it("keeps a newly accepted saved next chain under one task after synchronous close", async () => {
++		let saved: () => ToolRenderers | undefined = () => {
++			throw new Error("Missing next");
++		};
++		const tasks: number[] = [];
++		const { session, runner } = await register([
++			(_name, next) => {
++				saved = next;
++				return undefined;
++			},
++			(_name, next) => {
++				tasks.push(session.sessionWork.snapshot().task);
++				session.sessionWork.close();
++				return next();
++			},
++			(_name, next) => {
++				tasks.push(session.sessionWork.snapshot().task);
++				return next();
++			},
++		]);
++		const result: ToolRenderers = { renderShell: "self" };
++		runner.resolveToolRenderers("read", () => {
++			tasks.push(session.sessionWork.snapshot().task);
++			return result;
++		});
++		expect(saved()).toBe(result);
++		expect(tasks).toEqual([1, 1, 1]);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(() => saved()).toThrow("admission is closed");
++	});
++
++	it("skips remaining old resolvers if an accepted saved next invalidates the runner", async () => {
++		let saved: () => ToolRenderers | undefined = () => {
++			throw new Error("Missing next");
++		};
++		const tasks: number[] = [];
++		const downstream = vi.fn(() => undefined);
++		const { session, runner } = await register([
++			(_name, next) => {
++				saved = next;
++				return undefined;
++			},
++			(_name, next) => {
++				tasks.push(session.sessionWork.snapshot().task);
++				runner.invalidate("saved next runner replaced");
++				session.sessionWork.close();
++				return next();
++			},
++			downstream,
++		]);
++		const result: ToolRenderers = { renderShell: "default" };
++		runner.resolveToolRenderers("read", () => {
++			tasks.push(session.sessionWork.snapshot().task);
++			return result;
++		});
++		expect(saved()).toBe(result);
++		expect(tasks).toEqual([1, 1]);
++		expect(downstream).not.toHaveBeenCalled();
++		expect(saved()).toBe(result);
++		expect(tasks).toEqual([1, 1, 0]);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it("does not borrow a different resolution's synchronous work for saved next", async () => {
++		let saved: () => ToolRenderers | undefined = () => {
++			throw new Error("Missing next");
++		};
++		const tasks: number[] = [];
++		const result: ToolRenderers = { renderShell: "self" };
++		const { session, runner } = await register([
++			(name, next) => {
++				if (name === "saved") {
++					saved = next;
++					return undefined;
++				}
++				tasks.push(session.sessionWork.snapshot().task);
++				expect(saved()).toBe(result);
++				tasks.push(session.sessionWork.snapshot().task);
++				return undefined;
++			},
++			() => {
++				tasks.push(session.sessionWork.snapshot().task);
++				return result;
++			},
++		]);
++		runner.resolveToolRenderers("saved", () => undefined);
++		runner.resolveToolRenderers("outer", () => undefined);
++		expect(tasks).toEqual([1, 2, 1]);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it("registers saved next after the original resolver threw before returning", async () => {
++		let saved: () => ToolRenderers | undefined = () => {
++			throw new Error("Missing next");
++		};
++		const failure = new Error("original resolver failed after saving next");
++		const { session, runner } = await register([
++			(_name, next) => {
++				saved = next;
++				throw failure;
++			},
++		]);
++		const result: ToolRenderers = { renderShell: "self" };
++		const tasks: number[] = [];
++		expect(() =>
++			runner.resolveToolRenderers("read", () => {
++				tasks.push(session.sessionWork.snapshot().task);
++				return result;
++			}),
++		).toThrow(failure);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++		expect(saved()).toBe(result);
++		expect(tasks).toEqual([1]);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
