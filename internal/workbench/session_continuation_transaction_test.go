@@ -48,6 +48,15 @@ func mustAdvanceContinuationSwitch(t *testing.T, st *store, c continuationSwitch
 	return c
 }
 
+func mustCancelContinuationSwitch(t *testing.T, st *store, c continuationSwitch) continuationSwitch {
+	t.Helper()
+	c, err := st.cancelContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped)
+	if err != nil {
+		t.Fatalf("cancel unsent switch: %v", err)
+	}
+	return c
+}
+
 func mustBindContinuationSwitch(t *testing.T, st *store, c continuationSwitch, segment continuationSegment) continuationSwitch {
 	t.Helper()
 	c, err := st.bindContinuationSwitch(context.Background(), c.token(), segment, context.Background().Err)
@@ -127,6 +136,90 @@ func TestSessionContinuationSwitchUnknownNeverBecomesSendable(t *testing.T) {
 	}
 }
 
+func TestSessionContinuationSwitchCancelCannotUseGenericAdvance(t *testing.T) {
+	for _, bound := range []bool{false, true} {
+		t.Run(map[bool]string{false: "prepared", true: "target ready"}[bound], func(t *testing.T) {
+			st, c, segment := continuationSwitchFixture(t)
+			if bound {
+				c = mustBindContinuationSwitch(t, st, c, segment)
+			}
+			if _, err := st.advanceContinuationSwitch(context.Background(), c.token(), continuationFailed, ""); !errors.Is(err, errContinuationPhase) {
+				t.Fatalf("generic phase advance cancelled a switch without target retirement evidence: %v", err)
+			}
+			assertContinuationSwitchUnchanged(t, st, c)
+		})
+	}
+}
+
+func TestSessionContinuationSwitchCancelRequiresTargetRetirement(t *testing.T) {
+	for _, bound := range []bool{false, true} {
+		t.Run(map[bool]string{false: "prepared", true: "target ready"}[bound], func(t *testing.T) {
+			st, c, segment := continuationSwitchFixture(t)
+			if bound {
+				c = mustBindContinuationSwitch(t, st, c, segment)
+			}
+			if _, err := st.cancelContinuationSwitch(context.Background(), c.token(), nil); !errors.Is(err, errContinuationSourceBusy) {
+				t.Fatalf("missing target proof = %v", err)
+			}
+			assertContinuationSwitchUnchanged(t, st, c)
+			refused := errors.New("target startup is still in flight")
+			if _, err := st.cancelContinuationSwitch(context.Background(), c.token(), func(context.Context) error { return refused }); !errors.Is(err, refused) {
+				t.Fatalf("refused target proof = %v", err)
+			}
+			assertContinuationSwitchUnchanged(t, st, c)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if _, err := st.cancelContinuationSwitch(ctx, c.token(), func(context.Context) error { cancel(); return nil }); !errors.Is(err, context.Canceled) {
+				t.Fatalf("context cancelled during proof = %v", err)
+			}
+			assertContinuationSwitchUnchanged(t, st, c)
+			staleManifest, staleHandoff := c.token(), c.token()
+			staleManifest.ManifestRevision++
+			staleHandoff.HandoffRevision++
+			for _, stale := range []continuationSwitchToken{staleManifest, staleHandoff} {
+				if _, err := st.cancelContinuationSwitch(context.Background(), stale, func(context.Context) error {
+					t.Fatal("stale cancellation token reached target proof")
+					return nil
+				}); !errors.Is(err, errContinuationConflict) {
+					t.Fatalf("stale cancellation token = %v", err)
+				}
+				assertContinuationSwitchUnchanged(t, st, c)
+			}
+		})
+	}
+}
+
+func TestSessionContinuationSwitchCancelRejectsPossibleDelivery(t *testing.T) {
+	st, c, segment := continuationSwitchFixture(t)
+	c = mustBindContinuationSwitch(t, st, c, segment)
+	for _, phase := range []continuationHandoffPhase{continuationSending, continuationDeliveryUnknown, continuationAccepted} {
+		nativeID := ""
+		if phase == continuationAccepted {
+			nativeID = "native-receipt"
+		}
+		c = mustAdvanceContinuationSwitch(t, st, c, phase, nativeID)
+		if _, err := st.cancelContinuationSwitch(context.Background(), c.token(), func(context.Context) error {
+			t.Fatal("delivery may already have occurred; no target proof should be requested")
+			return nil
+		}); !errors.Is(err, errContinuationPhase) {
+			t.Fatalf("cancel during %s = %v", phase, err)
+		}
+		assertContinuationSwitchUnchanged(t, st, c)
+	}
+}
+
+func assertContinuationSwitchUnchanged(t *testing.T, st *store, c continuationSwitch) {
+	t.Helper()
+	m, err := st.readSessionContinuation(c.Manifest.SessionID)
+	if err != nil || !reflect.DeepEqual(m, c.Manifest) {
+		t.Fatalf("manifest changed: %+v, %v", m, err)
+	}
+	h, err := st.readSessionHandoff(c.Manifest.SessionID, c.Handoff.ID)
+	if err != nil || !reflect.DeepEqual(h, c.Handoff) {
+		t.Fatalf("handoff changed: %+v, %v", h, err)
+	}
+}
+
 func TestSessionContinuationSwitchCancelUnsentPreservesNativeFiles(t *testing.T) {
 	for _, bound := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before create", true: "after bind"}[bound], func(t *testing.T) {
@@ -140,7 +233,7 @@ func TestSessionContinuationSwitchCancelUnsentPreservesNativeFiles(t *testing.T)
 				c = mustBindContinuationSwitch(t, st, c, segment)
 			}
 			old := c.token()
-			c = mustAdvanceContinuationSwitch(t, st, c, continuationFailed, "")
+			c = mustCancelContinuationSwitch(t, st, c)
 			if c.Manifest.ActiveSegmentID != c.Handoff.SourceSegmentID || c.Manifest.PendingHandoffID != "" ||
 				(bound && len(c.Manifest.Segments) != 2) || c.Handoff.Request.Text == "" {
 				t.Fatalf("cancel lost source, unused target or request: %+v", c)

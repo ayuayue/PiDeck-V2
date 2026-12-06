@@ -172,7 +172,7 @@ func TestSessionContinuationPiPrepareAfterUnsentCancellation(t *testing.T) {
 				}
 			}
 			c = mustBindContinuationSwitch(t, f.st, c, target)
-			cancelled := mustAdvanceContinuationSwitch(t, f.st, c, continuationFailed, "")
+			cancelled := mustCancelContinuationSwitch(t, f.st, c)
 			f.m = cancelled.Manifest
 			f.draft.ID, f.draft.TargetSegmentID = "h2", "s3"
 			f.draft.Request.TurnID, f.draft.Request.Text = "next-turn", "explicit new request"
@@ -232,7 +232,7 @@ func TestSessionContinuationPiPrepareRejectsUnprovenUnsentTarget(t *testing.T) {
 				t.Fatal(err)
 			}
 			c = mustBindContinuationSwitch(t, f.st, c, target)
-			f.m = mustAdvanceContinuationSwitch(t, f.st, c, continuationFailed, "").Manifest
+			f.m = mustCancelContinuationSwitch(t, f.st, c).Manifest
 			switch evidence {
 			case "no handoff":
 				f.m.Segments[1].HandoffID = ""
@@ -285,7 +285,7 @@ func TestSessionContinuationPiPrepareRechecksUnsentTarget(t *testing.T) {
 				Binding: continuationNativeBinding{Driver: c.Handoff.Target.Driver, Profile: c.Handoff.Target.Profile,
 					Cwd: c.Handoff.Target.Cwd, NativeSessionID: "abandoned", NativePath: filepath.Join(t.TempDir(), "target.jsonl")}}
 			c = mustBindContinuationSwitch(t, f.st, c, target)
-			f.m = mustAdvanceContinuationSwitch(t, f.st, c, continuationFailed, "").Manifest
+			f.m = mustCancelContinuationSwitch(t, f.st, c).Manifest
 			f.draft.ID, f.draft.TargetSegmentID = "h2", "s3"
 			root, err := f.st.continuationRoot(false)
 			if err != nil {

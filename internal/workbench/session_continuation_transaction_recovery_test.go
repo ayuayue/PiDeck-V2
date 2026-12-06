@@ -202,6 +202,9 @@ func TestSessionContinuationSwitchCancellationDoesNotMutateDurableState(t *testi
 	if _, err := st.advanceContinuationSwitch(ctx, c.token(), continuationFailed, ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled advance = %v", err)
 	}
+	if _, err := st.cancelContinuationSwitch(ctx, c.token(), continuationFixtureSenderStopped); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled cancellation = %v", err)
+	}
 	if _, err := st.recoverInterruptedContinuationSwitch(ctx, c.token(), continuationFixtureSenderStopped); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled recovery = %v", err)
 	}

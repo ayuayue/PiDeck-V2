@@ -3,7 +3,6 @@
 package workbench
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -35,27 +34,6 @@ func readContinuationHandoff(root *os.Root, sessionID, id string) (continuationH
 		return h, errors.New("handoff identity or revision does not match its record")
 	}
 	return h, nil
-}
-
-// The frozen payload cannot change while delivery is retried or reconciled.
-// Phase transitions and native acknowledgements are applied by the sender.
-func (s *store) saveSessionHandoff(h continuationHandoff) (continuationHandoff, error) {
-	if err := h.validate(); err != nil {
-		return h, err
-	}
-	s.continuationMu.Lock()
-	defer s.continuationMu.Unlock()
-	lease, err := s.lockContinuationMetadata(context.Background(), h.SessionID)
-	if err != nil {
-		return h, err
-	}
-	defer lease.Close()
-	root, err := s.continuationRoot(true)
-	if err != nil {
-		return h, err
-	}
-	defer root.Close()
-	return saveContinuationHandoff(root, h)
 }
 
 // The caller holds continuationMu, including compound manifest operations.

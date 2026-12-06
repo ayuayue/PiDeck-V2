@@ -146,6 +146,13 @@ func TestSessionContinuationLeaseMetadataFenceCoversAllWrites(t *testing.T) {
 			_, err := other.advanceContinuationSwitch(context.Background(), c.token(), continuationFailed, "")
 			return err
 		},
+		"cancel": func() error {
+			_, err := other.cancelContinuationSwitch(context.Background(), c.token(), func(context.Context) error {
+				t.Error("cancellation checked retirement without the metadata lock")
+				return nil
+			})
+			return err
+		},
 		"recover": func() error {
 			_, err := other.recoverInterruptedContinuationSwitch(context.Background(), c.token(), continuationFixtureSenderStopped)
 			return err

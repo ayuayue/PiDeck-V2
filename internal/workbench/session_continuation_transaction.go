@@ -158,7 +158,8 @@ func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSw
 // Native delivery must enter sending through claimContinuationSend, which
 // checks its live writer lease and the source adapter's current idle evidence.
 // Only a positive native acknowledgement may resolve delivery_unknown.
-// Completing the handoff belongs to the target adapter's terminal projection.
+// Completing the handoff belongs to the target adapter's terminal projection;
+// cancelling it requires the unsent target's retirement evidence.
 func (s *store) advanceContinuationSwitch(ctx context.Context, token continuationSwitchToken, phase continuationHandoffPhase, nativeTurnID string) (continuationSwitch, error) {
 	return s.advanceContinuationSwitchWithCheck(ctx, token, phase, nativeTurnID, ctx.Err)
 }
@@ -174,7 +175,7 @@ func (s *store) advanceContinuationSwitchWithCheck(ctx context.Context, token co
 	if phase == continuationCompleted {
 		return c, errContinuationTerminalEvidence
 	}
-	if phase == continuationTargetReady || phase == continuationSending || c.Handoff.Phase == phase {
+	if phase == continuationTargetReady || phase == continuationSending || phase == continuationFailed || c.Handoff.Phase == phase {
 		return c, errContinuationPhase
 	}
 	if err := check(); err != nil {
@@ -185,6 +186,36 @@ func (s *store) advanceContinuationSwitchWithCheck(ctx context.Context, token co
 	}
 	h := c.Handoff
 	h.Phase, h.NativeTurnID = phase, nativeTurnID
+	c.Handoff, err = saveContinuationHandoff(root, h)
+	return c, err
+}
+
+// The caller has fenced new startup for this switch. targetStopped passively
+// proves this exact target never started or has exited with its activity drained.
+// It must not reenter store or lease; a metadata lock cannot prove native exit.
+func (s *store) cancelContinuationSwitch(ctx context.Context, token continuationSwitchToken, targetStopped func(context.Context) error) (continuationSwitch, error) {
+	c, root, release, err := s.lockContinuationSwitch(ctx, token)
+	if err != nil {
+		return c, err
+	}
+	defer release()
+	if c.Handoff.Phase != continuationPrepared && c.Handoff.Phase != continuationTargetReady {
+		return c, errContinuationPhase
+	}
+	if targetStopped == nil {
+		return c, errContinuationSourceBusy
+	}
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
+	if err := targetStopped(ctx); err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
+	h := c.Handoff
+	h.Phase = continuationFailed
 	c.Handoff, err = saveContinuationHandoff(root, h)
 	if err != nil {
 		return c, err

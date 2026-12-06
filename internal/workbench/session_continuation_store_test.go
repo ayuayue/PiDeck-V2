@@ -5,6 +5,7 @@ package workbench
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -15,6 +16,26 @@ import (
 	"sync"
 	"testing"
 )
+
+// Store tests can write individual records to model interrupted transactions.
+func (s *store) saveSessionHandoff(h continuationHandoff) (continuationHandoff, error) {
+	if err := h.validate(); err != nil {
+		return h, err
+	}
+	s.continuationMu.Lock()
+	defer s.continuationMu.Unlock()
+	lease, err := s.lockContinuationMetadata(context.Background(), h.SessionID)
+	if err != nil {
+		return h, err
+	}
+	defer lease.Close()
+	root, err := s.continuationRoot(true)
+	if err != nil {
+		return h, err
+	}
+	defer root.Close()
+	return saveContinuationHandoff(root, h)
+}
 
 func continuationFixture(id string) sessionContinuation {
 	return sessionContinuation{

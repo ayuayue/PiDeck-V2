@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestSessionContinuationPiRecoveryRequiresRetirementEvidence(t *testing.T) {
@@ -85,6 +86,35 @@ func TestSessionContinuationPiRecoveryRechecksRetirementDuringStorage(t *testing
 				t.Fatal("offline check modified native history")
 			}
 		})
+	}
+}
+
+func TestSessionContinuationPiCancelUnsentRequiresRetiredTarget(t *testing.T) {
+	st, c, run, packet, commands := continuationPiSendFixture(t, "started")
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	before, err := os.ReadFile(commands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.cancelContinuationSwitch(ctx, c.token(), run.senderStopped); !errors.Is(err, errContinuationSourceBusy) {
+		t.Fatalf("cancel with a live pi target = %v", err)
+	}
+	assertContinuationSwitchUnchanged(t, st, c)
+	if err := run.retire(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.cancelContinuationSwitch(ctx, c.token(), run.senderStopped)
+	if err != nil || got.Handoff.Phase != continuationFailed || got.Manifest.ActiveSegmentID != c.Handoff.SourceSegmentID ||
+		got.Manifest.PendingHandoffID != "" || len(got.Manifest.Segments) != len(c.Manifest.Segments) || !sameContinuationHandoffPayload(got.Handoff, c.Handoff) {
+		t.Fatalf("cancel with a retired pi target = %+v, %v", got, err)
+	}
+	assertContinuationSwitchUnchanged(t, st, got)
+	if after, err := os.ReadFile(commands); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("cancel sent a native command: %q, %v", after, err)
+	}
+	if _, err := os.Stat(packet); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("cancel delivered a prompt", err)
 	}
 }
 
