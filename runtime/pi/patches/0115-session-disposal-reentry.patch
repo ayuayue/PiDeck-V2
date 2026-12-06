@@ -1,0 +1,197 @@
+diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
+index 6e3c9fbbf92dbe61bbc5898571164e5290686018..8fef19d0ab50ffb757485959cf38a9c52cfce2c9 100644
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -470,0 +471 @@ export class AgentSession {
++	private _isDisposing = false;
+@@ -1725,17 +1726,45 @@ export class AgentSession {
+-		this.sessionWork.close();
+-		let failed = false;
+-		let failure: unknown;
+-		for (const dispose of [
+-			() => this._unsubscribeSettingsWriteWork(),
+-			() => {
+-				for (const abort of [
+-					() => this.abortRetry(),
+-					() => this.abortCompaction(),
+-					() => this.abortBranchSummary(),
+-					() => this.abortBash(),
+-					() => this.agent.abort(),
+-				]) {
+-					try {
+-						abort();
+-					} catch {
+-						// Attempt every cancellation even if another abort hook throws.
++		if (this._isDisposing) return;
++		this._isDisposing = true;
++		try {
++			this.sessionWork.close();
++			let failed = false;
++			let failure: unknown;
++			for (const dispose of [
++				() => this._unsubscribeSettingsWriteWork(),
++				() => {
++					for (const abort of [
++						() => this.abortRetry(),
++						() => this.abortCompaction(),
++						() => this.abortBranchSummary(),
++						() => this.abortBash(),
++						() => this.agent.abort(),
++					]) {
++						try {
++							abort();
++						} catch {
++							// Attempt every cancellation even if another abort hook throws.
++						}
++					}
++				},
++				() =>
++					this._extensionRunner.invalidate(
++						"This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload().",
++					),
++				() => this._disconnectFromAgent(),
++				() => {
++					this._eventListeners = [];
++				},
++				() => {
++					if (this._cacheWarmer) {
++						this._cacheWarmer.onWarmed = undefined;
++						this._cacheWarmer.cancel();
++					}
++				},
++				() => cleanupSessionResources(this.sessionId),
++			]) {
++				try {
++					dispose();
++				} catch (error) {
++					if (!failed) {
++						failed = true;
++						failure = error;
+@@ -1743,24 +1771,0 @@ export class AgentSession {
+-				}
+-			},
+-			() =>
+-				this._extensionRunner.invalidate(
+-					"This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload().",
+-				),
+-			() => this._disconnectFromAgent(),
+-			() => {
+-				this._eventListeners = [];
+-			},
+-			() => {
+-				if (this._cacheWarmer) {
+-					this._cacheWarmer.onWarmed = undefined;
+-					this._cacheWarmer.cancel();
+-				}
+-			},
+-			() => cleanupSessionResources(this.sessionId),
+-		]) {
+-			try {
+-				dispose();
+-			} catch (error) {
+-				if (!failed) {
+-					failed = true;
+-					failure = error;
+@@ -1768,0 +1774,3 @@ export class AgentSession {
++			if (failed) throw failure;
++		} finally {
++			this._isDisposing = false;
+@@ -1770 +1777,0 @@ export class AgentSession {
+-		if (failed) throw failure;
+diff --git a/packages/coding-agent/test/agent-session-disposal-cleanup-work.test.ts b/packages/coding-agent/test/agent-session-disposal-cleanup-work.test.ts
+index c20f1de6ef3bc66c70e396030502a817ccbd3f20..4036836e76cd7e24bd44dc2d1d5dca208cb01ed2 100644
+--- a/packages/coding-agent/test/agent-session-disposal-cleanup-work.test.ts
++++ b/packages/coding-agent/test/agent-session-disposal-cleanup-work.test.ts
+@@ -174,0 +175,92 @@ describe("AgentSession disposal cleanup isolation", () => {
++	const reentrantCleanups = (["settings", "extensions", "agent", "cache", "resources"] as const).flatMap((stage) =>
++		(["success", "error", "undefined"] as const).map((outcome) => ({ stage, outcome })),
++	);
++	it.each(reentrantCleanups)(
++		"does not repeat cleanup when $stage reenters and exits with $outcome",
++		async ({ stage, outcome }) => {
++			const f = await createSession();
++			const native = readFileSync(f.session.sessionFile!, "utf8");
++			const callbacks = {
++				settings: f.detached,
++				extensions: f.invalidated,
++				agent: f.disconnected,
++				cache: f.cancelled,
++				resources: f.resources,
++			};
++			const failure = outcome === "error" ? new Error("original cleanup failed") : undefined;
++			const retry = vi.spyOn(f.session, "abortRetry");
++			callbacks[stage].mockImplementationOnce(() => {
++				expect(f.session.dispose()).toBeUndefined();
++				if (outcome !== "success") throw failure;
++			});
++			let failed = false;
++			let error: unknown;
++			try {
++				expect(f.session.dispose()).toBeUndefined();
++			} catch (caught) {
++				failed = true;
++				error = caught;
++			}
++			expect(f.order).toEqual(["settings", "extensions", "agent", "cache", "resources"]);
++			for (const callback of Object.values(callbacks)) expect(callback).toHaveBeenCalledTimes(1);
++			expect(retry).toHaveBeenCalledTimes(1);
++			expect(failed).toBe(outcome !== "success");
++			if (outcome !== "success") {
++				if (stage === "resources") expect(error).toMatchObject({ errors: [failure] });
++				else expect(error).toBe(failure);
++			}
++			expect(f.session.sessionWork.snapshot()).toMatchObject({ closed: true, task: 0, backgroundKnown: false });
++			expect(readFileSync(f.session.sessionFile!, "utf8")).toBe(native);
++		},
++	);
++
++	it("does not restart disposal when a cancellation synchronously reenters", async () => {
++		const f = await createSession();
++		const retry = vi.spyOn(f.session, "abortRetry");
++		retry.mockImplementationOnce(() => {
++			f.session.dispose();
++		});
++		expect(() => f.session.dispose()).not.toThrow();
++		expect(retry).toHaveBeenCalledTimes(1);
++		expect(f.order).toEqual(["settings", "extensions", "agent", "cache", "resources"]);
++		for (const callback of [f.detached, f.invalidated, f.disconnected, f.cancelled, f.resources])
++			expect(callback).toHaveBeenCalledTimes(1);
++	});
++
++	it.each(["success", "error", "undefined"] as const)(
++		"keeps later explicit disposal after an earlier %s",
++		async (outcome) => {
++			const f = await createSession();
++			const failure = outcome === "error" ? new Error("first disposal failed") : undefined;
++			if (outcome !== "success")
++				f.detached.mockImplementationOnce(() => {
++					throw failure;
++				});
++			let failed = false;
++			let error: unknown;
++			try {
++				f.session.dispose();
++			} catch (caught) {
++				failed = true;
++				error = caught;
++			}
++			expect(failed).toBe(outcome !== "success");
++			if (failed) expect(error).toBe(failure);
++			expect(() => f.session.dispose()).not.toThrow();
++			expect(f.order).toEqual([
++				"settings",
++				"extensions",
++				"agent",
++				"cache",
++				"resources",
++				"settings",
++				"extensions",
++				"cache",
++				"resources",
++			]);
++			expect(f.disconnected).toHaveBeenCalledTimes(1);
++			for (const callback of [f.detached, f.invalidated, f.cancelled, f.resources])
++				expect(callback).toHaveBeenCalledTimes(2);
++		},
++	);
++
