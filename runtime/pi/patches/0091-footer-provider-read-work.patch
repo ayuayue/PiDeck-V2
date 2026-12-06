@@ -1,0 +1,119 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index d471172bd7ad1a49b7cbd7d51a69f149560ab1c3..5a85cf62e58c814ed2f83041d7446fb8c1eef61f 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -679,3 +679,3 @@ export class ExtensionRunner {
+-					getGitBranch: () => footerData.getGitBranch(),
+-					getExtensionStatuses: () => footerData.getExtensionStatuses(),
+-					getAvailableProviderCount: () => footerData.getAvailableProviderCount(),
++					getGitBranch: bindComponentFactory(() => footerData.getGitBranch()),
++					getExtensionStatuses: bindComponentFactory(() => footerData.getExtensionStatuses()),
++					getAvailableProviderCount: bindComponentFactory(() => footerData.getAvailableProviderCount()),
+diff --git a/packages/coding-agent/test/agent-session-footer-branch-work.test.ts b/packages/coding-agent/test/agent-session-footer-branch-work.test.ts
+index 15f177128b2172eeae6de0cf9560dccefd72ddd0..3e44479e6afa98bdd0f587798cb82388c1c83d83 100644
+--- a/packages/coding-agent/test/agent-session-footer-branch-work.test.ts
++++ b/packages/coding-agent/test/agent-session-footer-branch-work.test.ts
+@@ -99 +99,6 @@ describe("registered footer branch callback lifetime", () => {
+-	async function register(session: AgentSession, callback: () => void, onSubscribe?: (callback: () => void) => void) {
++	async function register(
++		session: AgentSession,
++		callback: () => void,
++		onSubscribe?: (callback: () => void) => void,
++		onRead?: () => void,
++	) {
+@@ -113,0 +119 @@ describe("registered footer branch callback lifetime", () => {
++				onRead?.();
+@@ -117,0 +124 @@ describe("registered footer branch callback lifetime", () => {
++				onRead?.();
+@@ -121,0 +129 @@ describe("registered footer branch callback lifetime", () => {
++				onRead?.();
+@@ -277,0 +286,89 @@ describe("registered footer branch callback lifetime", () => {
++	describe.each(["getGitBranch", "getExtensionStatuses", "getAvailableProviderCount"] as const)(
++		"saved footer read %s",
++		(method) => {
++			it.each(["reload", "failed reload", "dispose"] as const)(
++				"rejects a retained read after %s before touching the provider",
++				async (transition) => {
++					const { session, loader } = await createSession();
++					const registered = await register(session, vi.fn());
++					const before = readFileSync(session.sessionFile!);
++					if (transition === "failed reload") {
++						const failure = new Error("footer read reload failed");
++						vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++						await expect(session.reload()).rejects.toBe(failure);
++					} else if (transition === "reload") await session.reload();
++					else session.dispose();
++					expect(() => registered.bound[method]()).toThrow("stale");
++					expect(registered.data[method]).not.toHaveBeenCalled();
++					expect(readFileSync(session.sessionFile!)).toEqual(before);
++					expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++				},
++			);
++			it("holds every actual read and preserves the original receiver and result identity", async () => {
++				const { session } = await createSession();
++				const tasks: number[] = [];
++				const registered = await register(session, vi.fn(), undefined, () => {
++					tasks.push(session.sessionWork.snapshot().task);
++				});
++				const read = registered.bound[method];
++				const first = read();
++				expect(read()).toBe(first);
++				expect(tasks).toEqual([1, 1]);
++				expect(registered.data[method]).toHaveBeenCalledTimes(2);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++			});
++			it.each([new Error("footer read failed"), undefined])(
++				"keeps the original read failure %s and releases only its work",
++				async (failure) => {
++					const { session } = await createSession();
++					const tasks: number[] = [];
++					const registered = await register(session, vi.fn(), undefined, () => {
++						tasks.push(session.sessionWork.snapshot().task);
++						throw failure;
++					});
++					let failed = false;
++					let actual: unknown;
++					try {
++						registered.bound[method]();
++					} catch (error) {
++						failed = true;
++						actual = error;
++					}
++					expect(failed).toBe(true);
++					expect(actual).toBe(failure);
++					expect(tasks).toEqual([1]);
++					expect(session.sessionWork.snapshot().task).toBe(0);
++				},
++			);
++			it("rejects closed reads without borrowing another notification", async () => {
++				const { session } = await createSession();
++				const registered = await register(session, vi.fn());
++				const other = session.sessionWork.registerOwner("other-footer-read", "managed").begin("notification");
++				session.sessionWork.close();
++				try {
++					expect(() => registered.bound[method]()).toThrow("admission is closed");
++					expect(registered.data[method]).not.toHaveBeenCalled();
++					expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++				} finally {
++					other.finish();
++				}
++			});
++			it("finishes an accepted read across reentrant invalidation and close without replay", async () => {
++				const { session } = await createSession();
++				const tasks: number[] = [];
++				const registered = await register(session, vi.fn(), undefined, () => {
++					tasks.push(session.sessionWork.snapshot().task);
++					session.extensionRunner.invalidate("footer read source stale");
++					session.sessionWork.close();
++					tasks.push(session.sessionWork.snapshot().task);
++				});
++				const before = readFileSync(session.sessionFile!);
++				registered.bound[method]();
++				expect(tasks).toEqual([1, 1]);
++				expect(session.sessionWork.snapshot().task).toBe(0);
++				expect(() => registered.bound[method]()).toThrow("stale");
++				expect(registered.data[method]).toHaveBeenCalledOnce();
++				expect(readFileSync(session.sessionFile!)).toEqual(before);
++			});
++		},
++	);
