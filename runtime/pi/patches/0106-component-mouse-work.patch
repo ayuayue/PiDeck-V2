@@ -1,0 +1,381 @@
+diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
+index 7ea0414b3a99431d3317d22f275b419e1631b25d..e6a82b6834db48ffd26b21aa744c9ff73ed90a35 100644
+--- a/packages/coding-agent/src/core/extensions/runner.ts
++++ b/packages/coding-agent/src/core/extensions/runner.ts
+@@ -650,0 +651,4 @@ export class ExtensionRunner {
++			const mouseMethods = new WeakMap<
++				NonNullable<Component["handleMouse"]>,
++				NonNullable<Component["handleMouse"]>
++			>();
+@@ -684,0 +689,20 @@ export class ExtensionRunner {
++							});
++						}
++						if (property === "handleMouse") {
++							if (runner.staleMessage) return undefined;
++							return withExtensionHandlerWork(runner.runtime, () => {
++								const action = component.handleMouse;
++								if (!action) return action;
++								let method = mouseMethods.get(action);
++								if (!method) {
++									method = new Proxy(action, {
++										apply: (handler, receiver, args) => {
++											if (runner.staleMessage) return undefined;
++											return withExtensionHandlerWork(runner.runtime, () =>
++												Reflect.apply(handler, receiver === bound ? component : receiver, args),
++											);
++										},
++									});
++									mouseMethods.set(action, method);
++								}
++								return method;
+diff --git a/packages/coding-agent/test/agent-session-component-mouse-work.test.ts b/packages/coding-agent/test/agent-session-component-mouse-work.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..676ffccfe8502b938f28b8a6c7015d4627490bf2
+--- /dev/null
++++ b/packages/coding-agent/test/agent-session-component-mouse-work.test.ts
+@@ -0,0 +1,345 @@
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Agent } from "@earendil-works/pi-agent-core";
++import { fauxAssistantMessage, fauxProvider, InMemoryModelsStore } from "@earendil-works/pi-ai";
++import { type Terminal, TuiMainScreen, type TuiMouseEvent, type TuiMouseEventResult } from "@earendil-works/pi-tui";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { AgentSession } from "../src/core/agent-session.ts";
++import { AuthStorage } from "../src/core/auth-storage.ts";
++import type { ExtensionFactory, ExtensionUIContext } from "../src/core/extensions/index.ts";
++import { KeybindingsManager } from "../src/core/keybindings.ts";
++import { ModelRuntime } from "../src/core/model-runtime.ts";
++import { SessionManager } from "../src/core/session-manager.ts";
++import { SettingsManager } from "../src/core/settings-manager.ts";
++import { getEditorTheme, theme } from "../src/modes/interactive/theme/theme.ts";
++import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
++
++describe("returned component mouse input lifetime", () => {
++	const cleanups: Array<() => void> = [];
++	const operations: Promise<unknown>[] = [];
++
++	afterEach(async () => {
++		await Promise.allSettled(operations.splice(0));
++		await flushEvents();
++		vi.restoreAllMocks();
++		while (cleanups.length) cleanups.pop()?.();
++	});
++
++	async function createSession(factory: ExtensionFactory = () => {}) {
++		const cwd = mkdtempSync(join(tmpdir(), "pi-component-factory-work-"));
++		cleanups.push(() => rmSync(cwd, { recursive: true, force: true }));
++		const modelRuntime = await ModelRuntime.create({
++			credentials: AuthStorage.inMemory(),
++			modelsStore: new InMemoryModelsStore(),
++			modelsPath: null,
++			allowModelNetwork: false,
++			refreshOnCreate: false,
++		});
++		modelRuntime.registerNativeProvider(
++			fauxProvider({ models: [{ id: "test", contextWindow: 65536, maxTokens: 8192 }] }).provider,
++		);
++		await modelRuntime.refresh({ allowNetwork: false });
++		const model = modelRuntime.getModel("faux", "test")!;
++		let extensionsResult = await createTestExtensionsResult([factory], cwd);
++		const loader = createTestResourceLoader();
++		loader.getExtensions = () => extensionsResult;
++		loader.reload = async () => {
++			extensionsResult = await createTestExtensionsResult([factory], cwd);
++		};
++		const session = new AgentSession({
++			agent: new Agent({
++				initialState: { model, systemPrompt: "Test", tools: [] },
++				streamFn: () => {
++					throw new Error("Unexpected model request");
++				},
++			}),
++			cwd,
++			modelRuntime,
++			sessionManager: SessionManager.create(cwd, join(cwd, "sessions")),
++			settingsManager: SettingsManager.inMemory(),
++			resourceLoader: loader,
++		});
++		cleanups.push(() => session.dispose());
++		session.sessionManager.appendMessage({ role: "user", content: "seed", timestamp: 1 });
++		session.sessionManager.appendMessage({
++			...fauxAssistantMessage("seed response"),
++			api: model.api,
++			provider: model.provider,
++			model: model.id,
++		});
++		session.refreshContext();
++		return { session, loader };
++	}
++
++	function flushEvents(): Promise<void> {
++		return new Promise((resolve) => setImmediate(resolve));
++	}
++
++	const terminal: Terminal = {
++		start: () => {},
++		stop: () => {},
++		drainInput: async () => {},
++		write: () => {},
++		columns: 80,
++		rows: 24,
++		kittyProtocolActive: false,
++		moveBy: () => {},
++		hideCursor: () => {},
++		showCursor: () => {},
++		clearLine: () => {},
++		clearFromCursor: () => {},
++		clearScreen: () => {},
++		setTitle: () => {},
++		setProgress: () => {},
++		setProgramStatus: () => {},
++	};
++	const tui = new TuiMainScreen(terminal);
++	type Kind = "footer" | "header" | "widget" | "editor" | "custom" | "async custom";
++	type Component = Awaited<ReturnType<Parameters<ExtensionUIContext["custom"]>[0]>>;
++	const keybindings = new KeybindingsManager();
++	async function register(session: AgentSession, kind: Kind, component: Component): Promise<Component> {
++		const base = session.extensionRunner.getUIContext();
++		const footer = vi.fn<ExtensionUIContext["setFooter"]>();
++		const header = vi.fn<ExtensionUIContext["setHeader"]>();
++		const editor = vi.fn<ExtensionUIContext["setEditorComponent"]>();
++		type WidgetArgs = Parameters<ExtensionUIContext["setWidget"]>;
++		const widget = vi.fn<(key: string, content: string[] | WidgetArgs[1], options?: WidgetArgs[2]) => void>();
++		let custom: Parameters<ExtensionUIContext["custom"]>[0] | undefined;
++		const hostCustom: ExtensionUIContext["custom"] = async (factory, options) => {
++			custom = factory;
++			return base.custom(factory, options);
++		};
++		await session.bindExtensions({
++			uiContext: {
++				...base,
++				setFooter: footer,
++				setHeader: header,
++				setWidget: widget,
++				setEditorComponent: editor,
++				custom: hostCustom,
++			},
++			mode: "tui",
++		});
++		const ui = session.createReplacedSessionContext().ui;
++		if (kind === "footer") {
++			ui.setFooter(() => component);
++			return footer.mock.calls[0][0]!(tui, theme, {
++				getGitBranch: () => "test",
++				getExtensionStatuses: () => new Map(),
++				getAvailableProviderCount: () => 1,
++				onBranchChange: () => () => {},
++			});
++		}
++		if (kind === "header") {
++			ui.setHeader(() => component);
++			return header.mock.calls[0][0]!(tui, theme);
++		}
++		if (kind === "widget") {
++			ui.setWidget("input", () => component);
++			const factory = widget.mock.calls[0][1];
++			if (typeof factory !== "function") throw new Error("Missing widget factory");
++			return factory(tui, theme);
++		}
++		if (kind === "editor") {
++			ui.setEditorComponent(() => ({
++				...component,
++				getText: () => "seed",
++				setText: () => {},
++				handleInput: component.handleInput ?? (() => {}),
++			}));
++			return editor.mock.calls[0][0]!(tui, getEditorTheme(), keybindings);
++		}
++		const showing = ui.custom(kind === "async custom" ? async () => component : () => component);
++		operations.push(showing);
++		await showing;
++		await flushEvents();
++		return custom!(tui, theme, keybindings, () => {});
++	}
++
++	const event: TuiMouseEvent = {
++		type: "click",
++		button: "left",
++		x: 1,
++		y: 2,
++		screenX: 5,
++		screenY: 6,
++		width: 80,
++		height: 24,
++		shift: false,
++		alt: false,
++		ctrl: false,
++		clickCount: 1,
++	};
++	const result: TuiMouseEventResult = Object.freeze({ handled: true, capture: true, focus: true, render: false });
++
++	describe.each(["footer", "header", "widget", "editor", "custom", "async custom"] as const)("%s", (kind) => {
++		it.each(["reload", "failed reload", "dispose"] as const)(
++			"ignores retained mouse input after %s",
++			async (transition) => {
++				const { session, loader } = await createSession();
++				const handleMouse = vi.fn(() => result);
++				const original = Object.freeze({ render: () => [], invalidate: () => {}, handleMouse });
++				const bound = await register(session, kind, original);
++				const saved = bound.handleMouse!;
++				const before = readFileSync(session.sessionFile!);
++				if (transition === "failed reload") {
++					const failure = new Error("mouse reload failed");
++					vi.spyOn(loader, "reload").mockRejectedValueOnce(failure);
++					await expect(session.reload()).rejects.toBe(failure);
++				} else if (transition === "reload") await session.reload();
++				else session.dispose();
++				expect(saved.call(bound, event)).toBeUndefined();
++				expect(bound.handleMouse?.(event)).toBeUndefined();
++				expect(handleMouse).not.toHaveBeenCalled();
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, backgroundKnown: false });
++				expect(readFileSync(session.sessionFile!)).toEqual(before);
++			},
++		);
++
++		it.each([new Error("mouse handler failed"), undefined])("preserves original thrown value %s", async (failure) => {
++			const { session } = await createSession();
++			const handleMouse = vi.fn(() => {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				throw failure;
++			});
++			const bound = await register(session, kind, { render: () => [], invalidate: () => {}, handleMouse });
++			let threw = false;
++			let received: unknown;
++			try {
++				bound.handleMouse!(event);
++			} catch (error) {
++				threw = true;
++				received = error;
++			}
++			expect(threw).toBe(true);
++			expect(received).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++		});
++
++		it("rejects saved mouse input after admission closes without borrowing other work", async () => {
++			const { session } = await createSession();
++			const action = vi.fn(() => result);
++			const bound = await register(session, kind, { render: () => [], invalidate: () => {}, handleMouse: action });
++			const saved = bound.handleMouse!;
++			const other = session.sessionWork.registerOwner("unrelated mouse", "managed").begin("notification");
++			session.sessionWork.close();
++			try {
++				expect(() => saved.call(bound, event)).toThrow("admission is closed");
++				expect(action).not.toHaveBeenCalled();
++				expect(session.sessionWork.snapshot()).toMatchObject({ task: 0, notification: 1 });
++			} finally {
++				other.finish();
++			}
++		});
++
++		it("holds accepted mouse input through invalidation and close and preserves its result", async () => {
++			const { session } = await createSession();
++			const action = vi.fn((received: TuiMouseEvent) => {
++				expect(received).toBe(event);
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				session.extensionRunner.invalidate("mouse source stale");
++				session.sessionWork.close();
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				return result;
++			});
++			const bound = await register(session, kind, { render: () => [], invalidate: () => {}, handleMouse: action });
++			const saved = bound.handleMouse!;
++			const before = readFileSync(session.sessionFile!);
++			expect(saved.call(bound, event)).toBe(result);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			expect(saved.call(bound, event)).toBeUndefined();
++			expect(action).toHaveBeenCalledOnce();
++			expect(readFileSync(session.sessionFile!)).toEqual(before);
++		});
++	});
++
++	it("guards optional getters and preserves identity, dynamic replacement, receivers and private cleanup", async () => {
++		const { session } = await createSession();
++		class Mouse {
++			#clicks = 0;
++			render() {
++				return [];
++			}
++			invalidate() {}
++			get handleMouse() {
++				expect(session.sessionWork.snapshot().task).toBe(1);
++				return action;
++			}
++			clicked() {
++				this.#clicks++;
++			}
++			dispose() {
++				return this.#clicks;
++			}
++		}
++		const original = new Mouse();
++		let action: NonNullable<Component["handleMouse"]> = vi.fn(function (this: unknown, received) {
++			expect(this).toBe(original);
++			expect(received).toBe(event);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			original.clicked();
++			return result;
++		});
++		const bound = await register(session, "custom", original);
++		const saved = bound.handleMouse!;
++		expect(bound.handleMouse).toBe(saved);
++		expect(saved.call(bound, event)).toBe(result);
++		const latest = vi.fn(function (this: unknown, received: TuiMouseEvent) {
++			expect(received).toBe(event);
++			expect(session.sessionWork.snapshot().task).toBe(1);
++			return undefined;
++		});
++		action = latest;
++		expect(bound.handleMouse).not.toBe(saved);
++		expect(saved.call(bound, event)).toBe(result);
++		const alternate = { alternate: true };
++		expect(bound.handleMouse!.call(alternate, event)).toBeUndefined();
++		expect(latest.mock.contexts[0]).toBe(alternate);
++		session.sessionWork.close();
++		expect(() => bound.handleMouse).toThrow("admission is closed");
++		session.extensionRunner.invalidate("mouse source stale");
++		expect(bound.handleMouse).toBeUndefined();
++		expect(saved.call(bound, event)).toBeUndefined();
++		expect(bound.dispose?.()).toBe(2);
++	});
++
++	it("keeps an absent optional mouse handler absent", async () => {
++		const { session } = await createSession();
++		const bound = await register(session, "header", Object.freeze({ render: () => [], invalidate: () => {} }));
++		expect(bound.handleMouse).toBeUndefined();
++		expect(Reflect.has(bound, "handleMouse")).toBe(false);
++		expect(session.sessionWork.snapshot().task).toBe(0);
++	});
++
++	it.each([new Error("mouse getter failed"), undefined])(
++		"preserves getter failure %s and releases work",
++		async (failure) => {
++			const { session } = await createSession();
++			const original: Component = Object.freeze({
++				render: () => [],
++				invalidate: () => {},
++				get handleMouse(): Component["handleMouse"] {
++					expect(session.sessionWork.snapshot().task).toBe(1);
++					throw failure;
++				},
++			});
++			const bound = await register(session, "header", original);
++			let threw = false;
++			let received: unknown;
++			try {
++				void bound.handleMouse;
++			} catch (error) {
++				threw = true;
++				received = error;
++			}
++			expect(threw).toBe(true);
++			expect(received).toBe(failure);
++			expect(session.sessionWork.snapshot().task).toBe(0);
++			session.sessionWork.close();
++			expect(() => bound.handleMouse).toThrow("admission is closed");
++			session.extensionRunner.invalidate("mouse getter stale");
++			expect(bound.handleMouse).toBeUndefined();
++		},
++	);
++});
