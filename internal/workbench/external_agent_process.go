@@ -34,17 +34,21 @@ func externalAgentCommand(dir, command string, args, env []string) (*exec.Cmd, e
 	return cmd, nil
 }
 
-func startExternalAgent(dir, command string, args, env []string, codex *codexSession, hooks acpHooks) (*acpClient, error) {
+func startExternalAgent(dir, command string, args, env []string, codex *codexSession, hooks acpHooks, contained ...bool) (*acpClient, error) {
 	cmd, err := externalAgentCommand(dir, command, args, env)
 	if err != nil {
 		return nil, err
 	}
-	return startExternalAgentCommand(cmd, codex, hooks, nil)
+	return launchExternalAgentCommand(cmd, codex, hooks, nil, len(contained) > 0 && contained[0])
 }
 
 // The prepared command freezes the executable and child environment. Native
 // continuations derive their profile from this same command before starting it.
 func startExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHooks, beforeStart func()) (*acpClient, error) {
+	return launchExternalAgentCommand(cmd, codex, hooks, beforeStart, false)
+}
+
+func launchExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHooks, beforeStart func(), contained bool) (*acpClient, error) {
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -63,20 +67,37 @@ func startExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHook
 	if beforeStart != nil {
 		beforeStart()
 	}
-	if err := cmd.Start(); err != nil {
+	var owner processContainment
+	if contained {
+		owner, err = startDelegatedProcess(cmd)
+	} else {
+		err = cmd.Start()
+	}
+	if err != nil {
+		// Managed admission can fail before exec.Start owns pipe cleanup.
+		_ = in.Close()
+		_ = out.Close()
+		_ = cmd.Stdin.(*os.File).Close()
+		_ = cmd.Stdout.(*os.File).Close()
 		return nil, err
 	}
-	c := &acpClient{cmd: cmd, in: in, stderr: stderr, codex: codex, pending: map[int]chan acpResponse{},
+	c := &acpClient{cmd: cmd, in: in, stderr: stderr, codex: codex, containment: owner, pending: map[int]chan acpResponse{},
 		done: make(chan struct{}), exited: make(chan struct{})}
 	c.setHooks(hooks)
 	trackACP(c)
 	go func() {
 		c.read(out)
-		// Reap the process when stdout closes, even if it exited by itself.
-		killTree(cmd)
+		// EOF closes the transport, not necessarily its detached descendants.
+		if c.containment == nil {
+			killTree(cmd)
+		} else {
+			c.stopContainment()
+		}
 		_ = cmd.Wait()
 		close(c.exited)
-		untrackACP(c)
+		if c.containment == nil {
+			untrackACP(c)
+		}
 	}()
 	return c, nil
 }
@@ -102,6 +123,9 @@ func (c *acpClient) stop() {
 	if c == nil {
 		return
 	}
+	if c.containment != nil {
+		_ = c.containment.prepareStop()
+	}
 	c.mu.Lock()
 	c.closed = true
 	c.mu.Unlock()
@@ -109,11 +133,27 @@ func (c *acpClient) stop() {
 	select {
 	case <-c.exited:
 	case <-time.After(3 * time.Second):
-		killTree(c.cmd)
+		if c.containment == nil {
+			killTree(c.cmd)
+		} else {
+			c.stopContainment()
+		}
 		select {
 		case <-c.exited:
 		case <-time.After(2 * time.Second):
 		}
+	}
+	c.stopContainment()
+}
+
+func (c *acpClient) stopContainment() {
+	if c.containment == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if c.containment.stop(ctx) == nil {
+		untrackACP(c)
 	}
 }
 
@@ -142,7 +182,8 @@ func closeAllACP() {
 	for c := range acpTracked {
 		all = append(all, c)
 	}
-	acpTracked = map[*acpClient]struct{}{}
+	// Each stopped client releases its own registration. Unknown container
+	// ownership must survive a bulk stop just as it does an individual stop.
 	acpMu.Unlock()
 	for _, c := range all {
 		c.stop()

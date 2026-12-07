@@ -126,7 +126,7 @@ func TestProcessContainmentHelper(t *testing.T) {
 		fmt.Print("breakaway denied\n")
 		os.Exit(0)
 	}
-	if mode != "root" && mode != "root-history" && mode != "rpc" && mode != "rpc-eof" {
+	if mode != "root" && mode != "root-history" && mode != "rpc" && mode != "rpc-eof" && mode != "external" && mode != "external-eof" {
 		fail(fmt.Errorf("unknown containment fixture: %s", mode))
 	}
 	if err := child.Start(); err != nil {
@@ -135,13 +135,17 @@ func TestProcessContainmentHelper(t *testing.T) {
 	if err := waitContainmentMarker(path); err != nil {
 		fail(err)
 	}
-	if mode == "root" || mode == "root-history" {
+	if mode == "external" || mode == "external-eof" {
+		if err := os.WriteFile(path+".pid", []byte(fmt.Sprint(child.Process.Pid)), 0600); err != nil {
+			fail(err)
+		}
+	} else if mode == "root" || mode == "root-history" {
 		fmt.Println(child.Process.Pid)
 	} else {
 		fmt.Printf("{\"type\":\"containment_ready\",\"name\":\"%d\"}\n", child.Process.Pid)
 	}
 	_ = child.Process.Release()
-	if mode == "rpc" {
+	if mode == "rpc" || mode == "external" {
 		_, _ = io.Copy(io.Discard, os.Stdin)
 	}
 	pause()

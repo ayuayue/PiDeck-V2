@@ -375,8 +375,8 @@ type delegationStop struct {
 	pendingACP <-chan *acpClient
 }
 
-// Contained pi workers also require complete member exit evidence. Other adapters
-// still report root-process exit only; this is not a workspace release receipt.
+// Contained workers also require complete member exit evidence. Uncontained
+// adapters still report root exit only; this is not a workspace release receipt.
 func (a *app) stopDelegationWorker(s *session, known delegationStop) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
 	defer cancel()
@@ -454,6 +454,10 @@ func (a *app) stopDelegationWorker(s *session, known delegationStop) bool {
 			select {
 			case <-stop.acp.exited:
 			default:
+				stopped <- false
+				return
+			}
+			if stop.acp.containment != nil && stop.acp.containment.wait(ctx) != nil {
 				stopped <- false
 				return
 			}

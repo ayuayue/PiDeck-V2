@@ -88,10 +88,11 @@ type acpPermission struct {
 
 // acpClient is one agent process and its JSON-RPC connection.
 type acpClient struct {
-	cmd    *exec.Cmd
-	in     io.WriteCloser
-	stderr *ringBuffer
-	codex  *codexSession
+	cmd         *exec.Cmd
+	in          io.WriteCloser
+	stderr      *ringBuffer
+	codex       *codexSession
+	containment processContainment // immutable; only delegated launches acquire it
 
 	continuationInput  *continuationACPInput
 	mu                 sync.Mutex

@@ -124,7 +124,7 @@ func (a *app) startACPEngine(s *session, generation uint64, presetID, savedID, c
 	// A handshaken spare skips the launch and the handshake; the session
 	// only needs its session/new. A saved one may have died meanwhile.
 	var c *acpClient
-	if codex == nil && !s.Target.remote() {
+	if codex == nil && !s.Target.remote() && s.orchestrationID == "" {
 		c = a.takeACPWarm(*preset, cwd)
 	}
 	if c != nil {
@@ -132,7 +132,7 @@ func (a *app) startACPEngine(s *session, generation uint64, presetID, savedID, c
 		launched <- c
 	} else {
 		var err error
-		c, err = startExternalAgent(cwd, preset.Command, args, env, codex, handle)
+		c, err = startExternalAgent(cwd, preset.Command, args, env, codex, handle, s.orchestrationID != "" && !s.Target.remote())
 		launched <- c
 		if err != nil {
 			closeTools()
