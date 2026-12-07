@@ -137,6 +137,16 @@ func delegations(turns []turn, live []toolRun) []delegation {
 			return
 		}
 		d := delegation{toolRun: run, turnID: turnID, sessionFile: run.subagentSession()}
+		// Classification and notice correlation need the same ID. Resolve it
+		// once per receipt; another receipt may replace the same call's ID.
+		var runID string
+		idRead := false
+		readRunID := func() string {
+			if !idRead {
+				runID, idRead = run.subagentID(), true
+			}
+			return runID
+		}
 		switch {
 		case run.IsError || run.Status == chat.Failed:
 			d.state = "失败"
@@ -146,8 +156,8 @@ func delegations(turns []turn, live []toolRun) []delegation {
 			d.state = "运行中"
 		case run.Status == chat.Waiting:
 			d.state = "等待中"
-		case (run.Name == "acp_delegate" && delegateID(run.Output) != "") ||
-			(run.Name == "subagent" && (run.subagentID() != "" || strings.Contains(run.Output, "The async run is detached"))) ||
+		case (run.Name == "acp_delegate" && readRunID() != "") ||
+			(run.Name == "subagent" && (readRunID() != "" || strings.Contains(run.Output, "The async run is detached"))) ||
 			((run.Name == "Agent" || run.Name == "agent") && strings.HasPrefix(run.Output, "Agent started in background.")):
 			d.state = "已转入后台"
 		case run.Output == "":
@@ -172,7 +182,7 @@ func delegations(turns []turn, live []toolRun) []delegation {
 			byCall[run.CallID] = i
 		}
 		if d.state == "已转入后台" {
-			if id := run.subagentID(); id != "" {
+			if id := readRunID(); id != "" {
 				byRun[id] = i
 			}
 		}

@@ -46,6 +46,49 @@ func TestDelegationStructuredNoticesKeepReplayOrder(t *testing.T) {
 	}
 }
 
+func TestDelegationReceiptIDCorrelation(t *testing.T) {
+	for _, tc := range []struct {
+		name, toolName, metadata, output, id string
+	}{
+		{"metadata overrides quoted ID", "subagent", "metadata-id", "Async: task [quoted-id]\n", "metadata-id"},
+		{"invalid metadata uses output", "subagent", "invalid id", "Async: task [quoted-id]\n", "quoted-id"},
+		{"ACP run ID precedes agent ID", "acp_delegate", "", "runId `run-id`\nAgent ID: agent-id\n", "run-id"},
+		{"ACP ignores subagent metadata", "acp_delegate", "metadata-id", "Agent ID: agent-id\n", "agent-id"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := toolRun{CallID: "dispatch", Name: tc.toolName, Action: "子代理", Status: chat.Completed,
+				Output: tc.output, Subagent: &piSubagentInfo{AsyncID: tc.metadata}}
+			turns := []turn{
+				{ID: "source", Steps: []turnStep{{Tools: []toolRun{run}}}},
+				{ID: "notice", Prompt: "[acp_delegate FAILED] runId `" + tc.id + "`"},
+			}
+			entries := delegations(turns, nil)
+			if len(entries) != 1 || entries[0].state != "失败" || entries[0].turnID != "source" || entries[0].Output != tc.output {
+				t.Fatalf("tasks = %+v; want failed original receipt at source", entries)
+			}
+		})
+	}
+	t.Run("duplicate receipts resolve their own IDs", func(t *testing.T) {
+		first := toolRun{CallID: "dispatch", Name: "subagent", Action: "子代理", Status: chat.Completed,
+			Subagent: &piSubagentInfo{AsyncID: "first-id"}}
+		latest := first
+		latest.Subagent = &piSubagentInfo{AsyncID: "latest-id"}
+		turns := []turn{
+			{ID: "source", Steps: []turnStep{{Tools: []toolRun{first, latest}}}},
+			{ID: "notice", Steps: []turnStep{{Text: "first result", Subagents: []piSubagentNotice{{RunID: "first-id", Status: "completed"}}}}},
+		}
+		entries := delegations(turns, nil)
+		if len(entries) != 1 || entries[0].state != "已完成" || entries[0].Output != "first result" || entries[0].Subagent.AsyncID != "latest-id" {
+			t.Fatalf("tasks = %+v; want latest receipt settled through first receipt's ID", entries)
+		}
+		turns[1].Steps = append(turns[1].Steps, turnStep{Text: "latest result", Subagents: []piSubagentNotice{{RunID: "latest-id", Status: "failed"}}})
+		entries = delegations(turns, nil)
+		if len(entries) != 1 || entries[0].state != "失败" || entries[0].Output != "latest result" || entries[0].turnID != "source" {
+			t.Fatalf("tasks = %+v; want final notification at original source", entries)
+		}
+	})
+}
+
 // Dense structured notices exercise the replay path, separate from the
 // unchanged dense-v1 completed/background fixture and its locked hashes.
 func BenchmarkStructuredDelegationProjection(b *testing.B) {
