@@ -192,7 +192,10 @@ func (s *store) advanceContinuationSwitchWithCheck(ctx context.Context, token co
 	}
 	h := c.Handoff
 	h.Phase, h.NativeTurnID = phase, nativeTurnID
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updated, err := saveContinuationHandoff(root, h)
+	if err == nil {
+		c.Handoff = updated
+	}
 	return c, err
 }
 
