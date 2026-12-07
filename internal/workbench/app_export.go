@@ -72,7 +72,19 @@ func cloneTranscriptTurns(turns []turn) []turn {
 	for i := range copy {
 		copy[i].Steps = slices.Clone(copy[i].Steps)
 		for j := range copy[i].Steps {
-			copy[i].Steps[j].Tools = slices.Clone(copy[i].Steps[j].Tools)
+			copy[i].Steps[j].Tools = cloneTranscriptTools(copy[i].Steps[j].Tools)
+		}
+	}
+	return copy
+}
+
+// Nested tool events and result merges edit child arrays in place. A captured
+// transcript must own those arrays at every depth, just like its top-level tools.
+func cloneTranscriptTools(tools []toolRun) []toolRun {
+	copy := slices.Clone(tools)
+	for i := range copy {
+		if len(copy[i].NestedRuns) > 0 {
+			copy[i].NestedRuns = cloneTranscriptTools(copy[i].NestedRuns)
 		}
 	}
 	return copy

@@ -1,0 +1,32 @@
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/clone/nested_update
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/clone/recursive_update
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/clone/top-level_merge
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/remote_cold/nested_update
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/remote_cold/recursive_update
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/remote_cold/top-level_merge
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/remote_cached/nested_update
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/remote_cached/recursive_update
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+=== RUN   TestTranscriptNestedToolsSnapshotIsolation/remote_cached/top-level_merge
+    transcript_nested_snapshot_test.go:51: nested tool update changed a captured transcript
+--- FAIL: TestTranscriptNestedToolsSnapshotIsolation (0.01s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/clone/nested_update (0.00s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/clone/recursive_update (0.00s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/clone/top-level_merge (0.00s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/remote_cold/nested_update (0.00s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/remote_cold/recursive_update (0.00s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/remote_cold/top-level_merge (0.00s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/remote_cached/nested_update (0.00s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/remote_cached/recursive_update (0.00s)
+    --- FAIL: TestTranscriptNestedToolsSnapshotIsolation/remote_cached/top-level_merge (0.00s)
+FAIL
+FAIL	example.com/pideck/internal/workbench	0.112s
+FAIL
