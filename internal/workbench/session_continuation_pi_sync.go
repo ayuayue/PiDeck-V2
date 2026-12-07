@@ -107,11 +107,14 @@ func (st *store) syncContinuationPi(ctx context.Context, sessionID string, revis
 		}
 	}
 	if count != len(turns) || next.FirstTurn != segment.FirstTurn || next.LastTurn != segment.LastTurn || next.Model != segment.Model {
-		m.Segments[i] = next
-		m, err = saveContinuationManifest(root, m)
+		updated := m
+		updated.Segments = slices.Clone(m.Segments)
+		updated.Segments[i] = next
+		updated, err = saveContinuationManifest(root, updated)
 		if err != nil {
 			return m, source, err
 		}
+		m = updated
 	}
 	observed.revision = m.Revision
 	observed.segments = append([]continuationSegment(nil), m.Segments...)
