@@ -198,7 +198,8 @@ func (s *store) advanceContinuationSwitchWithCheck(ctx context.Context, token co
 
 // The caller has fenced new startup for this switch. targetStopped passively
 // proves this exact target never started or has exited with its activity drained.
-// It must not reenter store or lease; a metadata lock cannot prove native exit.
+// Recheck before both writes; it must not reenter store or lease. A metadata
+// lock cannot prove native exit.
 func (s *store) cancelContinuationSwitch(ctx context.Context, token continuationSwitchToken, targetStopped func(context.Context) error) (continuationSwitch, error) {
 	c, root, release, err := s.lockContinuationSwitch(ctx, token)
 	if err != nil {
@@ -224,6 +225,12 @@ func (s *store) cancelContinuationSwitch(ctx context.Context, token continuation
 	h.Phase = continuationFailed
 	c.Handoff, err = saveContinuationHandoff(root, h)
 	if err != nil {
+		return c, err
+	}
+	if err := targetStopped(ctx); err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
 		return c, err
 	}
 	return finishContinuationSwitch(root, c)
