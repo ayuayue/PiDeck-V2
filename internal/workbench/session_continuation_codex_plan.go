@@ -129,11 +129,15 @@ func (plan *continuationCodexPlan) checkNativePath(path string) error {
 	if path == "" {
 		return nil // Older servers may omit it; this is not native visibility proof.
 	}
-	resolved, err := continuationScopePath(path)
+	resolved, err := continuationCodexNativePath(path)
 	if err != nil {
 		return err
 	}
-	rel, err := filepath.Rel(plan.home, resolved)
+	home, err := continuationCodexNativePath(plan.home)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(home, resolved)
 	if err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return errors.New("Codex transcript is outside the prepared home")
 	}
