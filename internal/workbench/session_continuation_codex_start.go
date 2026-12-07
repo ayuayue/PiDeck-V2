@@ -181,7 +181,7 @@ func (run *continuationCodexRuntime) send(ctx context.Context, token continuatio
 		}
 		return state, run.store.checkContinuationSource(ctx, run.source, m)
 	}
-	return run.store.sendContinuationCodexWithCheck(ctx, token, run.lease, run.client, run.binding, check, run.checkReceiptScope)
+	return run.store.sendContinuationCodexWithCheck(ctx, token, run.lease, run.client, run.binding, check, run.checkReceiptScope, run.checkProjectionScope)
 }
 
 func (run *continuationCodexRuntime) checkReceiptScope() error {
@@ -195,6 +195,18 @@ func (run *continuationCodexRuntime) checkReceiptScope() error {
 		return err
 	}
 	return checkContinuationCodexReceiptBinding(run.client, run.binding)
+}
+
+// An accepted terminal snapshot retains its original scope after retirement;
+// checking admission or transport liveness here would prevent its drainage.
+func (run *continuationCodexRuntime) checkProjectionScope() error {
+	if err := run.plan.checkScope(); err != nil {
+		return err
+	}
+	if err := run.plan.checkNativePath(run.binding.NativePath); err != nil {
+		return err
+	}
+	return checkContinuationCodexProjectionBinding(run.client, run.binding)
 }
 
 // Keep the existing stop entry point subject to the same admission and drainage
