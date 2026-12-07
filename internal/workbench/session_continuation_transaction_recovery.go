@@ -90,8 +90,10 @@ func finishContinuationSwitch(root *os.Root, c continuationSwitch) (continuation
 		return c, nil
 	}
 	m.PendingHandoffID = ""
-	var err error
-	c.Manifest, err = saveContinuationManifest(root, m)
+	updated, err := saveContinuationManifest(root, m)
+	if err == nil {
+		c.Manifest = updated
+	}
 	return c, err
 }
 
