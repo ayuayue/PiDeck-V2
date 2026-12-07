@@ -14,10 +14,11 @@ import (
 )
 
 func TestWorkflowProjectCheckGateAndDurableEvidence(t *testing.T) {
-	for _, scenario := range []string{"pass", "fail", "wrong_tree", "missing_result", "denied", "no_approval", "unknown"} {
+	for _, scenario := range []string{"pass", "fail", "timeout", "cancelled", "truncated", "wrong_tree", "missing_result", "denied", "no_approval", "unknown"} {
 		t.Run(scenario, func(t *testing.T) {
 			s := testStore(t)
-			e, err := orchestration.New(context.Background(), s, testExecutor(func(ctx context.Context, task orchestration.Task, checkpoint func(orchestration.Preparation) error) orchestration.Result {
+			store := &workflowPauseStore{Store: s, paused: make(chan orchestration.Workflow, 2)}
+			e, err := orchestration.New(context.Background(), store, testExecutor(func(ctx context.Context, task orchestration.Task, checkpoint func(orchestration.Preparation) error) orchestration.Result {
 				p := workflowPreparation(task)
 				if task.Role == "verify" {
 					p.Effective = nil
@@ -49,6 +50,11 @@ func TestWorkflowProjectCheckGateAndDurableEvidence(t *testing.T) {
 					switch scenario {
 					case "fail":
 						result.CheckResult.Passed, result.CheckResult.ExitCode = false, 1
+					case "timeout", "cancelled", "truncated":
+						result.CheckResult.Passed, result.CheckResult.ExitCode = false, 1
+						result.CheckResult.TimedOut = scenario == "timeout"
+						result.CheckResult.Cancelled = scenario == "cancelled"
+						result.CheckResult.Truncated = scenario == "truncated"
 					case "wrong_tree":
 						result.CheckResult.Tree = strings.Repeat("e", 40)
 					case "missing_result":
@@ -75,6 +81,20 @@ func TestWorkflowProjectCheckGateAndDurableEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			check.Argv[1] = "edited"
+			if scenario == "fail" {
+				select {
+				case <-store.paused:
+				case <-time.After(5 * time.Second):
+					t.Fatal("ordinary check failure did not pause")
+				}
+				paused, err := e.WorkflowStatus(context.Background(), "parent", status.Run.ID)
+				if err != nil || paused.Tasks[2].State != orchestration.Pending || paused.Tasks[3].State != orchestration.Pending {
+					t.Fatalf("check failure dispatched a consumer: %+v %v", paused, err)
+				}
+				if _, err := e.CancelWorkflow(context.Background(), "parent", status.Run.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
 			final := awaitWorkflow(t, e, status.Run.ID)
 			verify, review, summary := final.Tasks[1], final.Tasks[2], final.Tasks[3]
 			if verify.Check.Argv[1] != "original" || verify.Configuration.Confirmed {
@@ -84,6 +104,10 @@ func TestWorkflowProjectCheckGateAndDurableEvidence(t *testing.T) {
 			case "pass":
 				if final.Run.State != orchestration.Completed || review.State != orchestration.Completed || orchestration.ValidateCheckResult(verify, verify.CheckResult) != nil {
 					t.Fatalf("valid check failed: %+v", final)
+				}
+			case "fail":
+				if final.Run.State != orchestration.Cancelled || verify.State != orchestration.Failed || review.State != orchestration.Cancelled || summary.State != orchestration.Cancelled {
+					t.Fatalf("paused check did not preserve failure before cancellation: %+v", final)
 				}
 			case "unknown":
 				if final.Run.State != orchestration.Unknown || verify.State != orchestration.Unknown || review.State != orchestration.Blocked || summary.State != orchestration.Blocked {

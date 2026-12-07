@@ -27,6 +27,10 @@ func (e *Engine) PlanWorkflowRepair(ctx context.Context, scope Scope, id, failed
 	if err != nil {
 		return WorkflowRepairPlan{}, err
 	}
+	return e.planWorkflowRepair(ctx, scope, status, failedTaskID)
+}
+
+func (e *Engine) planWorkflowRepair(ctx context.Context, scope Scope, status WorkflowStatus, failedTaskID string) (WorkflowRepairPlan, error) {
 	plan, err := PrepareWorkflowRepair(scope, status, failedTaskID, time.Now())
 	if err != nil {
 		return WorkflowRepairPlan{}, err
@@ -51,7 +55,7 @@ func (e *Engine) PlanWorkflowRepair(ctx context.Context, scope Scope, id, failed
 // verify durable history and authorize any mutation in its admission transaction.
 func PrepareWorkflowRepair(scope Scope, status WorkflowStatus, failedTaskID string, now time.Time) (WorkflowRepairPlan, error) {
 	run := status.Run
-	if run.Template != "implement_review" || run.State != Running || run.Acceptance != nil || run.Generation != 0 || run.RepairRequestID != "" ||
+	if run.Template != "implement_review" || (run.State != Running && run.State != RepairPending) || run.Acceptance != nil || run.Generation != 0 || run.RepairRequestID != "" ||
 		run.Scope.Owner != scope.Owner || run.Scope.Project != scope.Project || run.Scope.Grant != scope.Grant ||
 		!run.Scope.Deadline.Equal(scope.Deadline) || scope.Owner == "" || scope.Grant == "" || scope.Project == "" ||
 		!scope.Deadline.After(now) || !run.Deadline.After(now) || run.Deadline.After(scope.Deadline) ||

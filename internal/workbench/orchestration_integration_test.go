@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -332,8 +333,8 @@ func TestDelegationMCPRunsConfiguredACPWorker(t *testing.T) {
 		t.Fatal("acceptance request conflict was not enforced")
 	}
 
-	// A normally exiting ACP reviewer may reject the candidate. A successful
-	// summary must not erase that semantic failure in MCP or durable status.
+	// A normally exiting ACP reviewer may reject the candidate. Pause before
+	// summary dispatch and retain the failure through explicit cancellation.
 	t.Setenv("PIDECK_FAKE_ACP_REVIEW_REJECT", "1")
 	codeRequest.RequestID = "code-review-rejected"
 	rejectedRun := decodeWorkflow(call("orchestration_workflow_start", codeRequest))
@@ -341,9 +342,9 @@ func TestDelegationMCPRunsConfiguredACPWorker(t *testing.T) {
 		screen.Settle()
 		e, _, _ := a.orchestration.open()
 		rejectedRun, err = e.WorkflowStatus(ctx, parent.ID, rejectedRun.Run.ID)
-		return err != nil || rejectedRun.Run.State.Terminal()
+		return err != nil || rejectedRun.Run.State == orchestration.RepairPending || rejectedRun.Run.State.Terminal()
 	})
-	if err != nil || rejectedRun.Run.State != orchestration.Failed || rejectedRun.Tasks[1].State != orchestration.Failed || !rejectedRun.Tasks[1].Stopped || rejectedRun.Tasks[2].State != orchestration.Completed {
+	if err != nil || rejectedRun.Run.State != orchestration.RepairPending || rejectedRun.Run.Generation != 0 || rejectedRun.Tasks[1].State != orchestration.Failed || !rejectedRun.Tasks[1].Stopped || rejectedRun.Tasks[2].State != orchestration.Pending || rejectedRun.Tasks[2].Attempt != nil || rejectedRun.Tasks[2].SessionID != "" {
 		t.Fatalf("semantic rejection was not enforced: %+v %v", rejectedRun, err)
 	}
 	durableRejected := decodeWorkflow(call("orchestration_workflow_status", delegationID{ID: rejectedRun.Run.ID}))
@@ -356,6 +357,20 @@ func TestDelegationMCPRunsConfiguredACPWorker(t *testing.T) {
 
 	if result, asked := accept(rejectedRun, "reject-candidate", "approve"); asked || result == nil || !result.IsError {
 		t.Fatal("rejected review reached acceptance approval")
+	}
+	call("orchestration_workflow_cancel", delegationID{ID: rejectedRun.Run.ID})
+	screen.WaitUntil(10*time.Second, func() bool {
+		screen.Settle()
+		e, _, _ := a.orchestration.open()
+		rejectedRun, err = e.WorkflowStatus(ctx, parent.ID, rejectedRun.Run.ID)
+		return err != nil || rejectedRun.Run.State.Terminal()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejectedRun = decodeWorkflow(call("orchestration_workflow_status", delegationID{ID: rejectedRun.Run.ID}))
+	if rejectedRun.Run.State != orchestration.Cancelled || rejectedRun.Tasks[2].State != orchestration.Cancelled || !reflect.DeepEqual(durableRejected.Tasks[1], rejectedRun.Tasks[1]) {
+		t.Fatal("cancelling a paused review changed failure evidence or ran summary")
 	}
 
 	// Select only IDs from the local registry. Each verifier waits on the real
@@ -395,12 +410,31 @@ func TestDelegationMCPRunsConfiguredACPWorker(t *testing.T) {
 			}
 			e, _, _ := a.orchestration.open()
 			checked, err = e.WorkflowStatus(ctx, parent.ID, checked.Run.ID)
-			return err != nil || checked.Run.State.Terminal()
+			return err != nil || checked.Run.State == orchestration.RepairPending || checked.Run.State.Terminal()
 		})
 		if err != nil || !answered || len(checked.Tasks) != 4 {
 			t.Fatalf("check approval did not complete: %+v %v", checked, err)
 		}
 		verify := checked.Tasks[1]
+		if outcome == "fail" {
+			if checked.Run.State != orchestration.RepairPending || checked.Run.Generation != 0 || verify.State != orchestration.Failed || !verify.Stopped || checked.Tasks[2].State != orchestration.Pending || checked.Tasks[3].State != orchestration.Pending || checked.Tasks[2].Attempt != nil || checked.Tasks[3].Attempt != nil {
+				t.Fatalf("ordinary failed check did not pause before consumers: %+v", checked)
+			}
+			call("orchestration_workflow_cancel", delegationID{ID: checked.Run.ID})
+			screen.WaitUntil(10*time.Second, func() bool {
+				screen.Settle()
+				e, _, _ := a.orchestration.open()
+				checked, err = e.WorkflowStatus(ctx, parent.ID, checked.Run.ID)
+				return err != nil || checked.Run.State.Terminal()
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checked = decodeWorkflow(call("orchestration_workflow_status", delegationID{ID: checked.Run.ID}))
+			if !reflect.DeepEqual(verify, checked.Tasks[1]) {
+				t.Fatal("cancelling a paused check changed failure evidence")
+			}
+		}
 		if outcome == "pass" {
 			if checked.Run.State != orchestration.Completed || orchestration.ValidateCheckResult(verify, verify.CheckResult) != nil || verify.CheckResult.Commit != checked.Tasks[0].Artifact.Commit {
 				t.Fatalf("real project check failed: %+v", checked)
@@ -409,8 +443,12 @@ func TestDelegationMCPRunsConfiguredACPWorker(t *testing.T) {
 			if checked.Run.State != orchestration.Cancelled || verify.State != orchestration.Cancelled || verify.CheckApproval != nil || verify.CheckResult != nil {
 				t.Fatalf("cancelled approval ran a check: %+v", checked)
 			}
+		} else if outcome == "fail" {
+			if checked.Run.State != orchestration.Cancelled || checked.Tasks[2].State != orchestration.Cancelled || checked.Tasks[3].State != orchestration.Cancelled {
+				t.Fatalf("paused check did not cancel consumers: %+v", checked)
+			}
 		} else if checked.Run.State != orchestration.Failed || verify.State != orchestration.Failed || checked.Tasks[2].State != orchestration.Blocked || checked.Tasks[3].State != orchestration.Completed {
-			t.Fatalf("failed/denied check did not gate review: %+v", checked)
+			t.Fatalf("denied check did not gate review: %+v", checked)
 		}
 		if outcome == "pass" {
 			// Simulate a crash after the durable approval but before a receipt.

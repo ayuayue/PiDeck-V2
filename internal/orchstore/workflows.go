@@ -178,7 +178,7 @@ func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxAc
 	if err != nil {
 		return task, err
 	}
-	result, err := tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=? AND owner=? AND state=? AND revision=? AND json_extract(body,'$.attempt') IS NULL AND COALESCE(json_extract(body,'$.generation'),0)=0", task.State, task.Revision, raw, task.ID, task.Scope.Owner, orchestration.Pending, task.Revision-1)
+	result, err := tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=? AND owner=? AND state=? AND revision=? AND json_extract(body,'$.attempt') IS NULL AND COALESCE(json_extract(body,'$.generation'),0)=0 AND COALESCE(json_extract(body,'$.workflowId'),'')=? AND (?='' OR EXISTS (SELECT 1 FROM workflows WHERE id=? AND owner=? AND state=?))", task.State, task.Revision, raw, task.ID, task.Scope.Owner, orchestration.Pending, task.Revision-1, task.WorkflowID, task.WorkflowID, task.WorkflowID, task.Scope.Owner, orchestration.Running)
 	if err != nil {
 		return task, err
 	}
