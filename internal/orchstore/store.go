@@ -133,7 +133,9 @@ func (s *Store) Save(ctx context.Context, t orchestration.Task) error {
 	if err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, "UPDATE tasks SET revision=?,state=?,body=? WHERE id=? AND owner=? AND revision=?", t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1)
+	// Revision alone cannot authorize rewriting a terminal task: a stale
+	// executor may have read the latest recovery revision before returning.
+	result, err := s.db.ExecContext(ctx, "UPDATE tasks SET revision=?,state=?,body=? WHERE id=? AND owner=? AND revision=? AND state NOT IN ('completed','failed','cancelled','blocked','outcome_unknown')", t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1)
 	if err != nil {
 		return err
 	}

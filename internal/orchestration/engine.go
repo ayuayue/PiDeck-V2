@@ -156,7 +156,9 @@ func (e *Engine) run(ctx context.Context, task Task) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	latest, getErr := e.store.Get(finishCtx, task.Scope.Owner, task.ID)
-	if getErr == nil {
+	// Recovery or another durable terminal decision invalidates this executor's
+	// result. Cleanup still runs, but cannot replace history or release its slot.
+	if getErr == nil && !latest.State.Terminal() {
 		latest.Output = bounded(result.Output, 64<<10)
 		latest.Stopped = result.Stopped
 		if result.Error == "" && result.Stopped && ctx.Err() == nil && latest.State == Running {
