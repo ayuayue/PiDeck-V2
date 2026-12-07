@@ -11,9 +11,9 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
-// hint shows a label while the pointer rests on a control. ui.Button and
-// ui.IconButton take a Label for assistive technology only, so the app
-// wraps what has no words of its own.
+// hint shows a label while the pointer rests on a control. ui.IconButton
+// would show its own Label in the kit's bubble; hint replaces that with the
+// app's card, and points out controls that have no visible words.
 func hint(label string, n core.Node) core.Node {
 	return hintOf(func() string { return apptext.T(label) }, n)
 }
@@ -26,6 +26,13 @@ func hint(label string, n core.Node) core.Node {
 // in a dark theme leaves a bright bubble over a dark window. A surface
 // card reads the same in both themes.
 func hintOf(label func() string, n core.Node) core.Node {
+	// A ui.IconButton shows its label in the kit's own bubble, half a second
+	// after the pointer rests on it. This card opens at 250ms, so the later
+	// bubble only surfaced as a dark rim around the card; keep one hint.
+	if b, ok := n.(ui.IconButton); ok {
+		b.Tooltip = func() string { return "" }
+		n = b
+	}
 	return base.Tooltip{
 		Trigger: n,
 		Style:   core.Style{FlexShrink: core.NoShrink},

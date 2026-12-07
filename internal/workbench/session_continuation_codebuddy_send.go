@@ -80,10 +80,7 @@ func (run *continuationCodeBuddyRuntime) sendWithPermission(ctx context.Context,
 			entryID, err = continuationCodeBuddyNativeReceipt(ctx, run.binding, c.Handoff)
 		}
 		if err == nil {
-			err = run.checkReceiptScope()
-		}
-		if err == nil {
-			updated, saveErr := run.store.advanceContinuationSwitch(context.Background(), c.token(), continuationAccepted, entryID)
+			updated, saveErr := run.store.advanceContinuationSwitchWithCheck(context.Background(), c.token(), continuationAccepted, entryID, run.checkReceiptScope)
 			err = saveErr
 			if updated.Handoff.ID == c.Handoff.ID {
 				c = updated

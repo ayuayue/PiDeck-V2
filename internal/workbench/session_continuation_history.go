@@ -19,6 +19,7 @@ func (s *store) readContinuationHistory(ctx context.Context, m sessionContinuati
 	for _, segment := range m.Segments {
 		cursor := continuationProjectionCursor{}
 		seen := map[string]bool{}
+		first := ""
 		for {
 			if err := ctx.Err(); err != nil {
 				return history, err
@@ -29,6 +30,9 @@ func (s *store) readContinuationHistory(ctx context.Context, m sessionContinuati
 					return history, errors.New("duplicate turn identity across continuation pages")
 				}
 				seen[t.ID] = true
+				if first == "" {
+					first = t.ID
+				}
 				source := continuationTurnRef{SegmentID: segment.ID, TurnID: t.ID, NativeTurnID: t.sourceEntryID}
 				// Provider replay IDs are often only unique inside one thread.
 				// Keep the original ID in the source and use a stable view key.
@@ -46,6 +50,10 @@ func (s *store) readContinuationHistory(ctx context.Context, m sessionContinuati
 				break
 			}
 			cursor = page.Next
+		}
+		// An interrupted save can leave valid journal rows beyond LastTurn.
+		if (segment.FirstTurn != "" && first != segment.FirstTurn) || (segment.LastTurn != "" && !seen[segment.LastTurn]) {
+			return history, fmt.Errorf("read continuation segment %s: %w: committed turn references do not match projection", segment.ID, errContinuationConflict)
 		}
 	}
 	return history, nil

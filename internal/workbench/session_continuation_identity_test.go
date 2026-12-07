@@ -152,6 +152,7 @@ func TestSessionContinuationHistoryReadsEveryPageWithStableSourceIDs(t *testing.
 			t.Fatal(err)
 		}
 	}
+	m.Segments[0].FirstTurn, m.Segments[0].LastTurn = "0", fmt.Sprint(continuationPageTurns+1)
 	before, err := st.readContinuationHistory(context.Background(), m)
 	if err != nil || len(before) != continuationPageTurns+2 {
 		t.Fatalf("combined pages = %d, %v", len(before), err)
