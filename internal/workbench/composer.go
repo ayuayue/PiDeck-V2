@@ -8,6 +8,7 @@ package workbench
 // turn ends), and how a blank session changes backend.
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -544,20 +545,30 @@ func (a *app) generateComposerImage(s *session, prompt string) {
 		return
 	}
 	model := strings.TrimSpace(a.cfg.ImageModel)
+	id := strings.TrimSpace(a.cfg.ImageProvider)
+	draft := s.draft.GetUntracked()
 	if model == "" {
+		if s.draft.GetUntracked() == "" {
+			s.draft.Set(prompt)
+		}
 		a.toast(ui.ToastInfo, "先选生图模型", "点输入框里的「生图设置」填模型名。")
 		return
 	}
-	id := strings.TrimSpace(a.cfg.ImageProvider)
-	draft := s.draft.GetUntracked()
 	size := firstNonEmpty(a.cfg.ImageSize, "1024x1024")
+	count := a.cfg.ImageCount
+	if count < 1 {
+		count = 1
+	}
+	if count > 4 {
+		count = 4
+	}
 	a.aiBusy.Set("image")
 	go func() {
 		cfg := providerFor(readProviderConfigs(), id, true)
 		var images []generatedImage
 		var err error
 		if cfg != nil {
-			images, err = generateImage(*cfg, model, prompt, size, 1)
+			images, err = generateImage(*cfg, model, prompt, size, count)
 		}
 		a.cx.Post(func() {
 			a.aiBusy.Set("")
@@ -583,7 +594,7 @@ func (a *app) generateComposerImage(s *session, prompt string) {
 			a.setAgentMode(s, modeNormal)
 			a.toast(ui.ToastSuccess, "已生成图片", "已经放进输入框，可以直接发给 pi，或在生图对话框里另存。")
 			a.emit(eventImageGenerated, appEvent{Session: s, Data: map[string]string{
-				"provider": cfg.ID, "model": model, "size": size, "count": "1", "from": "composer",
+				"provider": cfg.ID, "model": model, "size": size, "count": fmt.Sprint(len(images)), "from": "composer",
 			}})
 		})
 	}()

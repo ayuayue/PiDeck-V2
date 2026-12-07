@@ -110,7 +110,7 @@ func requestImages(id, ref, model, prompt, size string, count int) (*providerCon
 	case tooLarge:
 		return nil, nil, errors.New("参考图太大，换一张 20 MB 以内的。")
 	}
-	images, err := editImage(*cfg, model, prompt, size, raw, imageMimeOf(raw))
+	images, err := editImage(*cfg, model, prompt, size, count, raw, imageMimeOf(raw))
 	return cfg, images, err
 }
 
@@ -191,8 +191,11 @@ func (a *app) imageCountChips(colors ui.Colors) core.Node {
 	for _, n := range []int{1, 2, 4} {
 		n := n
 		chips = append(chips, core.View{
-			OnPress: func(core.PressEvent) { a.imageCount.Set(n) },
-			Role:    core.RoleRadio, Label: apptext.T("%d 张", n), TestID: fmt.Sprintf("image-count-%d", n),
+			OnPress: func(core.PressEvent) {
+				a.imageCount.Set(n)
+				a.saveImageCount(n)
+			},
+			Role: core.RoleRadio, Label: apptext.T("%d 张", n), TestID: fmt.Sprintf("image-count-%d", n),
 			StyleFunc: func() core.Style {
 				st := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(26), Padding: core.Symmetric(0, 9),
 					CornerRadius: 13, BorderWidth: 1, BorderColor: colors.Border(), Hover: &core.Style{Background: colors.Hover()}}
@@ -219,7 +222,15 @@ func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.N
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
 		var sizeChoices []choice[string]
-		for _, s := range []string{"1024x1024", "1024x1536", "1536x1024"} {
+		kolors := false
+		if isSiliconFlow(providerConfig{BaseURL: providerBaseURL(providers, a.imageProvider.Get())}) && strings.EqualFold(a.imageModel.Get(), "Kwai-Kolors/Kolors") {
+			kolors = true
+		}
+		sizes := []string{"1024x1024", "1024x1536", "1536x1024"}
+		if kolors {
+			sizes = []string{"1024x1024", "960x1280", "768x1024", "720x1440", "720x1280"}
+		}
+		for _, s := range sizes {
 			sizeChoices = append(sizeChoices, choice[string]{Value: s, Label: s})
 		}
 		busy := a.imageBusy.Get()
@@ -229,7 +240,33 @@ func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.N
 			sel = len(results) - 1
 		}
 		body := []core.Node{mediaProviderRow(providers, a.imageProvider, false,
-			apptext.T("还没有供应商。先在 设置 → 模型与认证 里配置一个支持 /images/generations 的供应商。"), colors)}
+			apptext.T("还没有供应商。先在 设置 → 模型与认证 里配置一个支持 /images/generations 的供应商。"), colors, func(id string) {
+				if id != a.imageProvider.GetUntracked() || strings.TrimSpace(a.imageModel.GetUntracked()) == "" {
+					list, _ := providers.Get()
+					model := ""
+					if cfg := providerFor(list, id, false); cfg != nil {
+						model = defaultImageModel(*cfg)
+					}
+					a.imageModel.Set(model)
+					a.saveImageChoice(id, model, a.imageSize.GetUntracked())
+				}
+				a.imageProvider.Set(id)
+			})}
+		body = append(body, core.Dynamic(func(*core.Scope) core.Node {
+			if providers.Loading() {
+				return core.View{}
+			}
+			list, _ := providers.Get()
+			if len(list) != 0 {
+				return core.View{}
+			}
+			return ui.Button{Text: apptext.T("添加供应商"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "image-add-provider",
+				OnPress: func() {
+					a.imageOpen.Set(false)
+					a.openSettingsPane()
+					a.openSettingsSection("models")
+				}}
+		}))
 		body = append(body,
 			core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
 				ui.Text(apptext.T("画面描述"), 10.5, ui.Medium, colors.Muted),
@@ -245,7 +282,7 @@ func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.N
 				ui.Text(apptext.T("参考图（可选）"), 10.5, ui.Medium, colors.Muted),
 				core.View{Style: core.Style{Direction: core.Row, Gap: 6}, Children: []core.Node{
 					core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-						core.Input{Value: a.imageRef.Get, OnChange: a.imageRef.Set, Placeholder: apptext.T("填了就走 /images/edits，按描述修改这张图"),
+						core.Input{Value: a.imageRef.Get, OnChange: a.imageRef.Set, Placeholder: apptext.T("参考图"),
 							Label: apptext.T("参考图"), TestID: "image-ref",
 							Style: core.Style{Height: core.Pt(32), Padding: core.Symmetric(0, 9), FontSize: 11.5, FontFamily: viewkit.MonoFont(), Color: colors.Text(),
 								Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: 7}},
@@ -256,28 +293,45 @@ func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.N
 			}},
 			core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
 				ui.Text(apptext.T("图片模型"), 10.5, ui.Medium, colors.Muted),
-				core.Input{Value: a.imageModel.Get, OnChange: a.imageModel.Set, Placeholder: "gpt-image-1 / Kwai-Kolors/Kolors",
-					Label: apptext.T("图片模型"), TestID: "image-model",
-					Style: core.Style{Height: core.Pt(32), Padding: core.Symmetric(0, 9), FontSize: 12, FontFamily: viewkit.MonoFont(), Color: colors.Text(),
-						Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: 7}},
+				core.View{Style: core.Style{Direction: core.Row, Gap: 6}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+						core.Input{Value: a.imageModel.Get, OnChange: func(v string) {
+							a.imageModel.Set(v)
+							a.saveImageChoice(a.imageProvider.GetUntracked(), v, a.imageSize.GetUntracked())
+						}, Placeholder: "Kwai-Kolors/Kolors / gpt-image-1",
+							Label: apptext.T("图片模型"), TestID: "image-model",
+							Style: core.Style{Height: core.Pt(32), Padding: core.Symmetric(0, 9), FontSize: 12, FontFamily: viewkit.MonoFont(), Color: colors.Text(),
+								Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: 7}},
+					}},
+					ui.Button{Text: apptext.T("管理…"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "image-generate-models",
+						OnPress: func() {
+							a.imageOpen.Set(false)
+							a.openSettingsPane()
+							a.openSettingsSection("models")
+						}},
+				}},
 			}},
 			core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
 				ui.Text(apptext.T("尺寸"), 10.5, ui.Medium, colors.Muted),
-				choiceChips(sizeChoices, func() string { return a.imageSize.Get() }, func(v string) { a.imageSize.Set(v) }),
+				choiceChips(sizeChoices, func() string { return a.imageSize.Get() }, func(v string) {
+					a.imageSize.Set(v)
+					a.saveImageChoice(a.imageProvider.GetUntracked(), a.imageModel.GetUntracked(), v)
+				}),
 			}},
 			core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
 				ui.Text(apptext.T("数量"), 10.5, ui.Medium, colors.Muted),
 				a.imageCountChips(colors),
 			}},
 		)
-		switch {
-		case busy:
+		if busy {
 			body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(6, 0)}, Children: []core.Node{
 				ui.Spinner{Size: 14}, ui.Text(apptext.T("正在生成，可能需要一会儿…"), 11.5, ui.Regular, colors.Muted)}})
-		case a.imageErr.Get() != "":
+		}
+		if a.imageErr.Get() != "" {
 			body = append(body, core.Text{Content: a.imageErr.Get(), MaxLines: 4, Style: core.Style{FontSize: 11, LineHeight: 16},
 				StyleFunc: ui.Colored(colors.Danger)})
-		case len(results) > 0:
+		}
+		if len(results) > 0 {
 			thumbs := make([]core.Node, 0, len(results))
 			for i := range results {
 				idx := i

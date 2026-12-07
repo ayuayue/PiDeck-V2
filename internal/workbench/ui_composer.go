@@ -446,8 +446,12 @@ func (a *app) composerImageMenu(s *session, providers *core.Resource[[]providerC
 			for _, cfg := range list {
 				p := cfg
 				rows = append(rows, composerRow(cx, nil, p.ID, shortPath(p.BaseURL, 44), p.ID == provider(), false, func() {
+					if p.ID != provider() || strings.TrimSpace(a.imageModel.GetUntracked()) == "" {
+						model := defaultImageModel(p)
+						a.imageModel.Set(model)
+						a.saveImageChoice(p.ID, model, a.imageSize.GetUntracked())
+					}
 					a.imageProvider.Set(p.ID)
-					a.saveImageChoice(p.ID, a.imageModel.GetUntracked(), a.imageSize.GetUntracked())
 				}))
 			}
 			switch {
@@ -509,6 +513,13 @@ func (a *app) saveImageChoice(provider, model, size string) {
 				c.ImageSize = size
 			}
 		})
+	}
+}
+
+func (a *app) saveImageCount(count int) {
+	a.cfg.ImageCount = count
+	if a.st != nil {
+		a.st.edit(func(c *config) { c.ImageCount = count })
 	}
 }
 

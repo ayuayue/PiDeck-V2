@@ -43,6 +43,16 @@ func providerFor(list []providerConfig, id string, anyUnknown bool) *providerCon
 	return nil
 }
 
+func providerBaseURL(providers *core.Resource[[]providerConfig], id string) string {
+	list, _ := providers.Get()
+	for _, cfg := range list {
+		if cfg.ID == id {
+			return cfg.BaseURL
+		}
+	}
+	return ""
+}
+
 // errNoMediaProvider is shown when models.json has no usable provider.
 var errNoMediaProvider = errors.New("先选一个供应商；在设置 → 模型与认证里配置。")
 
@@ -70,7 +80,7 @@ func readMediaImage(path string) (raw []byte, tooLarge bool, err error) {
 // mediaProviderRow lists the providers once read. Its own node keeps the
 // dialog's inputs in place when the list arrives.
 func mediaProviderRow(providers *core.Resource[[]providerConfig], selected *core.Signal[string], anyUnknown bool,
-	empty string, colors ui.Colors) core.Node {
+	empty string, colors ui.Colors, onSelect ...func(string)) core.Node {
 	return core.Dynamic(func(*core.Scope) core.Node {
 		if providers.Loading() {
 			return ui.Text(apptext.T("正在读取…"), 11, ui.Regular, colors.Muted)
@@ -89,9 +99,13 @@ func mediaProviderRow(providers *core.Resource[[]providerConfig], selected *core
 			}
 			return selected.Get()
 		}
+		selectProvider := selected.Set
+		if len(onSelect) > 0 && onSelect[0] != nil {
+			selectProvider = onSelect[0]
+		}
 		return core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
 			ui.Text(apptext.T("供应商"), 10.5, ui.Medium, colors.Muted),
-			choiceChips(choices, current, selected.Set),
+			choiceChips(choices, current, selectProvider),
 		}}
 	})
 }

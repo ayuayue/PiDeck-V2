@@ -17,6 +17,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -47,9 +48,14 @@ func generateImage(cfg providerConfig, model, prompt, size string, n int) ([]gen
 	if n > 4 {
 		n = 4
 	}
-	body, err := json.Marshal(map[string]any{
-		"model": model, "prompt": prompt, "n": n, "size": size,
-	})
+	bodyFields := map[string]any{"model": model, "prompt": prompt}
+	if isSiliconFlow(cfg) {
+		bodyFields["image_size"] = siliconFlowImageSize(model, size)
+		bodyFields["batch_size"] = n
+	} else {
+		bodyFields["n"], bodyFields["size"] = n, size
+	}
+	body, err := json.Marshal(bodyFields)
 	if err != nil {
 		return nil, err
 	}
@@ -61,15 +67,56 @@ func generateImage(cfg providerConfig, model, prompt, size string, n int) ([]gen
 		return nil, fmt.Errorf("HTTP %d：%s", status, shorten(string(data), 200))
 	}
 	var out struct {
-		Data []imageDataItem `json:"data"`
+		Data   []imageDataItem `json:"data"`
+		Images []imageDataItem `json:"images"`
 	}
-	if json.Unmarshal(data, &out) != nil || len(out.Data) == 0 {
+	if json.Unmarshal(data, &out) != nil {
 		return nil, errors.New("返回里没有图片")
 	}
-	return readImageData(out.Data)
+	items := out.Data
+	if len(items) == 0 {
+		items = out.Images
+	}
+	if len(items) == 0 {
+		return nil, errors.New("返回里没有图片")
+	}
+	return readImageData(items)
 }
 
-// imageDataItem is one picture in an images response, inlined or linked.
+func isSiliconFlow(cfg providerConfig) bool {
+	parsed, err := url.Parse(strings.TrimSpace(cfg.BaseURL))
+	if err == nil {
+		host := strings.ToLower(parsed.Hostname())
+		if host == "siliconflow.cn" || strings.HasSuffix(host, ".siliconflow.cn") || host == "siliconflow.com" || strings.HasSuffix(host, ".siliconflow.com") {
+			return true
+		}
+	}
+	return strings.Contains(strings.ToLower(cfg.API), "siliconflow")
+}
+
+func defaultImageModel(cfg providerConfig) string {
+	if isSiliconFlow(cfg) {
+		return "Kwai-Kolors/Kolors"
+	}
+	return ""
+}
+
+func siliconFlowImageSize(model, size string) string {
+	if !strings.EqualFold(strings.TrimSpace(model), "Kwai-Kolors/Kolors") {
+		return size
+	}
+	switch size {
+	case "1024x1024", "960x1280", "768x1024", "720x1440", "720x1280":
+		return size
+	case "1024x1536":
+		return "960x1280"
+	case "1536x1024":
+		return "1024x1024"
+	default:
+		return "1024x1024"
+	}
+}
+
 type imageDataItem struct {
 	B64 string `json:"b64_json"`
 	URL string `json:"url"`
@@ -103,7 +150,7 @@ func readImageData(items []imageDataItem) ([]generatedImage, error) {
 
 // editImage asks a provider to edit a picture, uploading it with the
 // prompt to /images/edits.
-func editImage(cfg providerConfig, model, prompt, size string, raw []byte, mime string) ([]generatedImage, error) {
+func editImage(cfg providerConfig, model, prompt, size string, n int, raw []byte, mime string) ([]generatedImage, error) {
 	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 	switch {
 	case base == "":
@@ -115,6 +162,12 @@ func editImage(cfg providerConfig, model, prompt, size string, raw []byte, mime 
 	case len(raw) == 0:
 		return nil, errors.New("先选一张参考图")
 	}
+	if n < 1 {
+		n = 1
+	}
+	if n > 4 {
+		n = 4
+	}
 	if mime == "" {
 		mime = imageMimeOf(raw)
 	}
@@ -122,7 +175,7 @@ func editImage(cfg providerConfig, model, prompt, size string, raw []byte, mime 
 	mw := multipart.NewWriter(&buf)
 	_ = mw.WriteField("model", model)
 	_ = mw.WriteField("prompt", prompt)
-	_ = mw.WriteField("n", "1")
+	_ = mw.WriteField("n", fmt.Sprint(n))
 	if size != "" {
 		_ = mw.WriteField("size", size)
 	}

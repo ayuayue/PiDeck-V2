@@ -90,6 +90,47 @@ func TestGenerateImage(t *testing.T) {
 	}
 }
 
+func TestSiliconFlowGenerateImage(t *testing.T) {
+	png, err := base64.StdEncoding.DecodeString(tinyPNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/images/generations":
+			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+				t.Error(err)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"images": []map[string]string{{"url": srv.URL + "/img.png"}}})
+		case "/img.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(png)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	cfg := providerConfig{ID: "siliconflow-test", BaseURL: srv.URL + "/v1", API: "siliconflow"}
+	images, err := generateImage(cfg, "Kwai-Kolors/Kolors", "a cat", "960x1280", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["model"] != "Kwai-Kolors/Kolors" || got["prompt"] != "a cat" || got["image_size"] != "960x1280" || got["batch_size"] != float64(2) {
+		t.Fatalf("request fields = %#v", got)
+	}
+	if _, ok := got["n"]; ok {
+		t.Fatal("SiliconFlow request unexpectedly used OpenAI n")
+	}
+	if _, ok := got["size"]; ok {
+		t.Fatal("SiliconFlow request unexpectedly used OpenAI size")
+	}
+	if len(images) != 1 || !bytes.Equal(images[0].Data, png) {
+		t.Fatalf("images = %d, expected downloaded image", len(images))
+	}
+}
+
 func TestImageResponseOverOldCap(t *testing.T) {
 	png, err := base64.StdEncoding.DecodeString(tinyPNG)
 	if err != nil {
@@ -176,7 +217,7 @@ func TestEditImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var gotPath, gotModel, gotPrompt string
+	var gotPath, gotModel, gotPrompt, gotN string
 	var gotFile []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
@@ -186,6 +227,7 @@ func TestEditImage(t *testing.T) {
 		}
 		gotModel = r.FormValue("model")
 		gotPrompt = r.FormValue("prompt")
+		gotN = r.FormValue("n")
 		file, _, err := r.FormFile("image")
 		if err != nil {
 			t.Errorf("image part: %v", err)
@@ -196,11 +238,11 @@ func TestEditImage(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"b64_json": tinyPNG}}})
 	}))
 	defer srv.Close()
-	images, err := editImage(providerConfig{ID: "acme", BaseURL: srv.URL, APIKey: "k"}, "img-1", "给它戴一顶帽子", "1024x1024", png, "image/png")
+	images, err := editImage(providerConfig{ID: "acme", BaseURL: srv.URL, APIKey: "k"}, "img-1", "给它戴一顶帽子", "1024x1024", 2, png, "image/png")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotPath != "/images/edits" || gotModel != "img-1" || gotPrompt != "给它戴一顶帽子" {
+	if gotPath != "/images/edits" || gotModel != "img-1" || gotPrompt != "给它戴一顶帽子" || gotN != "2" {
 		t.Fatalf("path/model/prompt = %q, %q, %q", gotPath, gotModel, gotPrompt)
 	}
 	if !bytes.Equal(gotFile, png) {
@@ -209,10 +251,10 @@ func TestEditImage(t *testing.T) {
 	if len(images) != 1 || !bytes.Equal(images[0].Data, png) {
 		t.Fatalf("images = %+v", images)
 	}
-	if _, err := editImage(providerConfig{ID: "acme", BaseURL: srv.URL}, "img-1", "p", "s", nil, ""); err == nil {
+	if _, err := editImage(providerConfig{ID: "acme", BaseURL: srv.URL}, "img-1", "p", "s", 1, nil, ""); err == nil {
 		t.Fatal("an empty image should fail")
 	}
-	if _, err := editImage(providerConfig{ID: "acme", BaseURL: srv.URL}, "img-1", "", "s", png, ""); err == nil {
+	if _, err := editImage(providerConfig{ID: "acme", BaseURL: srv.URL}, "img-1", "", "s", 1, png, ""); err == nil {
 		t.Fatal("an empty prompt should fail")
 	}
 }
