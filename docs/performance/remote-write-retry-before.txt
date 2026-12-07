@@ -1,0 +1,44 @@
+=== RUN   TestRemoteWriteRetryRequiresDialFailure
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/nil
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/auth
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/eof
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/dial_text_only
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/url_contains_dial
+    remote_write_retry_test.go:39: undialed(Post "http://desk/api/sessions/dial/prompt": EOF) = true, want false
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/host_contains_dial
+    remote_write_retry_test.go:39: undialed(Post "http://dial.example/api/sessions/a/prompt": EOF) = true, want false
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/read_error_contains_dial
+    remote_write_retry_test.go:39: undialed(read tcp: dial socket closed) = true, want false
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/write_error_contains_dial
+    remote_write_retry_test.go:39: undialed(write tcp: dial socket closed) = true, want false
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/dial_refused
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/wrapped_dial_refused
+--- FAIL: TestRemoteWriteRetryRequiresDialFailure (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/nil (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/auth (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/eof (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/dial_text_only (0.00s)
+    --- FAIL: TestRemoteWriteRetryRequiresDialFailure/url_contains_dial (0.00s)
+    --- FAIL: TestRemoteWriteRetryRequiresDialFailure/host_contains_dial (0.00s)
+    --- FAIL: TestRemoteWriteRetryRequiresDialFailure/read_error_contains_dial (0.00s)
+    --- FAIL: TestRemoteWriteRetryRequiresDialFailure/write_error_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/dial_refused (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/wrapped_dial_refused (0.00s)
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed/session-a
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed/dial-session
+    remote_write_retry_test.go:74: accepted commands = 2, want 1 after losing the response
+--- FAIL: TestRemoteWriteLostResponseIsNotReplayed (0.31s)
+    --- PASS: TestRemoteWriteLostResponseIsNotReplayed/session-a (0.00s)
+    --- FAIL: TestRemoteWriteLostResponseIsNotReplayed/dial-session (0.31s)
+=== RUN   TestRemoteWriteDialRetryIsBounded
+=== RUN   TestRemoteWriteDialRetryIsBounded/recover=true
+=== RUN   TestRemoteWriteDialRetryIsBounded/recover=false
+--- PASS: TestRemoteWriteDialRetryIsBounded (0.61s)
+    --- PASS: TestRemoteWriteDialRetryIsBounded/recover=true (0.30s)
+    --- PASS: TestRemoteWriteDialRetryIsBounded/recover=false (0.30s)
+=== RUN   TestRemoteWriteRetryStopsOnCancellation
+--- PASS: TestRemoteWriteRetryStopsOnCancellation (0.00s)
+FAIL
+FAIL	example.com/pideck/internal/client	0.970s
+FAIL

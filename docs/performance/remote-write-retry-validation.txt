@@ -1,0 +1,72 @@
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable/exhaust
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable/disconnect
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable/target
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable/local
+--- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable (0.61s)
+    --- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable/exhaust (0.51s)
+    --- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable/disconnect (0.03s)
+    --- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable/target (0.04s)
+    --- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable/local (0.03s)
+=== RUN   TestMobileTailcatAuthFailureDoesNotRetry
+--- PASS: TestMobileTailcatAuthFailureDoesNotRetry (1.78s)
+=== RUN   TestDialRelayPinsCertificate
+--- PASS: TestDialRelayPinsCertificate (0.01s)
+=== RUN   TestDialRelayRefusesAnotherCertificate
+--- PASS: TestDialRelayRefusesAnotherCertificate (0.01s)
+=== RUN   TestNewRelayClientKeepsTheLink
+--- PASS: TestNewRelayClientKeepsTheLink (0.00s)
+=== RUN   TestNewRemoteClientTokenLinkFallback
+=== RUN   TestNewRemoteClientTokenLinkFallback/link_fills_empty_token
+=== RUN   TestNewRemoteClientTokenLinkFallback/entered_token_overrides_link
+--- PASS: TestNewRemoteClientTokenLinkFallback (0.00s)
+    --- PASS: TestNewRemoteClientTokenLinkFallback/link_fills_empty_token (0.00s)
+    --- PASS: TestNewRemoteClientTokenLinkFallback/entered_token_overrides_link (0.00s)
+=== RUN   TestRemoteClientTakesRotatedToken
+--- PASS: TestRemoteClientTakesRotatedToken (0.00s)
+=== RUN   TestRemoteClientKeepsTokenWithoutHeader
+--- PASS: TestRemoteClientKeepsTokenWithoutHeader (0.00s)
+=== RUN   TestRemoteWriteRetryRequiresDialFailure
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/nil
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/auth
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/eof
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/dial_text_only
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/url_contains_dial
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/host_contains_dial
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/read_error_contains_dial
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/write_error_contains_dial
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/dial_refused
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/wrapped_dial_refused
+--- PASS: TestRemoteWriteRetryRequiresDialFailure (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/nil (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/auth (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/eof (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/dial_text_only (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/url_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/host_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/read_error_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/write_error_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/dial_refused (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/wrapped_dial_refused (0.00s)
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed/session-a
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed/dial-session
+--- PASS: TestRemoteWriteLostResponseIsNotReplayed (0.01s)
+    --- PASS: TestRemoteWriteLostResponseIsNotReplayed/session-a (0.00s)
+    --- PASS: TestRemoteWriteLostResponseIsNotReplayed/dial-session (0.00s)
+=== RUN   TestRemoteWriteDialRetryIsBounded
+=== RUN   TestRemoteWriteDialRetryIsBounded/recover=true
+=== RUN   TestRemoteWriteDialRetryIsBounded/recover=false
+--- PASS: TestRemoteWriteDialRetryIsBounded (0.60s)
+    --- PASS: TestRemoteWriteDialRetryIsBounded/recover=true (0.30s)
+    --- PASS: TestRemoteWriteDialRetryIsBounded/recover=false (0.30s)
+=== RUN   TestRemoteWriteRejectionIsNotReplayed
+=== RUN   TestRemoteWriteRejectionIsNotReplayed/401
+=== RUN   TestRemoteWriteRejectionIsNotReplayed/503
+--- PASS: TestRemoteWriteRejectionIsNotReplayed (0.01s)
+    --- PASS: TestRemoteWriteRejectionIsNotReplayed/401 (0.01s)
+    --- PASS: TestRemoteWriteRejectionIsNotReplayed/503 (0.00s)
+=== RUN   TestRemoteWriteRetryStopsOnCancellation
+--- PASS: TestRemoteWriteRetryStopsOnCancellation (0.00s)
+PASS
+ok  	example.com/pideck/internal/client	3.099s

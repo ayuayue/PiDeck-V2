@@ -610,8 +610,9 @@ func transient(err error) bool {
 		errors.Is(err, syscall.ECONNABORTED)
 }
 
-// undialed says the request never left the phone, so sending it again
-// cannot repeat a prompt: the tunnel could not be opened at all.
+// undialed requires a typed dial failure before replaying a write. Error
+// text includes the request URL, whose host or session ID may contain dial.
 func undialed(err error) bool {
-	return transient(err) && strings.Contains(err.Error(), "dial")
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
