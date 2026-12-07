@@ -16,16 +16,17 @@ import (
 // Engine serializes durable transitions; executors run outside its lock.
 // There is no automatic replay of a prompt after host restart.
 type Engine struct {
-	mu       sync.Mutex
-	store    Store
-	executor Executor
-	lifetime context.Context
-	cancel   context.CancelFunc
-	running  map[string]execution
-	changed  chan struct{}
-	wg       sync.WaitGroup
-	closed   bool
-	fault    error
+	mu        sync.Mutex
+	store     Store
+	executor  Executor
+	lifetime  context.Context
+	cancel    context.CancelFunc
+	running   map[string]execution
+	workflows map[workflowExecution]struct{}
+	changed   chan struct{}
+	wg        sync.WaitGroup
+	closed    bool
+	fault     error
 }
 
 func New(ctx context.Context, store Store, executor Executor) (*Engine, error) {

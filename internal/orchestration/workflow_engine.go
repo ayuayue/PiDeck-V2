@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+type workflowExecution struct{ owner, id string }
+
 func (e *Engine) StartWorkflow(ctx context.Context, scope Scope, request WorkflowRequest, profiles []Profile, defaults Selection, baseCommit string, checks ...ProjectCheck) (WorkflowStatus, error) {
 	run, tasks, err := buildWorkflow(scope, request, profiles, defaults, baseCommit, checks...)
 	if err != nil {
@@ -31,9 +33,7 @@ func (e *Engine) StartWorkflow(ctx context.Context, scope Scope, request Workflo
 		return WorkflowStatus{}, err
 	}
 	if created {
-		runctx, cancel := context.WithDeadline(e.lifetime, run.Deadline)
-		e.wg.Add(1)
-		go func() { defer cancel(); e.runWorkflow(runctx, run.Scope.Owner, run.ID) }()
+		e.startWorkflow(run)
 		e.notify()
 	}
 	status, err := e.workflowSnapshot(ctx, scope.Owner, run.ID, true)
@@ -116,8 +116,35 @@ func (e *Engine) WaitWorkflow(ctx context.Context, owner, id string) (WorkflowSt
 		}
 	}
 }
+
+// startWorkflow is called with e.mu held. A paused run keeps its scheduler;
+// a newly granted generation wakes that scheduler rather than duplicating it.
+func (e *Engine) startWorkflow(run Workflow) {
+	key := workflowExecution{owner: run.Scope.Owner, id: run.ID}
+	if e.workflows == nil {
+		e.workflows = make(map[workflowExecution]struct{})
+	}
+	if _, ok := e.workflows[key]; ok {
+		return
+	}
+	e.workflows[key] = struct{}{}
+	runctx, cancel := context.WithDeadline(e.lifetime, run.Deadline)
+	e.wg.Add(1)
+	go func() {
+		defer cancel()
+		defer e.workflowFinished(key)
+		e.runWorkflow(runctx, run.Scope.Owner, run.ID)
+	}()
+}
+
+func (e *Engine) workflowFinished(key workflowExecution) {
+	e.mu.Lock()
+	delete(e.workflows, key)
+	e.mu.Unlock()
+	e.wg.Done()
+}
+
 func (e *Engine) runWorkflow(ctx context.Context, owner, id string) {
-	defer e.wg.Done()
 	for {
 		// A deadline cancels launches, not the final durable cancellation receipt.
 		writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

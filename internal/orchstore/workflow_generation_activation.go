@@ -98,8 +98,8 @@ func activateWorkflowGeneration(ctx context.Context, tx *sql.Tx, task orchestrat
 			}
 			output += "\n[output truncated]"
 		}
-		proposal.Reports = append(proposal.Reports, orchestration.TaskReport{TaskID: input.ID, State: input.State, Output: output,
-			Truncated: len(input.Output) > 16<<10, Error: input.Error})
+		proposal.Reports = append(proposal.Reports, orchestration.TaskReport{TaskID: input.ID, Revision: input.Revision, State: input.State, Output: output,
+			OutputBytes: len(input.Output), Truncated: len(input.Output) > 16<<10, Error: input.Error})
 	}
 	if task.Role != "implement" {
 		writer, err := generationDependency(ctx, tx, run, staged.Tasks[byNode["implement"]].ID)

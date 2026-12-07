@@ -71,7 +71,7 @@ func TestWorkflowResumeActivationRejectsUnboundEvidence(t *testing.T) {
 					t.Fatal(err)
 				}
 				task.InputArtifact, task.InputCommit = writer.Artifact, writer.Artifact.Commit
-				task.Reports = []orchestration.TaskReport{{TaskID: writer.ID, State: writer.State}}
+				task.Reports = []orchestration.TaskReport{{TaskID: writer.ID, Revision: writer.Revision, State: writer.State, Output: writer.Output, OutputBytes: len(writer.Output), Truncated: len(writer.Output) > 16<<10}}
 				switch scenario {
 				case "dependency_history":
 					execResumeFixtureSQL(t, s, `UPDATE task_attempts SET body=json_set(body,'$.output','changed history') WHERE number=2`)

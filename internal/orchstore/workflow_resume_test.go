@@ -85,7 +85,7 @@ func TestWorkflowResumePermissionAndMonotonicAdmission(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		task.Reports = []orchestration.TaskReport{{TaskID: dependency.ID, State: dependency.State, Output: dependency.Output, Error: dependency.Error}}
+		task.Reports = []orchestration.TaskReport{{TaskID: dependency.ID, Revision: dependency.Revision, State: dependency.State, Output: dependency.Output, OutputBytes: len(dependency.Output), Truncated: len(dependency.Output) > 16<<10, Error: dependency.Error}}
 		if id == "reviewer" {
 			stale := task
 			artifact := *writer.Artifact
