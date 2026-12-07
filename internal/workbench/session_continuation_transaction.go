@@ -230,10 +230,11 @@ func (s *store) cancelContinuationSwitch(ctx context.Context, token continuation
 	}
 	h := c.Handoff
 	h.Phase = continuationFailed
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updated, err := saveContinuationHandoff(root, h)
 	if err != nil {
 		return c, err
 	}
+	c.Handoff = updated
 	if err := targetStopped(ctx); err != nil {
 		return c, err
 	}
