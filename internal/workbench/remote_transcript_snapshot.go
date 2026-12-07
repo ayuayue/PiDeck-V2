@@ -75,6 +75,44 @@ func snapshotRemoteHistory(turns []turn) remoteTranscriptSnapshot {
 	return snapshot
 }
 
+// appendRemoteHistory never mutates a captured prefix or its navigation map.
+// The old final entry may only have existed as the live-tools source.
+func appendRemoteHistory(previous remoteTranscriptSnapshot, turns []turn, tailDirty bool) remoteTranscriptSnapshot {
+	start := previous.turnCount
+	prefix := previous.delegation
+	if tailDirty && start > 0 {
+		start--
+		prefix = prefix[:len(prefix)-1]
+	} else if len(prefix) > 0 {
+		last := prefix[len(prefix)-1]
+		if last.Prompt == "" && len(last.Steps) == 0 {
+			prefix = prefix[:len(prefix)-1]
+		}
+	}
+	indices := make(map[string]int)
+	for _, t := range prefix {
+		for _, step := range t.Steps {
+			if len(step.Tools) > 0 {
+				indices[t.ID] = previous.turnIndices[t.ID]
+			}
+		}
+	}
+	// Later ordinary duplicates must still override earlier task sources.
+	for i := start; i < len(turns); i++ {
+		if _, needed := indices[turns[i].ID]; needed {
+			indices[turns[i].ID] = i
+		}
+	}
+	suffix := snapshotRemoteHistory(turns[start:])
+	for id, i := range suffix.turnIndices {
+		indices[id] = start + i
+	}
+	suffix.turnCount = len(turns)
+	suffix.turnIndices = indices
+	suffix.delegation = append(slices.Clone(prefix), suffix.delegation...)
+	return suffix
+}
+
 // This is only a cheap envelope filter; delegationNotice remains the parser
 // and owns ID validation and status semantics outside the UI capture.
 func remoteDelegationEnvelope(text string) bool {

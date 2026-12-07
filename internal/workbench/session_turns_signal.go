@@ -38,9 +38,20 @@ func (s *sessionTurns) Update(fn func([]turn) []turn) {
 	})
 }
 
+// Append preserves the immutable prefix and defers suffix capture until read.
+func (s *sessionTurns) Append(next turn) {
+	s.signal.Update(func(turns []turn) []turn {
+		previous := s.remote
+		s.remote = nil
+		turns = append(turns, next)
+		s.remote = previous
+		return turns
+	})
+}
+
 // UpdateTurn edits the last matching ID. Only a same-ID final turn can keep
-// the historical projection: its source position is already indexed, and
-// replacing its compact input cannot change any earlier source position.
+// the historical projection; it is recaptured with any pending appended suffix
+// without changing the immutable prefix or its existing source positions.
 func (s *sessionTurns) UpdateTurn(id string, fn func(*turn)) {
 	s.signal.Update(func(turns []turn) []turn {
 		previous, tailDirty := s.remote, s.remoteTailDirty
@@ -68,6 +79,9 @@ func (s *sessionTurns) remoteSnapshot(before int) remoteTranscriptSnapshot {
 	turns := s.GetUntracked()
 	if s.remote == nil {
 		snapshot := snapshotRemoteHistory(turns)
+		s.remote = &snapshot
+	} else if s.remote.turnCount < len(turns) {
+		snapshot := appendRemoteHistory(*s.remote, turns, s.remoteTailDirty)
 		s.remote = &snapshot
 	} else if s.remoteTailDirty {
 		snapshot := *s.remote

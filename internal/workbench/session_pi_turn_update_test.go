@@ -135,8 +135,11 @@ func TestPiTargetedUpdateEmptyAndAppend(t *testing.T) {
 					t.Fatal("backend input did not append a new running turn")
 				}
 			}
-			if name != "empty assistant" && s.turns.remote != nil {
-				t.Fatal("appending a turn retained the old history projection")
+			if name == "idle notice" && s.turns.remote != nil {
+				t.Fatal("system note insertion retained the old history projection")
+			}
+			if (name == "empty input" || name == "completed input") && s.turns.remote != cache {
+				t.Fatal("appended input discarded the immutable history prefix")
 			}
 			got := s.turns.remoteSnapshot(0)
 			messages, cursor, truncated := got.messages()

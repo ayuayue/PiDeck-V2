@@ -128,9 +128,7 @@ func (a *app) ensureTurn(s *session) {
 	if len(ts) > 0 && !ts[len(ts)-1].System && ts[len(ts)-1].running() {
 		return
 	}
-	s.turns.Update(func(ts []turn) []turn {
-		return append(ts, turn{ID: fmt.Sprintf("t%d-%d", a.cx.Now().UnixNano(), len(ts)), Status: chat.Running, Start: a.cx.Now()})
-	})
+	s.turns.Append(turn{ID: fmt.Sprintf("t%d-%d", a.cx.Now().UnixNano(), len(ts)), Status: chat.Running, Start: a.cx.Now()})
 }
 
 // resumePiTurn restores the run reported by get_state after a file/RPC

@@ -1,0 +1,42 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkRemoteTranscriptAppend/turns=500/snapshot/full-12         	    3362	     33848 ns/op	   20193 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/snapshot/full-12         	    3504	     36154 ns/op	   20192 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/snapshot/full-12         	    3282	     38789 ns/op	   20192 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/snapshot/append-12       	   16108	      7712 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/snapshot/append-12       	   10000	     10480 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/snapshot/append-12       	   10000	     10548 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/pipeline/full-12         	    1261	    111763 ns/op	  112689 B/op	     119 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/pipeline/full-12         	     962	    103963 ns/op	  112807 B/op	     119 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/pipeline/full-12         	     978	    106842 ns/op	  113776 B/op	     119 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/pipeline/append-12       	    1639	     83216 ns/op	  113174 B/op	     120 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/pipeline/append-12       	    1772	     81068 ns/op	  112680 B/op	     120 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=500/pipeline/append-12       	    1713	     78104 ns/op	  113212 B/op	     120 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/snapshot/full-12        	     489	    239082 ns/op	   20192 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/snapshot/full-12        	     532	    241977 ns/op	   20192 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/snapshot/full-12        	     499	    235095 ns/op	   20192 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/snapshot/append-12      	   21159	      5615 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/snapshot/append-12      	   21589	      4888 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/snapshot/append-12      	   21775	      6326 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/pipeline/full-12        	     314	    376999 ns/op	  111944 B/op	     119 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/pipeline/full-12        	     333	    350726 ns/op	  112032 B/op	     119 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/pipeline/full-12        	     356	    382094 ns/op	  113056 B/op	     119 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/pipeline/append-12      	    1404	     87174 ns/op	  111911 B/op	     120 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/pipeline/append-12      	    1447	     86960 ns/op	  111738 B/op	     120 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=5000/pipeline/append-12      	    1256	     83765 ns/op	  111871 B/op	     120 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/snapshot/full-12       	      38	   4025716 ns/op	   20192 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/snapshot/full-12       	      28	   4200171 ns/op	   20192 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/snapshot/full-12       	      32	   4934919 ns/op	   20192 B/op	      47 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/snapshot/append-12     	   20289	      4938 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/snapshot/append-12     	   23808	      5257 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/snapshot/append-12     	   17920	      6248 ns/op	   20448 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/pipeline/full-12       	      31	   4445710 ns/op	  134454 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/pipeline/full-12       	      32	   5114816 ns/op	  133677 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/pipeline/full-12       	      27	   4248615 ns/op	  131034 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/pipeline/append-12     	    1404	    107375 ns/op	  110447 B/op	     120 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/pipeline/append-12     	    1146	     95446 ns/op	  110213 B/op	     120 allocs/op
+BenchmarkRemoteTranscriptAppend/turns=50000/pipeline/append-12     	    1470	     96761 ns/op	  110550 B/op	     120 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	9.414s
