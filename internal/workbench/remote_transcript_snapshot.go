@@ -32,14 +32,47 @@ func snapshotRemoteHistory(turns []turn) remoteTranscriptSnapshot {
 	snapshot := remoteTranscriptSnapshot{
 		turnCount: len(turns), turnIndices: make(map[string]int),
 	}
-	// Keep only what delegations reads, rather than copying every ordinary
-	// step and tool. The last turn remains present for live tool sources.
+	// Select with small indices before allocating the large turn records.
+	// Only retained sources are walked again to capture their mutable slices.
+	var selected []int
 	for i := range turns {
 		source := &turns[i]
 		// A later ordinary turn can repeat an already discovered source ID.
 		if _, needed := snapshot.turnIndices[source.ID]; needed {
 			snapshot.turnIndices[source.ID] = i
 		}
+		keep := i == len(turns)-1 || remoteDelegationEnvelope(source.Prompt)
+		for j := range source.Steps {
+			step := &source.Steps[j]
+			keep = keep || len(step.Subagents) > 0 || (step.Note != "" && remoteDelegationEnvelope(step.Text))
+			hasTool := false
+			for k := range step.Tools {
+				run := &step.Tools[k]
+				if run.CallID != "" && (run.Action == "子代理" || run.Action == "工作流") {
+					hasTool = true
+					break
+				}
+			}
+			if hasTool {
+				keep = true
+				snapshot.turnIndices[source.ID] = i
+				break
+			}
+		}
+		if i == len(turns)-1 {
+			snapshot.turnIndices[source.ID] = i
+		}
+		if keep {
+			selected = append(selected, i)
+		}
+	}
+	if len(selected) > 0 {
+		snapshot.delegation = make([]turn, len(selected))
+	}
+	// Keep only what delegations reads, rather than copying every ordinary
+	// step and tool. The last turn remains present for live tool sources.
+	for slot, i := range selected {
+		source := &turns[i]
 		t := turn{ID: source.ID}
 		if remoteDelegationEnvelope(source.Prompt) {
 			t.Prompt = source.Prompt
@@ -58,19 +91,13 @@ func snapshotRemoteHistory(turns []turn) remoteTranscriptSnapshot {
 				run := &step.Tools[k]
 				if run.CallID != "" && (run.Action == "子代理" || run.Action == "工作流") {
 					kept.Tools = append(kept.Tools, *run)
-					snapshot.turnIndices[source.ID] = i
 				}
 			}
 			if kept.Note != "" || len(kept.Subagents) > 0 || len(kept.Tools) > 0 {
 				t.Steps = append(t.Steps, kept)
 			}
 		}
-		if i == len(turns)-1 {
-			snapshot.turnIndices[source.ID] = i
-		}
-		if t.Prompt != "" || len(t.Steps) > 0 || i == len(turns)-1 {
-			snapshot.delegation = append(snapshot.delegation, t)
-		}
+		snapshot.delegation[slot] = t
 	}
 	return snapshot
 }

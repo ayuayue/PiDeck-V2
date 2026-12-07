@@ -38,6 +38,13 @@ func TestRemoteTranscriptSnapshotMatchesFullHistory(t *testing.T) {
 	rich, live := remoteSnapshotFixture()
 	duplicate := append([]turn(nil), rich...)
 	duplicate[len(duplicate)-1].ID = duplicate[0].ID
+	mixed := cloneTranscriptTurns(rich)
+	mixed[0].Steps = append(mixed[0].Steps, turnStep{
+		Note: "notification", Text: "[acp_delegate completed] runId `worker-3`",
+		Tools: []toolRun{{CallID: "ordinary", Action: "读取"},
+			{CallID: "later-step", Name: "Agent", Action: "工作流", Status: chat.Completed, Output: "later task"}},
+		Subagents: []piSubagentNotice{{RunID: "worker-1", Status: "failed"}},
+	})
 	for _, tc := range []struct {
 		name  string
 		turns []turn
@@ -47,6 +54,7 @@ func TestRemoteTranscriptSnapshotMatchesFullHistory(t *testing.T) {
 		{"ordinary", remotePerformanceFixture(45), nil},
 		{"delegations and images", rich, live},
 		{"duplicate IDs", duplicate, live},
+		{"later retained steps", mixed, live},
 		{"page budget", []turn{{Prompt: strings.Repeat("x", remotePageBudget/2)}, {Prompt: strings.Repeat("y", remotePageBudget/2)}, {Prompt: "newest"}}, nil},
 		{"single huge turn", []turn{{Prompt: strings.Repeat("x", remotePageBudget*2)}}, nil},
 	} {
