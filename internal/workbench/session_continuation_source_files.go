@@ -19,6 +19,7 @@ type continuationSourceFiles struct {
 	revision  uint64
 	segments  []continuationSegment
 	files     []continuationNativeFile // indexed by segment; no path for a verified unsent target
+	retained  *continuationRetainedSource
 }
 
 type continuationNativeFile struct {
@@ -166,6 +167,24 @@ func (snapshot continuationSourceFiles) check(ctx context.Context, m sessionCont
 }
 
 func (snapshot continuationSourceFiles) checkWithRoot(ctx context.Context, m sessionContinuation, root *os.Root) error {
+	if snapshot.retained != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := snapshot.retained.check(snapshot.retained.generation); err != nil {
+			return err
+		}
+		if snapshot.sessionID != m.SessionID || snapshot.retained.sessionID != m.SessionID || snapshot.revision == 0 ||
+			len(snapshot.segments) == 0 || len(m.Segments) < len(snapshot.segments) {
+			return errContinuationSourceChanged
+		}
+		for i, segment := range snapshot.segments {
+			if m.Segments[i].ID != segment.ID || m.Segments[i].Binding != segment.Binding {
+				return errContinuationSourceChanged
+			}
+		}
+		return nil
+	}
 	if snapshot.sessionID != m.SessionID || snapshot.revision == 0 || len(snapshot.files) == 0 ||
 		len(snapshot.files) != len(snapshot.segments) || len(m.Segments) < len(snapshot.segments) {
 		return errors.New("native source observation does not cover this continuation")

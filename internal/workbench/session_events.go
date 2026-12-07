@@ -19,6 +19,7 @@ import (
 
 // applyEvent hands one non-delta record to the state.
 func (a *app) applyEvent(s *session, ev piEvent) {
+	defer a.saveContinuationTurns(s)
 	switch ev.Type {
 	case "agent_start":
 		s.status.Set(statusRunning)

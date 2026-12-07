@@ -62,6 +62,10 @@ func (a *app) removeSession(s *session, done func(error)) {
 		done(errors.New(apptext.T("找不到这个会话")))
 		return
 	}
+	if s.continuation != nil || s.continuationLive != nil || s.continuationParent != nil {
+		done(errors.New("session continuation must retain all native segments; single-file deletion is unavailable"))
+		return
+	}
 	if s.deleting {
 		done(errors.New(apptext.T("正在删除会话…")))
 		return

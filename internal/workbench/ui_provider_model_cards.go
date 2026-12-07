@@ -23,22 +23,28 @@ func providerModelCapabilities(cx *core.Scope, m modelConfig) core.Node {
 		}
 		return viewkit.Tokens(n)
 	}
-	images := apptext.T("未声明")
-	if m.Images {
-		images = apptext.T("支持")
-	}
-	levels := "off"
-	if m.Reasoning {
-		var supported []string
-		for _, level := range managedThinkingLevels {
-			value, exists := m.ThinkingLevelMap[level]
-			if (!exists && level != "xhigh" && level != "max") || (exists && value != nil) {
-				supported = append(supported, level)
-			}
+	images := apptext.T("未知")
+	if m.imagesSet {
+		images = apptext.T("不支持")
+		if m.Images {
+			images = apptext.T("支持")
 		}
-		levels = strings.Join(supported, " / ")
-		if levels == "" {
-			levels = apptext.T("未声明")
+	}
+	levels := apptext.T("未知")
+	if m.reasoningSet {
+		levels = apptext.T("不支持")
+		if m.Reasoning {
+			var supported []string
+			for _, level := range managedThinkingLevels {
+				value, exists := m.ThinkingLevelMap[level]
+				if (!exists && level != "xhigh" && level != "max") || (exists && value != nil) {
+					supported = append(supported, level)
+				}
+			}
+			levels = strings.Join(supported, " / ")
+			if levels == "" {
+				levels = apptext.T("未知")
+			}
 		}
 	}
 	text := func(id, value string) core.Node {

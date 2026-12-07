@@ -22,7 +22,15 @@ func (st *store) adoptContinuationPi(ctx context.Context, sessionID, segmentID s
 // check runs with the writer and, at publication, metadata locks held. It must
 // not reenter either; a lost reservation must not publish the staged catalog.
 func (st *store) adoptContinuationPiWithCheck(ctx context.Context, sessionID, segmentID string,
-	binding continuationNativeBinding, lease *continuationWriterLease, check func() error) (m sessionContinuation, source continuationSourceFiles, err error) {
+	binding continuationNativeBinding, lease *continuationWriterLease, check func() error) (sessionContinuation, continuationSourceFiles, error) {
+	return st.adoptContinuationPiProjection(ctx, sessionID, segmentID, binding, lease, check, nil, nil)
+}
+
+// A retained runtime imports the application's committed display snapshot. The
+// strict path still imports and verifies an unchanged native branch.
+func (st *store) adoptContinuationPiProjection(ctx context.Context, sessionID, segmentID string,
+	binding continuationNativeBinding, lease *continuationWriterLease, check func() error,
+	retained *continuationRetainedSource, snapshot []turn) (m sessionContinuation, source continuationSourceFiles, err error) {
 	if !validContinuationID(sessionID) || !validContinuationID(segmentID) || lease == nil || check == nil {
 		return m, source, errors.New("pi conversion requires valid logical identities and a writer lease")
 	}
@@ -34,7 +42,16 @@ func (st *store) adoptContinuationPiWithCheck(ctx context.Context, sessionID, se
 	if err := check(); err != nil {
 		return m, source, err
 	}
-	turns, native, err := readContinuationPiHistory(ctx, binding)
+	var turns []turn
+	var native continuationNativeFile
+	if retained == nil {
+		turns, native, err = readContinuationPiHistory(ctx, binding)
+	} else if retained.sessionID != sessionID || retained.segmentID != segmentID || retained.binding != binding || snapshot == nil {
+		err = errContinuationConflict
+	} else {
+		err = checkRetainedPiHeader(binding)
+		turns = snapshot
+	}
 	if err != nil {
 		return m, source, err
 	}
@@ -120,7 +137,10 @@ func (st *store) adoptContinuationPiWithCheck(ctx context.Context, sessionID, se
 		return m, source, err
 	}
 	source = continuationSourceFiles{sessionID: sessionID, revision: m.Revision,
-		segments: append([]continuationSegment(nil), m.Segments...), files: []continuationNativeFile{native}}
+		segments: append([]continuationSegment(nil), m.Segments...), retained: retained}
+	if retained == nil {
+		source.files = []continuationNativeFile{native}
+	}
 	if err := source.check(ctx, m); err != nil {
 		return m, source, err
 	}
@@ -132,6 +152,11 @@ func (st *store) adoptContinuationPiWithCheck(ctx context.Context, sessionID, se
 	}
 	if err := source.check(ctx, m); err != nil {
 		return m, source, err
+	}
+	if retained != nil {
+		if err := checkRetainedPiHeader(binding); err != nil {
+			return m, source, err
+		}
 	}
 	if err := data.Rename(filepath.Join(stageName, sessionID), destination); err != nil {
 		return m, source, fmt.Errorf("publish pi conversion: %w", err)

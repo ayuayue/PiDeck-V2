@@ -9,6 +9,72 @@ import (
 	"time"
 )
 
+// Promote only a durably completed target. Ordinary prompts remain fenced for
+// uncertain delivery, incomplete projection and retired native connections.
+func (run *continuationPiRuntime) promote(c continuationSwitch) error {
+	if run == nil || run.client == nil || run.lease == nil || run.input == nil ||
+		c.Handoff.Phase != continuationCompleted || c.Manifest.PendingHandoffID != "" ||
+		c.Manifest.ActiveSegmentID != c.Handoff.TargetSegmentID {
+		return errContinuationSourceBusy
+	}
+	end, err := run.beginActivity()
+	if err != nil {
+		return err
+	}
+	defer end()
+	run.lease.mu.Lock()
+	defer run.lease.mu.Unlock()
+	// Verify the durable completion rather than trusting the caller's copy.
+	run.store.continuationMu.Lock()
+	defer run.store.continuationMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	metadata, err := run.store.lockContinuationMetadata(ctx, c.Manifest.SessionID)
+	if err != nil {
+		return err
+	}
+	defer metadata.Close()
+	root, err := run.store.continuationRoot(false)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	manifest, err := readContinuationManifest(root, c.Manifest.SessionID)
+	if err != nil {
+		return err
+	}
+	handoff, err := readContinuationHandoff(root, c.Manifest.SessionID, c.Handoff.ID)
+	if err != nil {
+		return err
+	}
+	stored := continuationSwitch{Manifest: manifest, Handoff: handoff}
+	if stored.token() != c.token() || handoff.Phase != continuationCompleted ||
+		manifest.PendingHandoffID != "" || manifest.ActiveSegmentID != handoff.TargetSegmentID {
+		return errContinuationConflict
+	}
+	if err := run.lease.validate(run.store, stored); err != nil {
+		return err
+	}
+	matched := false
+	for _, segment := range manifest.Segments {
+		matched = matched || segment.ID == handoff.TargetSegmentID && segment.Binding == run.binding
+	}
+	if !matched {
+		return errContinuationConflict
+	}
+	client := run.client
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	p := client.continuationPrompt
+	if p == nil || !p.verified || p.owner != run.input || len(client.pending) != 0 ||
+		client.checkContinuationPiPrompt(p, false) != nil {
+		return errContinuationSourceBusy
+	}
+	run.input.invalid = true
+	client.continuationPrompt, client.continuationSource = nil, nil
+	return nil
+}
+
 // Completion is a separate operation from receipt. The live sender retains its
 // input fence and writer even after this succeeds; no background-idle claim is
 // inferred from agent_end or a finished native transcript.

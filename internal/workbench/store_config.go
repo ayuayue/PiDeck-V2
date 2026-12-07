@@ -58,6 +58,7 @@ func (s *store) config() config {
 	c.Tabs = append([]string(nil), s.c.Tabs...)
 	c.Pinned = append([]string(nil), s.c.Pinned...)
 	c.FavModels = append([]string(nil), s.c.FavModels...)
+	c.ImageModels = append([]modelChoice(nil), s.c.ImageModels...)
 	c.ProviderOrder = append([]string(nil), s.c.ProviderOrder...)
 	c.DisabledPlugins = append([]string(nil), s.c.DisabledPlugins...)
 	c.Keybindings = make(map[string]string, len(s.c.Keybindings))

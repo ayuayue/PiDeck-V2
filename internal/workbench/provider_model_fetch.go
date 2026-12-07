@@ -239,7 +239,9 @@ func parseProviderModelList(data []byte, api string) ([]modelConfig, error) {
 		}
 		model := modelConfig{ID: id, Name: name}
 		model.ContextWindow = firstInt(object, "contextWindow", "context_window", "contextLength", "context_length", "inputTokenLimit")
+		model.contextWindowSet = model.ContextWindow > 0
 		model.MaxTokens = firstInt(object, "maxTokens", "max_tokens", "maxOutputTokens", "max_output_tokens", "outputTokenLimit")
+		model.maxTokensSet = model.MaxTokens > 0
 		model.Reasoning, model.reasoningSet = object["reasoning"].(bool)
 		model.ThinkingLevelMap, _ = object["thinkingLevelMap"].(map[string]any)
 		if !validThinkingLevelMap(model.ThinkingLevelMap) {

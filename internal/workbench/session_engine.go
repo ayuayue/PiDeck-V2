@@ -462,7 +462,8 @@ func (a *app) failSession(s *session, why string) {
 // onPiExit handles a process that ended; nil means it was asked to stop.
 func (a *app) onPiExit(s *session, generation uint64, err error) {
 	a.cx.Post(func() {
-		if s.piGeneration.Load() != generation {
+		s, generation := continuationPiOwner(s, generation)
+		if s == nil || s.piGeneration.Load() != generation {
 			return
 		}
 		if s.engine == nil {

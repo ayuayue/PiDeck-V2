@@ -54,8 +54,8 @@ func TestProviderModelsCompleteCapabilitiesWhenSaved(t *testing.T) {
 				if first.Origin.Y != second.Origin.Y || second.Origin.X <= first.Origin.X {
 					t.Errorf("fetched models did not use horizontal cards: first=%+v second=%+v", first, second)
 				}
-				if got := screen.Find("id:provider-model-thinking-known-reasoner").Text; !strings.Contains(got, "xhigh") || strings.Contains(got, "minimal") {
-					t.Errorf("remote preview did not use completed thinking levels: %q", got)
+				if got := screen.Find("id:provider-model-thinking-known-reasoner").Text; strings.Contains(got, "xhigh") || !strings.Contains(got, "minimal") {
+					t.Errorf("remote preview copied another provider's thinking mapping: %q", got)
 				}
 				screen.Press("id:provider-fetched-model-fixture-known-reasoner")
 				shot(screen, "providers/fetched-capability-cards")
@@ -84,10 +84,10 @@ func TestProviderModelsCompleteCapabilitiesWhenSaved(t *testing.T) {
 			}
 			got := cfg.Models[1]
 			if source == "manual-override" {
-				if got.Name != "My reasoner" || got.ContextWindow != 16000 || got.MaxTokens != 16000 || got.Reasoning || got.Images || got.ThinkingLevelMap != nil {
+				if got.Name != "My reasoner" || got.ContextWindow != 16000 || got.MaxTokens != 32000 || got.Reasoning || got.Images || got.ThinkingLevelMap != nil {
 					t.Fatalf("save overwrote explicit form values: %+v", got)
 				}
-			} else if got.Name != "Known Reasoner" || got.ContextWindow != 200000 || got.MaxTokens != 32000 || !got.Reasoning || !got.Images || got.ThinkingLevelMap["xhigh"] != "extra" {
+			} else if got.Name != "" || got.ContextWindow != 200000 || got.MaxTokens != 32000 || !got.Reasoning || !got.Images || got.ThinkingLevelMap != nil {
 				t.Fatalf("save lost completed capabilities: %+v", got)
 			}
 		})

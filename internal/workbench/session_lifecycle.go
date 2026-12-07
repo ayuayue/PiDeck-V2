@@ -20,14 +20,14 @@ func (s *session) canControlAgent() bool {
 		return false
 	}
 	s.status.Get()
-	return s.orchestrationID == "" && !s.nativeHistoryOnly() && !s.deleting && !s.agentStopping && !s.retryPending() && !s.historyLoading
+	return s.orchestrationID == "" && (!s.nativeHistoryOnly() || s.continuationLive != nil) && !s.deleting && !s.agentStopping && !s.retryPending() && !s.historyLoading
 }
 
 func (s *session) hasAgent() bool {
 	if s == nil {
 		return false
 	}
-	return s.readySig.Get() || s.status.Get() == statusStarting || s.starting || s.warmPi != nil
+	return s.continuationLive != nil || s.readySig.Get() || s.status.Get() == statusStarting || s.starting || s.warmPi != nil
 }
 
 func (a *app) askRestartAgent(s *session) {
@@ -73,6 +73,7 @@ func (a *app) closeAgent(s *session) {
 }
 
 func (a *app) stopSessionAgent(s *session, restart bool) {
+	a.stopRetainedContinuation(s)
 	s.cancelPrewarm()
 	s.prewarming = false
 	a.logEvent("info", "session", s.ID, "停止会话进程 · restart=%t", restart)
@@ -117,14 +118,21 @@ func (a *app) stopSessionAgent(s *session, restart bool) {
 			}
 		}()
 	}
+	// Capture cancelled partial output before joining the journal chain and
+	// releasing the group's native writer.
+	a.saveContinuationTurns(s)
+	stopped = a.continuationStopped(s, stopped)
 	s.readySig.Set(false)
 	s.agentStopped = stopped
 	s.notice.Set("")
 	s.status.Set(statusWaiting)
+	live := s.continuationLive
 	go func() {
 		<-stopped
 		a.logEvent("info", "session", s.ID, "会话进程已停止")
 		a.cx.Post(func() {
+			a.retireContinuationOwners(s, live)
+			s.continuationLive = nil
 			s.agentStopping = false
 			s.agentStopped = nil
 			s.status.Set(statusIdle)
@@ -186,6 +194,11 @@ func (s *session) canReloadSession() bool {
 // ACP has no read-messages RPC: its bounded local archive is the projection.
 func (a *app) reloadSession(s *session) {
 	if !s.canReloadSession() {
+		return
+	}
+	if s.continuation != nil {
+		s.loaded.Set(false)
+		a.loadContinuationHistory(s)
 		return
 	}
 	a.logEvent("info", "session", s.ID, "重新读取会话：开始")

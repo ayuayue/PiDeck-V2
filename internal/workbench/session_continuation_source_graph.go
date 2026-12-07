@@ -28,7 +28,7 @@ type continuationSourceReservation struct {
 }
 
 func (s *session) continuationInputHeld() bool {
-	return s != nil && s.continuationSource != nil
+	return s != nil && (s.continuationSource != nil || s.continuationLive != nil && s.continuationLive.busy)
 }
 
 func (a *app) reserveContinuationSource(s *session, generation uint64) (*continuationSourceReservation, error) {

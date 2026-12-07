@@ -312,9 +312,6 @@ func validateModelNumbers(context, max, in, out, read, write string) error {
 			}
 		}
 	}
-	if context != "" && max != "" && modelCount(max) > modelCount(context) {
-		return errors.New(apptext.T("最大输出不能超过上下文窗口。"))
-	}
 	for _, value := range []string{in, out, read, write} {
 		if strings.TrimSpace(value) != "" {
 			n, err := strconv.ParseFloat(strings.TrimSpace(value), 64)

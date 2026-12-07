@@ -14,6 +14,7 @@ import (
 // A listener belongs to one pi process. It is never mounted on the LAN
 // service. The token and current project trust both gate each request.
 func (a *app) startPrivateTools(s *session, server *mcp.Server, enabled func() bool) (url, token string, stop func(), err error) {
+	piGeneration := s.piGeneration.Load()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return "", "", nil, err
@@ -31,7 +32,7 @@ func (a *app) startPrivateTools(s *session, server *mcp.Server, enabled func() b
 			allowed := false
 			if !a.withUI(func() {
 				ws := a.workspaceFor(s.Target, s.WS)
-				allowed = a.byID[s.ID] == s && !s.deleting && enabled() && ws != nil && a.projectTrusted(ws)
+				allowed = a.byID[s.ID] == s && s.piGeneration.Load() == piGeneration && !s.deleting && enabled() && ws != nil && a.projectTrusted(ws)
 			}) || !allowed {
 				http.Error(w, "project tools are not enabled", http.StatusForbidden)
 				return

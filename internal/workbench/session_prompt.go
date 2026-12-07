@@ -42,7 +42,13 @@ func (a *app) planRequest(text string) string {
 
 // submitTurn starts a turn and returns its ID, or an empty ID if no turn started.
 func (a *app) submitTurn(s *session, text string, images []remotewire.Image, plan bool) string {
-	if s == nil || s.continuationInputHeld() || s.nativeHistoryOnly() || (s.orchestrationID != "" && !s.orchestrationPrompt) || s.deleting || s.agentStopping || s.historyLoading || s.resourcesReloading() || s.busyNow() || a.byID[s.ID] != s {
+	if s == nil || s.continuationParent != nil || s.continuationInputHeld() || (s.orchestrationID != "" && !s.orchestrationPrompt) || s.deleting || s.agentStopping || s.historyLoading || s.resourcesReloading() || s.busyNow() || a.byID[s.ID] != s {
+		return ""
+	}
+	if s.continuationNext != nil {
+		return a.submitContinuationSwitch(s, text, images, plan)
+	}
+	if s.nativeHistoryOnly() {
 		return ""
 	}
 	if ws := a.workspaceFor(s.Target, s.WS); ws != nil && !a.projectTrusted(ws) {
@@ -276,6 +282,10 @@ func (a *app) finishTurn(s *session, turnID string, status chat.Status, errText 
 // stop aborts the run and clears anything queued behind it.
 func (a *app) stop(s *session) {
 	if s == nil {
+		return
+	}
+	if s.continuationLive != nil && s.continuationLive.busy {
+		s.continuationLive.cancel()
 		return
 	}
 	// A goal the user stops waits for them: it is not the agent failing.

@@ -221,18 +221,6 @@ func (a *app) imageDialog() core.Node {
 func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
-		var sizeChoices []choice[string]
-		kolors := false
-		if isSiliconFlow(providerConfig{BaseURL: providerBaseURL(providers, a.imageProvider.Get())}) && strings.EqualFold(a.imageModel.Get(), "Kwai-Kolors/Kolors") {
-			kolors = true
-		}
-		sizes := []string{"1024x1024", "1024x1536", "1536x1024"}
-		if kolors {
-			sizes = []string{"1024x1024", "960x1280", "768x1024", "720x1440", "720x1280"}
-		}
-		for _, s := range sizes {
-			sizeChoices = append(sizeChoices, choice[string]{Value: s, Label: s})
-		}
 		busy := a.imageBusy.Get()
 		results := a.imageResults.Get()
 		sel := a.imageSelected.Get()
@@ -245,7 +233,7 @@ func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.N
 					list, _ := providers.Get()
 					model := ""
 					if cfg := providerFor(list, id, false); cfg != nil {
-						model = defaultImageModel(*cfg)
+						model = preferredImageModel(a.cfg, *cfg)
 					}
 					a.imageModel.Set(model)
 					a.saveImageChoice(id, model, a.imageSize.GetUntracked())
@@ -263,8 +251,7 @@ func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.N
 			return ui.Button{Text: apptext.T("添加供应商"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "image-add-provider",
 				OnPress: func() {
 					a.imageOpen.Set(false)
-					a.openSettingsPane()
-					a.openSettingsSection("models")
+					a.openImageModelSettings()
 				}}
 		}))
 		body = append(body,
@@ -294,28 +281,45 @@ func (a *app) imageDialogBody(providers *core.Resource[[]providerConfig]) core.N
 			core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
 				ui.Text(apptext.T("图片模型"), 10.5, ui.Medium, colors.Muted),
 				core.View{Style: core.Style{Direction: core.Row, Gap: 6}, Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-						core.Input{Value: a.imageModel.Get, OnChange: func(v string) {
+					core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{a.modelSettingsSelect(cx, modelSettingsPicker{
+						id: "image-model", label: apptext.T("图片模型"), placeholder: apptext.T("选择生图模型"),
+						search: apptext.T("搜索生图模型"), empty: apptext.T("此供应商还没有登记生图模型"), value: a.imageModel.Get,
+						items: func() []base.SelectItem {
+							a.settingsTick()
+							list, _ := providers.Get()
+							for _, p := range list {
+								if p.ID == a.imageProvider.Get() {
+									return registeredImageModelItemsForProvider(a.cfg, p, a.imageModel.Get())
+								}
+							}
+							return registeredImageModelItems(a.cfg, a.imageProvider.Get())
+						},
+						onChange: func(v string) {
 							a.imageModel.Set(v)
 							a.saveImageChoice(a.imageProvider.GetUntracked(), v, a.imageSize.GetUntracked())
-						}, Placeholder: "Kwai-Kolors/Kolors / gpt-image-1",
-							Label: apptext.T("图片模型"), TestID: "image-model",
-							Style: core.Style{Height: core.Pt(32), Padding: core.Symmetric(0, 9), FontSize: 12, FontFamily: viewkit.MonoFont(), Color: colors.Text(),
-								Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: 7}},
+						},
+					})}},
+					ui.Button{Text: apptext.T("管理…"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "image-generate-models", OnPress: func() {
+						a.imageOpen.Set(false)
+						a.openImageModelSettings()
 					}},
-					ui.Button{Text: apptext.T("管理…"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "image-generate-models",
-						OnPress: func() {
-							a.imageOpen.Set(false)
-							a.openSettingsPane()
-							a.openSettingsSection("models")
-						}},
 				}},
 			}},
 			core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
 				ui.Text(apptext.T("尺寸"), 10.5, ui.Medium, colors.Muted),
-				choiceChips(sizeChoices, func() string { return a.imageSize.Get() }, func(v string) {
-					a.imageSize.Set(v)
-					a.saveImageChoice(a.imageProvider.GetUntracked(), a.imageModel.GetUntracked(), v)
+				core.Dynamic(func(cx *core.Scope) core.Node {
+					var choices []choice[string]
+					sizes := []string{"1024x1024", "1024x1536", "1536x1024"}
+					if isSiliconFlow(providerConfig{BaseURL: providerBaseURL(providers, a.imageProvider.Get())}) && strings.EqualFold(a.imageModel.Get(), "Kwai-Kolors/Kolors") {
+						sizes = []string{"1024x1024", "960x1280", "768x1024", "720x1440", "720x1280"}
+					}
+					for _, size := range sizes {
+						choices = append(choices, choice[string]{Value: size, Label: size})
+					}
+					return choiceChips(choices, a.imageSize.Get, func(v string) {
+						a.imageSize.Set(v)
+						a.saveImageChoice(a.imageProvider.GetUntracked(), a.imageModel.GetUntracked(), v)
+					})
 				}),
 			}},
 			core.View{Style: core.Style{Gap: 4}, Children: []core.Node{

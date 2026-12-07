@@ -18,6 +18,9 @@ func (a *app) chooseSessionAgent(source *session, preset *acpPreset) *session {
 	if preset != nil {
 		id, backend = preset.ID, "acp"
 	}
+	if a.selectContinuationBackend(source, backend, preset) {
+		return source
+	}
 	if id == source.acpPreset && backend == backendOf(source) {
 		source.backendOpen.Set(false)
 		return source

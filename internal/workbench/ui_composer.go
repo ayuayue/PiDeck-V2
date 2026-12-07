@@ -14,6 +14,7 @@ import (
 	"example.com/pideck/internal/apptext"
 	"example.com/pideck/internal/viewkit"
 	"example.com/pideck/internal/viewkit/brands"
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -127,8 +128,8 @@ func composerDivider(cx *core.Scope) core.Node {
 	return core.View{Style: core.Style{Height: core.Pt(1), Margin: core.Symmetric(4, 0)}, StyleFunc: ui.Filled(ui.ColorsOf(cx).Line)}
 }
 
-// composerBackendPicker changes empty sessions in place and hands off an
-// existing conversation through a linked session.
+// composerBackendPicker stages a local pi/Codex continuation when supported;
+// other existing conversations keep their linked-session handoff.
 func (a *app) composerBackendPicker(s *session) core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
 		codexReady := core.NewResource(cx, func() (struct{}, bool) {
@@ -141,12 +142,19 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 			s.uiSeq.Get()
 			return s.backendOpen.Get() || backendOf(s) == "acp"
 		})
+		selected := func() (string, string) {
+			if s.continuationNext != nil {
+				return s.continuationNext.backend, s.continuationNext.preset
+			}
+			return backendOf(s), s.acpPreset
+		}
 		label := func() string {
-			if backendOf(s) == "acp" {
-				if s.acpPreset == codexNativeID {
+			backend, preset := selected()
+			if backend == "acp" {
+				if preset == codexNativeID {
 					return nativeCodexPreset().Name
 				}
-				if p := acpPresetChoice(choices, s.acpPreset); p != nil {
+				if p := acpPresetChoice(choices, preset); p != nil {
 					return p.Name
 				}
 				return "ACP"
@@ -177,9 +185,9 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 				}
 				return apptext.T("后端 · %s（点一下换）", label())
 			}, composerChip{Mark: func(cx *core.Scope) core.Node {
-				preset := ""
-				if backendOf(s) == "acp" {
-					preset = s.acpPreset
+				backend, preset := selected()
+				if backend != "acp" {
+					preset = ""
 				}
 				return mark(cx, preset, 14)
 			}, Label: label, Name: nativeCodexPreset().Name, Caret: true, Disabled: blocked, TestID: "backend-picker", OnPress: func() {
@@ -191,14 +199,15 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 		picker := a.popoverCard(s.backendOpen, core.PlaceTop, core.AlignStart, 268, trigger, func(cx *core.Scope) core.Node {
 			locked := a.backendLocked(s)
 			disabled := blocked()
+			backend, presetID := selected()
 			rows := []core.Node{
 				composerPanelTitle(cx, apptext.T("后端")),
-				composerRow(cx, lucide.Terminal, "pi", apptext.T("本机 pi 会话"), backendOf(s) != "acp", disabled, func() { a.chooseSessionAgent(s, nil) }),
+				composerRow(cx, lucide.Terminal, "pi", apptext.T("本机 pi 会话"), backend != "acp", disabled, func() { a.chooseSessionAgent(s, nil) }),
 			}
 			ready, _ := codexReady.Get()
 			if !s.Target.remote() && !codexReady.Loading() && ready {
 				native := nativeCodexPreset()
-				checked := s.acpPreset == native.ID
+				checked := backend == "acp" && presetID == native.ID
 				nativeRow := composerRow(cx, nil, native.Name, "", checked, disabled, func() { a.chooseSessionAgent(s, &native) })
 				nativeRow.Children = append([]core.Node{mark(cx, native.ID, 15)}, nativeRow.Children...)
 				rows = append(rows, nativeRow)
@@ -211,7 +220,7 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 			for _, p := range acpPresetOptions(choices) {
 				preset := p
 				row := composerRow(cx, nil, preset.Name, strings.TrimSpace(preset.Command+" "+strings.Join(preset.Args, " ")),
-					backendOf(s) == "acp" && s.acpPreset == preset.ID, disabled, func() {
+					backend == "acp" && presetID == preset.ID, disabled, func() {
 						a.chooseSessionAgent(s, &preset)
 					})
 				row.Children = append([]core.Node{mark(cx, preset.ID, 15)}, row.Children...)
@@ -222,6 +231,9 @@ func (a *app) composerBackendPicker(s *session) core.Node {
 			note := apptext.T("发出第一条消息前可以换后端。")
 			if locked {
 				note = apptext.T("切换会打开关联会话，并将最近对话放入草稿。")
+				if a.canContinueAcrossBackends(s) {
+					note = apptext.T("pi / Codex 的下一条消息将在当前聊天续接；其他 Agent 会打开关联会话。")
+				}
 			}
 			rows = append(rows, core.Text{Content: note, MaxLines: 2,
 				Style: core.Style{FontSize: 10.5, LineHeight: 15, Padding: core.Symmetric(2, 8)}, StyleFunc: ui.Colored(ui.ColorsOf(cx).Faint)})
@@ -389,10 +401,8 @@ func (a *app) effortPicker(s *session) core.Node {
 	})
 }
 
-// composerImageOptions is picture mode's settings: the provider, the model
-// name and the size. The values live in signals, so typing a model name
-// never rebuilds the field it is typed into. A worker reads models.json
-// when the options mount and each time the menu opens or closes.
+// composerImageOptions keeps the selected image model separate from chat
+// models and refreshes configured connections on a worker when opened.
 func (a *app) composerImageOptions(s *session) core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
 		providers := providerChoices(cx, func() bool { s.imageOpen2.Get(); return true })
@@ -441,17 +451,18 @@ func (a *app) composerImageMenu(s *session, providers *core.Resource[[]providerC
 		// The provider rows sit in their own node: the list arriving does not
 		// rebuild the model field below.
 		providerRows := core.Dynamic(func(cx *core.Scope) core.Node {
+			a.settingsTick()
 			list, _ := providers.Get()
 			var rows []core.Node
 			for _, cfg := range list {
 				p := cfg
 				rows = append(rows, composerRow(cx, nil, p.ID, shortPath(p.BaseURL, 44), p.ID == provider(), false, func() {
 					if p.ID != provider() || strings.TrimSpace(a.imageModel.GetUntracked()) == "" {
-						model := defaultImageModel(p)
+						model := preferredImageModel(a.cfg, p)
+						a.imageProvider.Set(p.ID)
 						a.imageModel.Set(model)
 						a.saveImageChoice(p.ID, model, a.imageSize.GetUntracked())
 					}
-					a.imageProvider.Set(p.ID)
 				}))
 			}
 			switch {
@@ -466,21 +477,22 @@ func (a *app) composerImageMenu(s *session, providers *core.Resource[[]providerC
 		})
 		rows := []core.Node{composerPanelTitle(cx, apptext.T("供应商")), providerRows}
 		rows = append(rows, composerDivider(cx), composerPanelTitle(cx, apptext.T("模型")))
-		rows = append(rows, core.View{StyleFunc: func() core.Style {
-			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Height: core.Pt(30), Padding: core.Symmetric(0, 8),
-				CornerRadius: 6, BorderWidth: 1, BorderColor: colors.FieldBorder(), Background: colors.Field()}
-		}, Children: []core.Node{
-			core.Input{Value: a.imageModel.Get,
-				OnChange: func(v string) {
-					a.imageModel.Set(v)
-					a.saveImageChoice(provider(), v, a.imageSize.GetUntracked())
-				},
-				Placeholder: "gpt-image-1", Label: apptext.T("生图模型"), TestID: "image-model",
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12},
-				StyleFunc: func() core.Style {
-					return core.Style{Color: colors.Text(), PlaceholderColor: colors.Faint(), CaretColor: colors.Text(),
-						SelectionColor: colors.Now().Selection}
-				}},
+		rows = append(rows, a.modelSettingsSelect(cx, modelSettingsPicker{id: "image-model", label: apptext.T("生图模型"), placeholder: apptext.T("选择生图模型"), search: apptext.T("搜索生图模型"), empty: apptext.T("此供应商还没有登记生图模型"), value: a.imageModel.Get, disabled: func() bool { return provider() == "" }, items: func() []base.SelectItem {
+			a.settingsTick()
+			list, _ := providers.Get()
+			for _, p := range list {
+				if p.ID == provider() {
+					return registeredImageModelItemsForProvider(a.cfg, p, a.imageModel.Get())
+				}
+			}
+			return registeredImageModelItems(a.cfg, provider())
+		}, onChange: func(v string) {
+			a.imageModel.Set(v)
+			a.saveImageChoice(provider(), v, a.imageSize.GetUntracked())
+		}}))
+		rows = append(rows, ui.Button{Text: apptext.T("管理生图模型"), Variant: ui.ButtonSecondary, Size: ui.SizeSmall, TestID: "image-options-models", OnPress: func() {
+			s.imageOpen2.Set(false)
+			a.openImageModelSettings()
 		}})
 		rows = append(rows, composerPanelTitle(cx, apptext.T("尺寸")))
 		for _, size := range []string{"1024x1024", "1024x1536", "1536x1024", "512x512"} {
@@ -507,19 +519,22 @@ func (a *app) saveImageChoice(provider, model, size string) {
 		a.cfg.ImageSize = size
 	}
 	if a.st != nil {
-		a.st.edit(func(c *config) {
+		a.st.change(func(c *config) {
 			c.ImageProvider, c.ImageModel = provider, model
 			if strings.TrimSpace(size) != "" {
 				c.ImageSize = size
 			}
 		})
+		a.saveConfigAsync()
 	}
+	a.bumpSettings()
 }
 
 func (a *app) saveImageCount(count int) {
 	a.cfg.ImageCount = count
 	if a.st != nil {
-		a.st.edit(func(c *config) { c.ImageCount = count })
+		a.st.change(func(c *config) { c.ImageCount = count })
+		a.saveConfigAsync()
 	}
 }
 

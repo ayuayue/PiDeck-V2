@@ -15,7 +15,7 @@ import (
 
 // configVersion is the shape of config.json this build writes. A file
 // from an older build is migrated on load and written back once.
-const configVersion = 10
+const configVersion = 11
 
 // chatWidthPtMin and chatWidthPtMax were the old chat width slider's
 // range in points; they convert a config written before percentages. The
@@ -138,6 +138,20 @@ func migrateConfig(c *config, raw []byte) bool {
 		c.Version = 10
 		changed = true
 	}
+	if c.Version < 11 {
+		// Preserve the previous image selection in the separate image catalog.
+		if c.ImageProvider != "" && c.ImageModel != "" {
+			found := false
+			for _, model := range c.ImageModels {
+				found = found || model.Provider == c.ImageProvider && model.ID == c.ImageModel
+			}
+			if !found {
+				c.ImageModels = append(c.ImageModels, modelChoice{Provider: c.ImageProvider, ID: c.ImageModel})
+			}
+		}
+		c.Version = 11
+		changed = true
+	}
 	return normalizeConfig(c) || changed
 }
 
@@ -243,6 +257,23 @@ func normalizeConfig(c *config) bool {
 		c.ImageCount = 0
 		changed = true
 	}
+	seenImageModel := make(map[string]bool)
+	imageModels := make([]modelChoice, 0, len(c.ImageModels))
+	for _, model := range c.ImageModels {
+		original := model
+		model.Provider, model.ID = strings.TrimSpace(model.Provider), strings.TrimSpace(model.ID)
+		if model != original {
+			changed = true
+		}
+		key := model.Provider + "\x00" + model.ID
+		if model.Provider == "" || model.ID == "" || seenImageModel[key] {
+			changed = true
+			continue
+		}
+		seenImageModel[key] = true
+		imageModels = append(imageModels, model)
+	}
+	c.ImageModels = imageModels
 	for id, spec := range c.Balances {
 		spec.URL = strings.TrimSpace(spec.URL)
 		spec.Path = strings.TrimSpace(spec.Path)

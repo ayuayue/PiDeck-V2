@@ -139,9 +139,16 @@ func readCatalogProviders() []providerConfig {
 			mc.ID, _ = m["id"].(string)
 			mc.Name, _ = m["name"].(string)
 			mc.ContextWindow = intField(m["contextWindow"])
+			mc.contextWindowSet = mc.ContextWindow > 0
 			mc.MaxTokens = intField(m["maxTokens"])
-			mc.Reasoning, _ = m["reasoning"].(bool)
-			mc.Images = inputHasImage(m["input"])
+			mc.maxTokensSet = mc.MaxTokens > 0
+			if _, exists := m["reasoning"]; exists {
+				mc.Reasoning, mc.reasoningSet = m["reasoning"].(bool)
+			}
+			if input, ok := m["input"].([]any); ok {
+				mc.Images = inputHasImage(input)
+				mc.imagesSet = true
+			}
 			mc.ThinkingLevelMap, _ = m["thinkingLevelMap"].(map[string]any)
 			mc.Cost = readModelCost(m["cost"])
 			mc.Compat = readCompat(m["compat"], compatFlags)

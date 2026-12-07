@@ -96,6 +96,10 @@ func (a *app) copyText(text, what string) {
 // touch moves a session to the top of its folder and notes the time.
 func (a *app) touch(s *session) {
 	s.updated.Set(a.cx.Now())
+	if s.continuationParent != nil {
+		a.touch(s.continuationParent)
+		return
+	}
 	ws := a.workspaceFor(s.Target, s.WS)
 	if ws == nil {
 		return

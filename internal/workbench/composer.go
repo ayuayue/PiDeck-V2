@@ -417,9 +417,10 @@ func (a *app) sendDraft(s *session, behavior string) {
 		a.steer(s, text, images)
 		return
 	}
-	s.draft.Set("")
-	s.images.Set(nil)
-	a.submit(s, text, images)
+	if a.submitTurn(s, text, images, modeOn(s, modePlan)) != "" {
+		s.draft.Set("")
+		s.images.Set(nil)
+	}
 }
 
 // submit starts a turn and asks pi to answer it, as the mode says.

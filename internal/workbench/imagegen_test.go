@@ -168,6 +168,9 @@ func TestImageDialog(t *testing.T) {
 	}))
 	defer srv.Close()
 	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"imageModels":[{"provider":"acme","id":"img-1"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	workspace := editorWorkspace(t)
 	cfgDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(workspace, "note.txt"), []byte("hello"), 0o644); err != nil {
@@ -187,7 +190,8 @@ func TestImageDialog(t *testing.T) {
 	app.Press("role:option 生成图片…")
 	app.WaitFor("id:image-dialog", 5*time.Second)
 	app.Type("id:image-prompt", "一只在窗台看雨的猫")
-	app.Type("id:image-model", "img-1")
+	app.Press("id:image-model")
+	app.Press("id:image-model-0")
 	app.Press("id:image-count-2")
 	for i := 0; i < 4 && len(app.Query("id:image-thumb-1")) == 0; i++ {
 		if len(app.Query("id:image-generate")) > 0 && app.Enabled("id:image-generate") {
@@ -273,6 +277,9 @@ func TestImageEditDialog(t *testing.T) {
 	}))
 	defer srv.Close()
 	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"imageModels":[{"provider":"acme","id":"img-1"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	workspace := editorWorkspace(t)
 	cfgDir := t.TempDir()
 	png, err := base64.StdEncoding.DecodeString(tinyPNG)
@@ -299,7 +306,8 @@ func TestImageEditDialog(t *testing.T) {
 	app.Press("role:option 生成图片…")
 	app.WaitFor("id:image-dialog", 5*time.Second)
 	app.Type("id:image-prompt", "给它戴一顶帽子")
-	app.Type("id:image-model", "img-1")
+	app.Press("id:image-model")
+	app.Press("id:image-model-0")
 	typeAll(t, app, "id:image-ref", photo)
 	app.Press("id:image-generate")
 	app.WaitFor("id:image-thumb-0", 15*time.Second)

@@ -21,18 +21,21 @@ func (a *app) settingsModels() core.Node {
 	h := a.providerManagerState()
 	return core.View{Style: ui.FillRest.Merge(core.Style{Gap: 10}), Children: []core.Node{
 		ui.Tabs[string]{Variant: ui.TabsUnderline, Size: ui.SizeSmall, Label: apptext.T("模型与供应商"), TestID: "models-settings-tabs", Value: h.page.Get, OnChange: a.selectModelSettingsPage, Options: []ui.Option[string]{
-			{Value: "providers", Label: apptext.T("供应商与模型"), TestID: "models-tab-providers"}, {Value: "tools", Label: apptext.T("默认与工具模型"), TestID: "models-tab-tools"}, {Value: "usage", Label: apptext.T("用量总览"), TestID: "models-tab-usage"}, {Value: "accounts", Label: apptext.T("账户与目录"), TestID: "models-tab-accounts"},
+			{Value: "providers", Label: apptext.T("供应商与模型"), TestID: "models-tab-providers"}, {Value: "tools", Label: apptext.T("默认与工具模型"), TestID: "models-tab-tools"}, {Value: "images", Label: apptext.T("生图模型"), TestID: "models-tab-images"}, {Value: "usage", Label: apptext.T("用量总览"), TestID: "models-tab-usage"}, {Value: "accounts", Label: apptext.T("账户与目录"), TestID: "models-tab-accounts"},
 		}},
 		core.Show{When: func() bool { return h.page.Get() == "providers" }, Then: func(cx *core.Scope) core.Node {
 			return a.providerWorkspace()
 		}},
-		core.Show{When: func() bool { return h.page.Get() == "tools" }, Then: func(cx *core.Scope) core.Node {
+		core.Show{When: func() bool { h.page.Get(); return h.page.Get() == "tools" }, Then: func(cx *core.Scope) core.Node {
 			return a.providerSettingsPage("settings-content", setGroup("新会话默认模型", core.Text{Content: apptext.T("用于新建 pi 会话；工具模型在下方单独指定。"), Style: core.Style{FontSize: 11, Padding: core.Edges{Bottom: 10}}, StyleFunc: ui.Colored(ui.ColorsOf(cx).Muted)}, a.defaultModelSettings()), a.favoriteModelSettings(), a.toolModelsGroup())
 		}},
-		core.Show{When: func() bool { return h.page.Get() == "usage" }, Then: func(cx *core.Scope) core.Node {
+		core.Show{When: func() bool { h.page.Get(); return h.page.Get() == "images" }, Then: func(cx *core.Scope) core.Node {
+			return a.imageModelsSettings()
+		}},
+		core.Show{When: func() bool { h.page.Get(); return h.page.Get() == "usage" }, Then: func(cx *core.Scope) core.Node {
 			return a.providerUsageOverview()
 		}},
-		core.Show{When: func() bool { return h.page.Get() == "accounts" }, Then: func(cx *core.Scope) core.Node {
+		core.Show{When: func() bool { h.page.Get(); return h.page.Get() == "accounts" }, Then: func(cx *core.Scope) core.Node {
 			colors := ui.ColorsOf(cx)
 			return a.providerSettingsPage("settings-content",
 				ui.Text(apptext.T("账户与模型目录"), viewkit.PanelTitleSize, ui.Semibold, colors.Text),

@@ -96,31 +96,31 @@ func applyModelEntry(entry map[string]any, m modelConfig) {
 	} else {
 		delete(entry, "maxTokens")
 	}
-	if m.Reasoning {
-		entry["reasoning"] = true
-	} else {
-		delete(entry, "reasoning")
+	if m.Reasoning || m.reasoningSet {
+		entry["reasoning"] = m.Reasoning
 	}
 	if m.ThinkingLevelMap != nil && validThinkingLevelMap(m.ThinkingLevelMap) {
 		entry["thinkingLevelMap"] = cloneAdvancedMap(m.ThinkingLevelMap)
 	}
-	input, _ := entry["input"].([]any)
-	kept := make([]any, 0, len(input)+1)
-	for _, value := range input {
-		if value != "image" {
-			kept = append(kept, value)
+	if m.Images || m.imagesSet {
+		input, _ := entry["input"].([]any)
+		kept := make([]any, 0, len(input)+1)
+		for _, value := range input {
+			if value != "image" {
+				kept = append(kept, value)
+			}
 		}
-	}
-	if len(kept) == 0 && m.Images {
-		kept = append(kept, "text")
-	}
-	if m.Images {
-		kept = append(kept, "image")
-	}
-	if len(kept) > 0 && (m.Images || len(kept) > 1 || kept[0] != "text") {
-		entry["input"] = kept
-	} else {
-		delete(entry, "input")
+		if len(kept) == 0 && m.Images {
+			kept = append(kept, "text")
+		}
+		if m.Images {
+			kept = append(kept, "image")
+		}
+		if len(kept) > 0 && (m.Images || m.imagesSet || len(kept) > 1 || kept[0] != "text") {
+			entry["input"] = kept
+		} else {
+			delete(entry, "input")
+		}
 	}
 	cost, _ := entry["cost"].(map[string]any)
 	if cost == nil {

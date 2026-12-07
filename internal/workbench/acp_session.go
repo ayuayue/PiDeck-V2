@@ -107,8 +107,9 @@ func (a *app) startACPEngine(s *session, generation uint64, presetID, savedID, c
 		update: func(u acpUpdate) {
 			a.recordACPUpdate(s.ID, u)
 			a.cx.Post(func() {
-				if s.acpGeneration == generation {
-					a.applyACPUpdate(s, u)
+				owner, _ := continuationACPOwner(s, generation)
+				if owner != nil && !owner.deleting && a.byID[owner.ID] == owner {
+					a.applyACPUpdate(owner, u)
 				}
 			})
 		},
@@ -268,6 +269,9 @@ func acpStartDetail(err error, c *acpClient) string {
 
 // onACPExit tidies a session whose agent process ended.
 func (a *app) onACPExit(s *session, generation uint64, err error) {
+	if s != nil {
+		s, generation = continuationACPOwner(s, generation)
+	}
 	if s == nil || s.acpGeneration != generation || s.acp == nil {
 		return
 	}
@@ -402,6 +406,7 @@ func (a *app) acpFinish(s *session, turnID, stop string, err error) {
 		s.status.Set(statusIdle)
 		s.notice.Set("")
 	}
+	a.saveContinuationTurns(s)
 	a.touch(s)
 	a.saveACPArchive(s)
 	switch {
@@ -689,58 +694,6 @@ func acpPermissionReplyOption(req acpPermission, reply string) (acpPermissionOpt
 		}
 	}
 	return acpPermissionOption{}, false
-}
-
-// askACPPermission turns an agent's permission request into the app's
-// select dialog and waits for the answer, on the agent's reader goroutine.
-func (a *app) askACPPermission(s *session, generation uint64, req acpPermission) string {
-	if len(req.Options) == 0 {
-		return ""
-	}
-	key := req.Title
-	if key == "" {
-		key = req.ToolID
-	}
-	if decision := s.acpPermissionFor(key); decision != "" {
-		if id := acpDecisionOption(req, decision); id != "" {
-			return id
-		}
-	}
-	answer := make(chan string, 1)
-	ask := acpPermissionAsk(req, fmt.Sprintf("acp-%d-%d", generation, req.ID),
-		firstNonEmpty(req.Title, apptext.T("工具调用")))
-	ask.ACPReply = func(name string) {
-		select {
-		case answer <- name:
-		default:
-		}
-	}
-	a.cx.Post(func() {
-		if s.acpGeneration != generation || s.acpTurnID == "" || (req.SessionID != "" && req.SessionID != s.acpSID) {
-			ask.ACPReply("")
-			return
-		}
-		ask.Title = apptext.T("工具权限：%s", acpPermissionName(s, req))
-		a.enqueueAsk(s, ask)
-	})
-	defer a.cx.Post(func() { a.dropAsk(s, ask) })
-	timer := time.NewTimer(2 * time.Minute)
-	defer timer.Stop()
-	select {
-	case name := <-answer:
-		if o, ok := acpPermissionReplyOption(req, name); ok {
-			if decision := acpOptionDecision(o.Kind); decision != "" {
-				s.acpRememberPermission(key, decision)
-				a.cx.Post(func() { a.saveACPArchive(s) })
-			}
-			return o.ID
-		}
-		return ""
-	case <-timer.C:
-		return ""
-	case <-req.Done:
-		return ""
-	}
 }
 
 // acpDecisionOption finds the option for a remembered decision.

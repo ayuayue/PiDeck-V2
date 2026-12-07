@@ -204,9 +204,11 @@ func (a *app) providerModelForm(cx *core.Scope) core.Node {
 		a.tokenDancePriceBadge(a.providerID.GetUntracked(), a.providerModelID.Get, "provider-model-form-price", true),
 		field("显示名称（可选）", "仅用于界面显示；留空时显示模型 ID。", "provider-model-name", a.providerModelName),
 		field("上下文窗口（tokens）", "模型一次能处理的总 token 数；留空沿用默认值。", "provider-model-context", a.providerModelContext),
-		field("最大输出（tokens）", "一次回复的最大 token 数；不能超过上下文窗口。", "provider-model-max", a.providerModelMax),
+		field("最大输出（tokens）", "一次回复的最大 token 数；留空表示未知。", "provider-model-max", a.providerModelMax),
 		ui.Checkbox{Text: apptext.T("支持推理 / 思考"), TestID: "provider-model-reasoning", Checked: a.providerModelReasoning.Get, OnChange: func(v bool) { a.providerModelReasoning.Set(v); h.modelReasoningEdited = true; h.modelDirty.Set(true) }},
+		ui.Text(apptext.T("修改复选框后保存明确值；不修改则保留未知状态。"), 11, ui.Regular, colors.Muted),
 		ui.Checkbox{Text: apptext.T("支持图片输入"), TestID: "provider-model-images", Checked: a.providerModelImages.Get, OnChange: func(v bool) { a.providerModelImages.Set(v); h.modelImagesEdited = true; h.modelDirty.Set(true) }},
+		ui.Text(apptext.T("修改复选框后保存明确值；不修改则保留未知状态。"), 11, ui.Regular, colors.Muted),
 		ui.Checkbox{Text: apptext.T("显示价格与兼容性选项"), TestID: "provider-model-advanced", Checked: advanced.Get, OnChange: advanced.Set},
 		core.Show{When: advanced.Get, Then: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Gap: 12}, Children: []core.Node{

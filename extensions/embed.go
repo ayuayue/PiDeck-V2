@@ -47,6 +47,9 @@ var TodoState []byte
 //go:embed pi-deck-runtime.ts
 var Runtime []byte
 
+//go:embed pi-deck-continuation.ts
+var Continuation []byte
+
 //go:embed pi-deck-model-options.ts
 var ModelOptions []byte
 

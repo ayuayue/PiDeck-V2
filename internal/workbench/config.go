@@ -189,6 +189,10 @@ type config struct {
 	ImageModel    string `json:"imageModel,omitempty"`
 	ImageSize     string `json:"imageSize,omitempty"`
 	ImageCount    int    `json:"imageCount,omitempty"`
+	// ImageModels is the app's independent catalog of models explicitly
+	// registered for image generation; ordinary model capabilities do not
+	// reliably describe image output.
+	ImageModels []modelChoice `json:"imageModels,omitempty"`
 	// VisionProvider and VisionModel remember the vision bridge's last
 	// choices.
 	VisionProvider string `json:"visionProvider,omitempty"`

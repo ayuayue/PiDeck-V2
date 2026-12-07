@@ -23,10 +23,11 @@ func (a *app) onPiUI(s *session, req uiRequest) {
 }
 
 func (a *app) onPiUIGeneration(s *session, generation uint64, req uiRequest) {
-	post := func(fn func()) {
+	post := func(fn func(*session)) {
 		a.cx.Post(func() {
-			if s.piGeneration.Load() == generation {
-				fn()
+			owner, _ := continuationPiOwner(s, generation)
+			if owner != nil && !owner.deleting && a.byID[owner.ID] == owner {
+				fn(owner)
 			}
 		})
 	}
@@ -38,9 +39,9 @@ func (a *app) onPiUIGeneration(s *session, generation uint64, req uiRequest) {
 		} else if req.NotifyType == "error" {
 			kind = ui.ToastError
 		}
-		post(func() { a.toast(kind, "pi 扩展", viewkit.FirstLine(req.Message, 120)) })
+		post(func(_ *session) { a.toast(kind, "pi 扩展", viewkit.FirstLine(req.Message, 120)) })
 	case "setStatus":
-		post(func() {
+		post(func(s *session) {
 			if req.StatusText == nil || *req.StatusText == "" {
 				delete(s.extStatus, req.StatusKey)
 			} else {
@@ -49,9 +50,9 @@ func (a *app) onPiUIGeneration(s *session, generation uint64, req uiRequest) {
 			a.refreshExtStatus(s)
 		})
 	case "set_editor_text":
-		post(func() { s.draft.Set(req.Text) })
+		post(func(s *session) { s.draft.Set(req.Text) })
 	case "setWidget":
-		post(func() {
+		post(func(s *session) {
 			if s.extWidgets == nil {
 				s.extWidgets = map[string][]string{}
 			}
@@ -68,7 +69,7 @@ func (a *app) onPiUIGeneration(s *session, generation uint64, req uiRequest) {
 	case "setTitle":
 		// The window has its own title.
 	case "select", "confirm", "input", "editor":
-		post(func() {
+		post(func(s *session) {
 			ask := askFromPi(req)
 			a.enqueueAsk(s, ask)
 			a.watchAsk(s, ask)
@@ -76,7 +77,7 @@ func (a *app) onPiUIGeneration(s *session, generation uint64, req uiRequest) {
 	default:
 		// A dialog method the window does not know: answer it so pi's
 		// extension never blocks on a response that will not come.
-		post(func() {
+		post(func(s *session) {
 			if s.engine != nil {
 				s.engine.uiResponse(req.ID, map[string]any{"cancelled": true})
 			}

@@ -160,8 +160,9 @@ type modelConfig struct {
 	ContextWindow int
 	MaxTokens     int
 	Reasoning     bool
-	// Presence flags keep explicit remote capability values during completion.
-	reasoningSet, imagesSet bool
+	// Presence flags distinguish explicitly known values from absent metadata.
+	contextWindowSet, maxTokensSet bool
+	reasoningSet, imagesSet        bool
 	// Images says the model takes image input; pi's input lists "text"
 	// and, when this is set, "image".
 	Images bool
@@ -233,9 +234,18 @@ func readProviderConfigs() []providerConfig {
 				mc.ID, _ = m["id"].(string)
 				mc.Name, _ = m["name"].(string)
 				mc.ContextWindow = intField(m["contextWindow"])
+				_, mc.contextWindowSet = m["contextWindow"]
+				mc.contextWindowSet = mc.contextWindowSet && mc.ContextWindow > 0
 				mc.MaxTokens = intField(m["maxTokens"])
-				mc.Reasoning, _ = m["reasoning"].(bool)
-				mc.Images = inputHasImage(m["input"])
+				_, mc.maxTokensSet = m["maxTokens"]
+				mc.maxTokensSet = mc.maxTokensSet && mc.MaxTokens > 0
+				if _, exists := m["reasoning"]; exists {
+					mc.Reasoning, mc.reasoningSet = m["reasoning"].(bool)
+				}
+				if input, ok := m["input"].([]any); ok {
+					mc.Images = inputHasImage(input)
+					mc.imagesSet = true
+				}
 				mc.ThinkingLevelMap, _ = m["thinkingLevelMap"].(map[string]any)
 				mc.Cost = readModelCost(m["cost"])
 				mc.Compat = readCompat(m["compat"], compatFlags)

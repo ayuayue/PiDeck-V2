@@ -256,9 +256,11 @@ func (a *app) publishProjectAgentHistory(ws *workspace, rows []nativeAgentSessio
 }
 
 func (s *session) nativeHistoryOnly() bool {
-	// Continuations stay read-only until the segment-aware sender owns
-	// startup, replay and delivery. The legacy sender must not write a segment.
-	return s.continuation != nil || s.continuationError != nil || s.nativeRef != nil && !s.nativeRef.resumable
+	// Only a live, committed segment may use ordinary input. Reopened or
+	// uncertain handoffs stay fenced until their native owner is restored.
+	return s.continuationError != nil || s.continuation != nil &&
+		(s.continuationLive == nil || s.continuation.PendingHandoffID != "" || !s.readySig.GetUntracked()) ||
+		s.nativeRef != nil && !s.nativeRef.resumable
 }
 
 // Native readers may address a conversation inside a database or directory.

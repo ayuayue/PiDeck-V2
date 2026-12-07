@@ -62,6 +62,9 @@ func (a *app) selectSession(s *session) {
 	if s == nil {
 		return
 	}
+	if s.continuationParent != nil {
+		s = s.continuationParent
+	}
 	if previous := a.active(); previous != nil && previous != s {
 		a.retireSessionPrewarm(previous)
 	}

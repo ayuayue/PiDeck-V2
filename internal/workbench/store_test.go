@@ -200,6 +200,31 @@ func TestConfigMigration(t *testing.T) {
 	}
 }
 
+func TestConfigMigrationKeepsImageModelInImageCatalog(t *testing.T) {
+	dir := t.TempDir()
+	body := `{"version":10,"imageProvider":"siliconflow","imageModel":"Kwai-Kolors/Kolors"}`
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := newStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := st.config()
+	if c.Version != configVersion || len(c.ImageModels) != 1 || c.ImageModels[0] != (modelChoice{Provider: "siliconflow", ID: "Kwai-Kolors/Kolors"}) {
+		t.Fatalf("migrated image config = version %d, models %+v", c.Version, c.ImageModels)
+	}
+	copy := st.config()
+	copy.ImageModels[0].ID = "mutated"
+	if got := st.config().ImageModels[0].ID; got != "Kwai-Kolors/Kolors" {
+		t.Fatalf("image model slice aliases store config: %q", got)
+	}
+	unclean := config{Version: configVersion, ImageModels: []modelChoice{{Provider: " fixture ", ID: " image-only "}}}
+	if !normalizeConfig(&unclean) || unclean.ImageModels[0] != (modelChoice{Provider: "fixture", ID: "image-only"}) {
+		t.Fatalf("image model normalization = %+v", unclean.ImageModels)
+	}
+}
+
 // TestConfigValidIsNotRewritten keeps a valid file exactly as it was.
 func TestConfigValidIsNotRewritten(t *testing.T) {
 	dir := t.TempDir()

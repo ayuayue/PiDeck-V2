@@ -7,32 +7,100 @@ import (
 	"testing"
 )
 
+func TestApplyModelEntryPreservesUnknownAndWritesExplicitFalse(t *testing.T) {
+	unknown := map[string]any{"id": "unknown", "extra": true, "input": []any{"text", "image"}}
+	applyModelEntry(unknown, modelConfig{ID: "unknown"})
+	if unknown["reasoning"] != nil || unknown["input"] == nil {
+		t.Fatalf("unknown fields should retain the original catalog entry: %#v", unknown)
+	}
+
+	confirmed := map[string]any{"id": "model", "input": []any{"text", "image"}}
+	applyModelEntry(confirmed, modelConfig{ID: "model", reasoningSet: true, imagesSet: true})
+	if v, ok := confirmed["reasoning"].(bool); !ok || v {
+		t.Fatalf("explicit reasoning=false was not persisted: %#v", confirmed)
+	}
+	input, ok := confirmed["input"].([]any)
+	if !ok || len(input) != 1 || input[0] != "text" {
+		t.Fatalf("explicit image-input=false was not persisted: %#v", confirmed)
+	}
+}
+
+func TestApplyModelEntryPreservesKnownTrueCapabilities(t *testing.T) {
+	got := modelConfig{ID: "model", Reasoning: true, Images: true}
+	completed := completeModelCapabilities("proxy", got, []providerConfig{{ID: "other", Models: []modelConfig{{ID: "model", reasoningSet: true, imagesSet: true}}}})
+	if !completed.Reasoning || !completed.Images || !completed.reasoningSet || !completed.imagesSet {
+		t.Fatalf("known true capabilities were overwritten: %+v", completed)
+	}
+}
+
 func TestCompleteModelCapabilitiesForCustomProvider(t *testing.T) {
-	known := modelConfig{ID: "reasoner-1", Name: "Reasoner", ContextWindow: 200000, MaxTokens: 32000, Reasoning: true, Images: true, ThinkingLevelMap: map[string]any{"xhigh": "extra", "minimal": nil}, Cost: modelCost{Input: 3}, Compat: map[string]bool{"supportsStore": true}}
+	known := modelConfig{ID: "reasoner-1", Name: "Reasoner", ContextWindow: 200000, MaxTokens: 32000, Reasoning: true, Images: true, ThinkingLevelMap: map[string]any{"xhigh": "extra", "minimal": nil}, Cost: modelCost{Input: 3}, Compat: map[string]bool{"supportsStore": true}, contextWindowSet: true, maxTokensSet: true, reasoningSet: true, imagesSet: true}
 	catalog := []providerConfig{{ID: "origin", Models: []modelConfig{known}}}
 	for _, id := range []string{"reasoner-1", "origin/reasoner-1"} {
 		t.Run(id, func(t *testing.T) {
 			got := completeModelCapabilities("my-proxy", modelConfig{ID: id}, catalog)
-			if got.ID != id || got.Name != known.Name || got.ContextWindow != known.ContextWindow || got.MaxTokens != known.MaxTokens || !got.Reasoning || !got.Images || !reflect.DeepEqual(got.ThinkingLevelMap, known.ThinkingLevelMap) {
+			if got.ID != id || got.Name != "" || got.ContextWindow != known.ContextWindow || got.MaxTokens != known.MaxTokens || !got.Reasoning || !got.Images || got.ThinkingLevelMap != nil {
 				t.Fatalf("missing custom-provider capabilities: %+v", got)
 			}
 			if got.Cost != (modelCost{}) || got.Compat != nil {
 				t.Fatalf("copied another provider's price or protocol flags: %+v", got)
 			}
-			got.ThinkingLevelMap["xhigh"] = "changed"
-			if known.ThinkingLevelMap["xhigh"] != "extra" {
-				t.Fatal("completion shares mutable thinking map with catalog")
-			}
 		})
 	}
 	got := completeModelCapabilities("origin", modelConfig{ID: known.ID}, catalog)
-	if got.Cost != known.Cost || !reflect.DeepEqual(got.Compat, known.Compat) {
+	if got.Name != known.Name || got.Cost != known.Cost || !reflect.DeepEqual(got.Compat, known.Compat) || !reflect.DeepEqual(got.ThinkingLevelMap, known.ThinkingLevelMap) {
 		t.Fatalf("same-provider defaults lost: %+v", got)
+	}
+	got.ThinkingLevelMap["xhigh"] = "changed"
+	if known.ThinkingLevelMap["xhigh"] != "extra" {
+		t.Fatal("completion shares mutable thinking map with catalog")
+	}
+}
+
+func TestCompleteModelCapabilitiesRejectsUnknownCrossProviderMetadata(t *testing.T) {
+	catalog := []providerConfig{
+		{ID: "a", Models: []modelConfig{{ID: "model"}}},
+		{ID: "b", Models: []modelConfig{{ID: "model"}}},
+	}
+	got := completeModelCapabilities("proxy", modelConfig{ID: "model"}, catalog)
+	if got.contextWindowSet || got.maxTokensSet || got.reasoningSet || got.imagesSet || got.ContextWindow != 0 || got.MaxTokens != 0 || got.Reasoning || got.Images {
+		t.Fatalf("unknown values became known defaults: %+v", got)
+	}
+
+	catalog[0].Models[0] = modelConfig{ID: "model", Reasoning: false, reasoningSet: true, Images: false, imagesSet: true, ContextWindow: 64000, contextWindowSet: true, MaxTokens: 8192, maxTokensSet: true}
+	catalog[1].Models[0] = modelConfig{ID: "model", Reasoning: false, reasoningSet: true, Images: false, imagesSet: true, ContextWindow: 64000, contextWindowSet: true, MaxTokens: 8192, maxTokensSet: true}
+	got = completeModelCapabilities("proxy", modelConfig{ID: "model"}, catalog)
+	if !got.reasoningSet || !got.imagesSet || !got.contextWindowSet || !got.maxTokensSet || got.Reasoning || got.Images || got.ContextWindow != 64000 || got.MaxTokens != 8192 {
+		t.Fatalf("identical, known cross-provider values did not complete: %+v", got)
+	}
+	catalog[1].Models[0].MaxTokens = 4096
+	got = completeModelCapabilities("proxy", modelConfig{ID: "model"}, catalog)
+	if got.maxTokensSet {
+		t.Fatalf("conflicting cross-provider max output was copied: %+v", got)
+	}
+}
+
+func TestCompleteModelCapabilitiesOnlyUsesValidImageAndOutputMetadata(t *testing.T) {
+	parsed, err := parseProviderModelList([]byte(`{"data":[{"id":"unknown-input","input":"text","maxTokens":"bad"},{"id":"known-input","input":["text"],"maxTokens":9000}]}`), "openai-completions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := make(map[string]modelConfig, len(parsed))
+	for _, model := range parsed {
+		byID[model.ID] = model
+	}
+	unknown, ok := byID["unknown-input"]
+	if !ok || unknown.imagesSet || unknown.maxTokensSet || unknown.Images || unknown.MaxTokens != 0 {
+		t.Fatalf("invalid metadata became a known capability: %+v", unknown)
+	}
+	known, ok := byID["known-input"]
+	if !ok || !known.imagesSet || known.Images || !known.maxTokensSet || known.MaxTokens != 9000 {
+		t.Fatalf("explicit metadata was not preserved: %+v", known)
 	}
 }
 
 func TestCompleteModelCapabilitiesPreservesExplicitValues(t *testing.T) {
-	catalog := []providerConfig{{ID: "origin", Models: []modelConfig{{ID: "reasoner", ContextWindow: 200000, MaxTokens: 64000, Reasoning: true, Images: true, ThinkingLevelMap: map[string]any{"max": "max"}}}}}
+	catalog := []providerConfig{{ID: "origin", Models: []modelConfig{{ID: "reasoner", ContextWindow: 200000, MaxTokens: 64000, Reasoning: true, Images: true, ThinkingLevelMap: map[string]any{"max": "max"}, contextWindowSet: true, maxTokensSet: true, reasoningSet: true, imagesSet: true}}}}
 	remote, err := parseProviderModelList([]byte(`{"data":[{"id":"reasoner","name":"My model","contextWindow":16000,"maxTokens":8000,"reasoning":false,"input":["text"]}]}`), "openai-completions")
 	if err != nil {
 		t.Fatal(err)
@@ -41,10 +109,10 @@ func TestCompleteModelCapabilitiesPreservesExplicitValues(t *testing.T) {
 	if got.Name != "My model" || got.ContextWindow != 16000 || got.MaxTokens != 8000 || got.Reasoning || got.Images || got.ThinkingLevelMap != nil {
 		t.Fatalf("overwrote explicit API capabilities: %+v", got)
 	}
-	manual := modelConfig{ID: "reasoner", Name: "Local name", ContextWindow: 12000, reasoningSet: true, imagesSet: true}
+	manual := modelConfig{ID: "reasoner", Name: "Local name", ContextWindow: 12000, contextWindowSet: true, reasoningSet: true, imagesSet: true}
 	got = completeModelCapabilities("proxy", manual, catalog)
-	if got.Name != manual.Name || got.ContextWindow != 12000 || got.MaxTokens != 12000 || got.Reasoning || got.Images {
-		t.Fatalf("overwrote explicit form values or produced invalid limits: %+v", got)
+	if got.Name != manual.Name || got.ContextWindow != 12000 || got.MaxTokens != 64000 || got.Reasoning || got.Images {
+		t.Fatalf("overwrote explicit form values or dropped known maximum output: %+v", got)
 	}
 	remote, err = parseProviderModelList([]byte(`{"data":[{"id":"reasoner","reasoning":true,"thinkingLevelMap":{"high":"custom","xhigh":null}}]}`), "openai-completions")
 	if err != nil {
@@ -58,8 +126,8 @@ func TestCompleteModelCapabilitiesPreservesExplicitValues(t *testing.T) {
 
 func TestCompleteModelCapabilitiesRejectsAmbiguousAndFuzzyMatches(t *testing.T) {
 	catalog := []providerConfig{
-		{ID: "a", Models: []modelConfig{{ID: "model", ContextWindow: 32000, MaxTokens: 4000}}},
-		{ID: "b", Models: []modelConfig{{ID: "model", ContextWindow: 64000, MaxTokens: 8000}}},
+		{ID: "a", Models: []modelConfig{{ID: "model", ContextWindow: 32000, MaxTokens: 4000, contextWindowSet: true, maxTokensSet: true}}},
+		{ID: "b", Models: []modelConfig{{ID: "model", ContextWindow: 64000, MaxTokens: 8000, contextWindowSet: true, maxTokensSet: true}}},
 	}
 	for _, id := range []string{"model", "model-latest", "MODEL", "random/model"} {
 		got := completeModelCapabilities("proxy", modelConfig{ID: id}, catalog)

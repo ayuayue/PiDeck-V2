@@ -16,9 +16,6 @@ func (a *app) onPiEvent(s *session, ev piEvent) {
 }
 
 func (a *app) onPiEventGeneration(s *session, generation uint64, ev piEvent) {
-	if s.piGeneration.Load() != generation {
-		return
-	}
 	if ev.arrived.IsZero() {
 		ev.arrived = a.cx.Now()
 	}
@@ -36,8 +33,9 @@ func (a *app) onPiEventGeneration(s *session, generation uint64, ev piEvent) {
 		}
 	}
 	a.cx.Post(func() {
-		if s.piGeneration.Load() == generation && !s.deleting && a.byID[s.ID] == s {
-			a.applyEvent(s, ev)
+		owner, _ := continuationPiOwner(s, generation)
+		if owner != nil && !owner.deleting && a.byID[owner.ID] == owner {
+			a.applyEvent(owner, ev)
 		}
 	})
 }
@@ -57,10 +55,16 @@ func (a *app) onDeltaGeneration(s *session, generation uint64, ev piEvent) {
 	// Post timing in the same FIFO as message_start/message_end. No signal
 	// changes here: flushStream publishes it at the existing flush cadence.
 	a.cx.Post(func() {
-		if s.piGeneration.Load() == generation && !s.deleting && a.byID[s.ID] == s {
-			a.observeReplyDelta(s, ev, arrived)
+		owner, _ := continuationPiOwner(s, generation)
+		if owner != nil && !owner.deleting && a.byID[owner.ID] == owner {
+			a.observeReplyDelta(owner, ev, arrived)
 		}
 	})
+	a.bufferDeltaGeneration(s, generation, ev)
+}
+
+func (a *app) bufferDeltaGeneration(s *session, generation uint64, ev piEvent) {
+	e := ev.AssistantMessageEvent
 	kind, delta := "", ""
 	if e != nil {
 		kind, delta = e.Type, e.Delta
@@ -73,6 +77,7 @@ func (a *app) onDeltaGeneration(s *session, generation uint64, ev piEvent) {
 		s.mu.Lock()
 		if s.piGeneration.Load() != generation {
 			s.mu.Unlock()
+			a.postContinuationDelta(s, generation, ev)
 			return
 		}
 		if e.Type == "text_delta" {
@@ -84,16 +89,13 @@ func (a *app) onDeltaGeneration(s *session, generation uint64, ev piEvent) {
 		s.flushDue = true
 		s.mu.Unlock()
 		if due {
-			a.cx.Post(func() {
-				if s.piGeneration.Load() == generation {
-					a.scheduleFlush(s)
-				}
-			})
+			a.postContinuationFlush(s, generation, true)
 		}
 	case "text_end", "thinking_end":
 		s.mu.Lock()
 		if s.piGeneration.Load() != generation {
 			s.mu.Unlock()
+			a.postContinuationDelta(s, generation, ev)
 			return
 		}
 		s.liveText.Reset()
@@ -106,28 +108,21 @@ func (a *app) onDeltaGeneration(s *session, generation uint64, ev piEvent) {
 			s.shownThink.WriteString(e.Content)
 		}
 		s.mu.Unlock()
-		a.cx.Post(func() {
-			if s.piGeneration.Load() == generation {
-				a.flushStream(s)
-			}
-		})
+		a.postContinuationFlush(s, generation, false)
 	default:
 		// Tool arguments can be the entire output of a model request.
 		if kind == "toolcall_delta" || ev.Usage != nil {
 			s.mu.Lock()
 			if s.piGeneration.Load() != generation {
 				s.mu.Unlock()
+				a.postContinuationDelta(s, generation, ev)
 				return
 			}
 			due := !s.flushDue
 			s.flushDue = true
 			s.mu.Unlock()
 			if due {
-				a.cx.Post(func() {
-					if s.piGeneration.Load() == generation {
-						a.scheduleFlush(s)
-					}
-				})
+				a.postContinuationFlush(s, generation, true)
 			}
 		}
 	}
@@ -136,8 +131,9 @@ func (a *app) onDeltaGeneration(s *session, generation uint64, ev piEvent) {
 func (a *app) scheduleFlush(s *session) {
 	generation := s.piGeneration.Load()
 	a.cx.AfterFunc(40*time.Millisecond, func() {
-		if s.piGeneration.Load() == generation {
-			a.flushStream(s)
+		owner, _ := continuationPiOwner(s, generation)
+		if owner != nil && !owner.deleting && a.byID[owner.ID] == owner {
+			a.flushStream(owner)
 		}
 	})
 }

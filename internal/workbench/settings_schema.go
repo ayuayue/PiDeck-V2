@@ -53,6 +53,7 @@ var appSettingFields = []settingField{
 	{Key: "imageProvider", Type: "text", Default: ""},
 	{Key: "imageModel", Type: "text", Default: ""},
 	{Key: "imageSize", Type: "text", Default: "1024x1024"},
+	{Key: "imageModels", Type: "array", Default: []modelChoice{}},
 	{Key: "visionProvider", Type: "text", Default: ""},
 	{Key: "visionModel", Type: "text", Default: ""},
 	{Key: "scanPi", Type: "bool", Default: false},

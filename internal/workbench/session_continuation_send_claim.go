@@ -24,11 +24,15 @@ type continuationSourceState struct {
 	BackgroundTasks       int
 	PendingNotices        int
 	AutomaticContinuation bool
+	retained              *continuationRetainedSource
 }
 
 func (state continuationSourceState) check(generation uint64) error {
 	if err := state.checkGraph(generation); err != nil {
 		return err
+	}
+	if state.retained != nil {
+		return state.retained.check(generation)
 	}
 	if !state.BackgroundKnown || state.BackgroundTasks != 0 || state.PendingNotices != 0 {
 		return errContinuationSourceBusy

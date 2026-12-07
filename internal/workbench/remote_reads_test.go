@@ -242,18 +242,19 @@ func TestComposerImageProvidersRefreshKeepsModelInput(t *testing.T) {
 	}, nsgotest.Size(720, 640))
 	screen.Press("id:image-options")
 	screen.WaitFor(`role:dialog >> text:"first"`, 5*time.Second)
-	screen.Type("id:image-model", "keep-")
-	before := screen.Find("id:image-model").ID
+	screen.Press("id:image-model")
+	screen.Type("id:image-model-search", "keep-")
+	before := screen.Find("id:image-model-search").ID
 	write("second")
 	screen.Post(providers.Refetch)
 	screen.WaitFor(`role:dialog >> text:"second"`, 5*time.Second)
-	if !screen.Find("id:image-model").Focused {
-		t.Fatal("provider refresh moved focus out of the model input")
+	if !screen.Find("id:image-model-search").Focused {
+		t.Fatal("provider refresh moved focus out of the image model search")
 	}
-	screen.Type("id:image-model", "typing")
-	field := screen.Find("id:image-model")
+	screen.Type("id:image-model-search", "typing")
+	field := screen.Find("id:image-model-search")
 	if field.ID != before || field.Text != "keep-typing" {
-		t.Fatalf("provider refresh replaced model input: id=%v want=%v text=%q", field.ID, before, field.Text)
+		t.Fatalf("provider refresh replaced image model search: id=%v want=%v text=%q", field.ID, before, field.Text)
 	}
 	if nsgotest.Target() != "" {
 		screen.Screenshot("ui-audit/composer-image-providers")

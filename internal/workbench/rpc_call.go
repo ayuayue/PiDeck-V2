@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// Only the reservation owner may inspect get_state while source input is held.
-// Recheck at the actual write: a record may have been marshalled before an
-// event invalidated ownership or the process shut down.
+// Only the reservation owner may inspect get_state or its exact extension
+// preflight while source input is held. Recheck at the actual write: a record
+// may have been marshalled before an event invalidated ownership or exit.
 func (c *piClient) callReserved(ctx context.Context, cmd map[string]any, out any, timeout time.Duration, owner *continuationPiSource) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -68,7 +68,7 @@ func (c *piClient) callReserved(ctx context.Context, cmd map[string]any, out any
 			if err != nil {
 				return err
 			}
-			if r.Command != "get_state" {
+			if r.Command != cmd["type"] {
 				return errContinuationSourceBusy
 			}
 		}
@@ -103,7 +103,14 @@ func (c *piClient) checkContinuationCall(owner *continuationPiSource, cmd map[st
 		}
 		return nil
 	}
-	if owner.client != c || c.continuationSource != owner || owner.invalid || owner.revoked.Load() || cmd["type"] != "get_state" {
+	if owner.client != c || c.continuationSource != owner || owner.invalid || owner.revoked.Load() {
+		return errContinuationSourceBusy
+	}
+	if p := owner.probe; p != nil {
+		if !p.allows(cmd) {
+			return errContinuationSourceBusy
+		}
+	} else if cmd["type"] != "get_state" {
 		return errContinuationSourceBusy
 	}
 	return nil

@@ -18,6 +18,7 @@ type continuationPiSource struct {
 	sessionFile string
 	invalid     bool
 	inspecting  bool
+	probe       *continuationPiProbe
 	// Retirement can revoke input without waiting for a blocked client write.
 	revoked atomic.Bool
 }
@@ -62,9 +63,9 @@ func (r *continuationPiSource) release() {
 	}
 }
 
-// get_state proves only foreground/queue facts. The installed protocol has no
-// complete child-task or pending-notification query: BackgroundKnown remains
-// false even when these fields are idle. This result alone cannot allow send.
+// get_state and the optional public extension preflight prove foreground/queue
+// facts only. Neither covers all child tasks or pending notifications, so
+// BackgroundKnown stays false and this inspection alone cannot allow send.
 func (r *continuationPiSource) inspect(ctx context.Context) (continuationSourceState, error) {
 	state := continuationSourceState{}
 	if r == nil || r.client == nil {
@@ -98,10 +99,12 @@ func (r *continuationPiSource) inspect(ctx context.Context) (continuationSourceS
 		return state, err
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.closed || c.continuationSource != r || r.invalid || r.revoked.Load() || ctx.Err() != nil {
+		c.mu.Unlock()
 		return state, errContinuationSourceBusy
 	}
+	available := c.continuationAvailable
+	c.mu.Unlock()
 	if native.SessionID != r.sessionID || !samePath(native.SessionFile, r.sessionFile) ||
 		native.IsStreaming == nil || native.IsCompacting == nil || native.PendingMessageCount == nil || *native.PendingMessageCount < 0 {
 		return state, errContinuationSourceBusy
@@ -109,5 +112,18 @@ func (r *continuationPiSource) inspect(ctx context.Context) (continuationSourceS
 	state.Generation, state.Loaded = r.generation, true
 	state.Running = *native.IsStreaming || *native.IsCompacting
 	state.PendingRequests = *native.PendingMessageCount != 0
+	if available && !state.Running && !state.PendingRequests {
+		inspection, err := r.inspectExtension(ctx)
+		if err != nil {
+			return continuationSourceState{}, err
+		}
+		state.Running = !*inspection.IsIdle
+		state.PendingRequests = *inspection.HasPendingMessages
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.continuationSource != r || r.invalid || r.revoked.Load() || ctx.Err() != nil {
+		return continuationSourceState{}, errContinuationSourceBusy
+	}
 	return state, nil
 }

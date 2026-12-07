@@ -272,8 +272,9 @@ type piClient struct {
 	pending map[string]chan response
 	closed  bool
 
-	continuationSource *continuationPiSource // guarded by mu
-	continuationPrompt *continuationPiPrompt // guarded by mu
+	continuationSource    *continuationPiSource // guarded by mu
+	continuationPrompt    *continuationPiPrompt // guarded by mu
+	continuationAvailable bool                  // extension hint only; guarded by mu
 
 	resourceReload    *piResourceReload // guarded by mu
 	modelOptionsMu    sync.Mutex
@@ -429,6 +430,16 @@ func (c *piClient) dispatch(line []byte) {
 		c.invalidateContinuationSource()
 		return
 	}
+	var req uiRequest
+	if kind.Type == "extension_ui_request" {
+		if json.Unmarshal(line, &req) != nil {
+			c.invalidateContinuationSource()
+			return
+		}
+		if c.captureContinuationPiStatus(req) {
+			return
+		}
+	}
 	if kind.Type != "response" {
 		c.invalidateContinuationSource()
 	}
@@ -458,22 +469,19 @@ func (c *piClient) dispatch(line []byte) {
 			}
 		}
 	case "extension_ui_request":
-		var req uiRequest
-		if json.Unmarshal(line, &req) == nil {
-			if req.Method == "setStatus" && req.StatusKey == modelOptionsStatusKey {
-				c.mu.Lock()
-				if c.modelOptionsReply != nil && req.StatusText != nil {
-					select {
-					case c.modelOptionsReply <- []byte(*req.StatusText):
-					default:
-					}
+		if req.Method == "setStatus" && req.StatusKey == modelOptionsStatusKey {
+			c.mu.Lock()
+			if c.modelOptionsReply != nil && req.StatusText != nil {
+				select {
+				case c.modelOptionsReply <- []byte(*req.StatusText):
+				default:
 				}
-				c.mu.Unlock()
-				return
 			}
-			if ui := c.callbacks().onUI; ui != nil {
-				ui(req)
-			}
+			c.mu.Unlock()
+			return
+		}
+		if ui := c.callbacks().onUI; ui != nil {
+			ui(req)
 		}
 	case "extension_error":
 		if c.captureResourceReloadError(line) {
