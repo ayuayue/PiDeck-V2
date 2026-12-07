@@ -18,6 +18,17 @@ import (
 )
 
 func TestRemoteReadResponseMustFinish(t *testing.T) {
+	testRemoteReadResponseMustFinish(t, tcpRemoteReadServer)
+}
+
+func tcpRemoteReadServer(t *testing.T, handler http.Handler) (string, http.RoundTripper) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	return server.URL, nil
+}
+
+func testRemoteReadResponseMustFinish(t *testing.T, serve remoteReadServer) {
 	for _, mode := range []string{"complete", "truncated", "cancel", "parent-deadline", "client-deadline"} {
 		for _, decode := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/decode=%v", mode, decode), func(t *testing.T) {
@@ -29,7 +40,7 @@ func TestRemoteReadResponseMustFinish(t *testing.T) {
 				defer cancel()
 				var received atomic.Int32
 				handlerDone := make(chan struct{})
-				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				address, transport := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					defer close(handlerDone)
 					if r.Method != http.MethodGet || r.URL.Path != "/api/state" || r.Header.Get("Authorization") != "Bearer first" {
 						t.Errorf("received method=%s path=%s authorization matches=%v", r.Method, r.URL.Path, r.Header.Get("Authorization") == "Bearer first")
@@ -48,12 +59,12 @@ func TestRemoteReadResponseMustFinish(t *testing.T) {
 						<-r.Context().Done()
 					}
 				}))
-				defer server.Close()
-				client, _, err := newRemoteClient(server.URL, "first")
+				client, _, err := newRemoteClient(address, "first")
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer client.close()
+				client.http.Transport = transport
 				traceRemoteRead(t, client)
 				if mode == "client-deadline" {
 					client.http.Timeout = time.Second
@@ -109,6 +120,10 @@ func TestRemoteReadResponseMustFinish(t *testing.T) {
 }
 
 func TestRemoteReadResponseRetryIsBounded(t *testing.T) {
+	testRemoteReadResponseRetryIsBounded(t, tcpRemoteReadServer)
+}
+
+func testRemoteReadResponseRetryIsBounded(t *testing.T, serve remoteReadServer) {
 	for _, mode := range []string{"recover", "persistent", "cancel", "parent-deadline", "auth"} {
 		t.Run(mode, func(t *testing.T) {
 			limit := 5 * time.Second
@@ -118,7 +133,7 @@ func TestRemoteReadResponseRetryIsBounded(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), limit)
 			defer cancel()
 			var received atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			address, transport := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				attempt := received.Add(1)
 				token := "first"
 				if attempt > 1 {
@@ -144,12 +159,12 @@ func TestRemoteReadResponseRetryIsBounded(t *testing.T) {
 					<-r.Context().Done()
 				}
 			}))
-			defer server.Close()
-			client, _, err := newRemoteClient(server.URL, "first")
+			client, _, err := newRemoteClient(address, "first")
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer client.close()
+			client.http.Transport = transport
 			traceRemoteRead(t, client)
 			client.onToken = func(string) {
 				switch mode {

@@ -1,0 +1,415 @@
+=== RUN   TestRemoteReadPipeResponseMustFinish
+=== RUN   TestRemoteReadPipeResponseMustFinish/complete/decode=false
+    remote_read_response_test.go:91: get result err=<nil> parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.002ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.002ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.002ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.002ms body-read-end err=EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.002ms body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/complete/decode=true
+    remote_read_response_test.go:91: get result err=<nil> parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=505µs body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/truncated/decode=false
+    remote_read_response_test.go:91: get result err=连接失败：unexpected EOF parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/truncated/decode=true
+    remote_read_response_test.go:91: get result err=连接失败：unexpected EOF parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/cancel/decode=false
+    remote_read_response_test.go:91: get result err=连接失败：context canceled parent=context canceled headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=context canceled
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/cancel/decode=true
+    remote_read_response_test.go:91: get result err=连接失败：context canceled parent=context canceled headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=context canceled
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/parent-deadline/decode=false
+    remote_read_response_test.go:91: get result err=连接失败：context deadline exceeded parent=context deadline exceeded headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000753s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000753s body-read-end err=context deadline exceeded
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000753s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/parent-deadline/decode=true
+    remote_read_response_test.go:91: get result err=连接失败：context deadline exceeded parent=context deadline exceeded headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000842s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000842s body-read-end err=context deadline exceeded
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000842s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/client-deadline/decode=false
+    remote_read_response_test.go:91: get result err=连接失败：net/http: request canceled (Client.Timeout or context cancellation while reading body) parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000647s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000647s body-read-end err=net/http: request canceled
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000647s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseMustFinish/client-deadline/decode=true
+    remote_read_response_test.go:91: get result err=连接失败：context deadline exceeded (Client.Timeout or context cancellation while reading body) parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000578s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000578s body-read-end err=context deadline exceeded
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000578s body-close err=<nil>
+--- PASS: TestRemoteReadPipeResponseMustFinish (4.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/complete/decode=false (0.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/complete/decode=true (0.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/truncated/decode=false (0.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/truncated/decode=true (0.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/cancel/decode=false (0.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/cancel/decode=true (0.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/parent-deadline/decode=false (1.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/parent-deadline/decode=true (1.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/client-deadline/decode=false (1.00s)
+    --- PASS: TestRemoteReadPipeResponseMustFinish/client-deadline/decode=true (1.00s)
+=== RUN   TestRemoteReadPipeResponseRetryIsBounded
+=== RUN   TestRemoteReadPipeResponseRetryIsBounded/recover
+    remote_read_response_test.go:178: state result err=<nil> parent=<nil> received=2
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.858ms start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.858ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.858ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.858ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.858ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.858ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.858ms body-read-end err=EOF
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.858ms body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseRetryIsBounded/persistent
+    remote_read_response_test.go:178: state result err=连接失败：unexpected EOF parent=<nil> received=2
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.247ms start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.247ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.247ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.247ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.247ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.247ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.247ms body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.247ms body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseRetryIsBounded/cancel
+    remote_read_response_test.go:178: state result err=连接失败：context canceled parent=context canceled received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=context canceled
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseRetryIsBounded/parent-deadline
+    remote_read_response_test.go:178: state result err=context deadline exceeded parent=context deadline exceeded received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=774µs got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=774µs wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=774µs first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=774µs response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000781s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000781s body-read-end err=context deadline exceeded
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000781s body-close err=<nil>
+=== RUN   TestRemoteReadPipeResponseRetryIsBounded/auth
+    remote_read_response_test.go:178: state result err=访问令牌无效或已过期 parent=<nil> received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=541µs first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=541µs response-headers status=401
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=541µs body-close err=<nil>
+--- PASS: TestRemoteReadPipeResponseRetryIsBounded (1.60s)
+    --- PASS: TestRemoteReadPipeResponseRetryIsBounded/recover (0.30s)
+    --- PASS: TestRemoteReadPipeResponseRetryIsBounded/persistent (0.30s)
+    --- PASS: TestRemoteReadPipeResponseRetryIsBounded/cancel (0.00s)
+    --- PASS: TestRemoteReadPipeResponseRetryIsBounded/parent-deadline (1.00s)
+    --- PASS: TestRemoteReadPipeResponseRetryIsBounded/auth (0.00s)
+=== RUN   TestRemoteReadResponseMustFinish
+=== RUN   TestRemoteReadResponseMustFinish/complete/decode=false
+    remote_read_response_test.go:91: get result err=<nil> parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=523µs start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=523µs connect-start tcp 127.0.0.1:30788
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=4.603ms connect-done tcp 127.0.0.1:30788 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=4.603ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=4.603ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=5.695ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=5.695ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=5.695ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=5.695ms body-read-end err=EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=5.695ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/complete/decode=true
+    remote_read_response_test.go:91: get result err=<nil> parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:1666
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.575ms connect-done tcp 127.0.0.1:1666 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.575ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.099ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.099ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.099ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.099ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.099ms body-read-end err=EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.099ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/truncated/decode=false
+    remote_read_response_test.go:91: get result err=连接失败：unexpected EOF parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:1668
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.563ms connect-done tcp 127.0.0.1:1668 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.563ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.563ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.563ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.563ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.563ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.083ms body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.083ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/truncated/decode=true
+    remote_read_response_test.go:91: get result err=连接失败：unexpected EOF parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:1670
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.091ms connect-done tcp 127.0.0.1:1670 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.091ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.091ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.609ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.609ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.609ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.609ms body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.609ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/cancel/decode=false
+    remote_read_response_test.go:91: get result err=连接失败：context canceled parent=context canceled headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:1672
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.573ms connect-done tcp 127.0.0.1:1672 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.573ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.573ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.096ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.096ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.096ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.096ms body-read-end err=context canceled
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.096ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/cancel/decode=true
+    remote_read_response_test.go:91: get result err=连接失败：context canceled parent=context canceled headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=525µs connect-start tcp 127.0.0.1:1674
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.197ms connect-done tcp 127.0.0.1:1674 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.197ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.197ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.197ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.722ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.722ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.722ms body-read-end err=context canceled
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.722ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/parent-deadline/decode=false
+    remote_read_response_test.go:91: get result err=连接失败：context deadline exceeded parent=context deadline exceeded headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:1676
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.577ms connect-done tcp 127.0.0.1:1676 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.577ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.577ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.096ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.096ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=999.991ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=999.991ms body-read-end err=context deadline exceeded
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=999.991ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/parent-deadline/decode=true
+    remote_read_response_test.go:91: get result err=连接失败：context deadline exceeded parent=context deadline exceeded headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:32770
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.812ms connect-done tcp 127.0.0.1:32770 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.812ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.812ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.812ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.812ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000077s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000077s body-read-end err=context deadline exceeded
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000077s body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/client-deadline/decode=false
+    remote_read_response_test.go:91: get result err=连接失败：context deadline exceeded (Client.Timeout or context cancellation while reading body) parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:65238
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.204ms connect-done tcp 127.0.0.1:65238 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.204ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.204ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.204ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.712ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000468s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000468s body-read-end err=context deadline exceeded
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000468s body-close err=<nil>
+=== RUN   TestRemoteReadResponseMustFinish/client-deadline/decode=true
+    remote_read_response_test.go:91: get result err=连接失败：net/http: request canceled (Client.Timeout or context cancellation while reading body) parent=<nil> headers=true received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:65250
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.05ms connect-done tcp 127.0.0.1:65250 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.05ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.05ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.564ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.564ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000244s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000244s body-read-end err=net/http: request canceled
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000244s body-close err=<nil>
+--- PASS: TestRemoteReadResponseMustFinish (4.03s)
+    --- PASS: TestRemoteReadResponseMustFinish/complete/decode=false (0.01s)
+    --- PASS: TestRemoteReadResponseMustFinish/complete/decode=true (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/truncated/decode=false (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/truncated/decode=true (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/cancel/decode=false (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/cancel/decode=true (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/parent-deadline/decode=false (1.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/parent-deadline/decode=true (1.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/client-deadline/decode=false (1.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/client-deadline/decode=true (1.00s)
+=== RUN   TestRemoteReadResponseRetryIsBounded
+=== RUN   TestRemoteReadResponseRetryIsBounded/recover
+    remote_read_response_test.go:178: state result err=<nil> parent=<nil> received=2
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:65265
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.637ms connect-done tcp 127.0.0.1:65265 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.637ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.17ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.17ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.17ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.17ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.17ms body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.17ms body-close err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=303.9ms start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=303.9ms connect-start tcp 127.0.0.1:65265
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=305.191ms connect-done tcp 127.0.0.1:65265 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=305.191ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=305.191ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=305.191ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=305.191ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=305.191ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=305.191ms body-read-end err=EOF
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=305.191ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseRetryIsBounded/persistent
+    remote_read_response_test.go:178: state result err=连接失败：unexpected EOF parent=<nil> received=2
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:65274
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.66ms connect-done tcp 127.0.0.1:65274 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.66ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.66ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.224ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.224ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.224ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.224ms body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=3.224ms body-close err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=303.369ms start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=303.369ms connect-start tcp 127.0.0.1:65274
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=304.417ms connect-done tcp 127.0.0.1:65274 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=304.417ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=304.417ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=304.947ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=304.947ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=304.947ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=304.947ms body-read-end err=unexpected EOF
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=304.947ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseRetryIsBounded/cancel
+    remote_read_response_test.go:178: state result err=连接失败：context canceled parent=context canceled received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:65279
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.574ms connect-done tcp 127.0.0.1:65279 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.574ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.574ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.107ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.107ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.107ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.107ms body-read-end err=context canceled
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.107ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseRetryIsBounded/parent-deadline
+    remote_read_response_test.go:178: state result err=context deadline exceeded parent=context deadline exceeded received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:65281
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.103ms connect-done tcp 127.0.0.1:65281 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.103ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.103ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.103ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.103ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=999.95ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=999.95ms body-read-end err=context deadline exceeded
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=999.95ms body-close err=<nil>
+=== RUN   TestRemoteReadResponseRetryIsBounded/auth
+    remote_read_response_test.go:178: state result err=访问令牌无效或已过期 parent=<nil> received=1
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s connect-start tcp 127.0.0.1:65293
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.118ms connect-done tcp 127.0.0.1:65293 err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.646ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.646ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.646ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.646ms response-headers status=401
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=2.646ms body-close err=<nil>
+--- PASS: TestRemoteReadResponseRetryIsBounded (1.62s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/recover (0.31s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/persistent (0.31s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/cancel (0.00s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/parent-deadline (1.00s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/auth (0.00s)
+=== RUN   TestRemoteReadTracePreservesTransport
+=== RUN   TestRemoteReadTracePreservesTransport/body-error
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=trace-test-error
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=trace-test-error
+=== RUN   TestRemoteReadTracePreservesTransport/transport-error
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s round-trip-error *errors.errorString: trace-test-error
+--- PASS: TestRemoteReadTracePreservesTransport (0.00s)
+    --- PASS: TestRemoteReadTracePreservesTransport/body-error (0.00s)
+    --- PASS: TestRemoteReadTracePreservesTransport/transport-error (0.00s)
+PASS
+ok  	example.com/pideck/internal/client	11.308s
