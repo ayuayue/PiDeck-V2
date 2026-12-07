@@ -275,7 +275,10 @@ func (c *remoteClient) postWithin(path string, in, out any, limit time.Duration)
 	if resp.StatusCode == http.StatusUnauthorized {
 		return errRemoteAuth
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("连接失败：%w", err)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var problem struct {
 			Error string `json:"error"`

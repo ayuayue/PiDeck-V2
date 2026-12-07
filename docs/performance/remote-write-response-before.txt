@@ -1,0 +1,33 @@
+=== RUN   TestRemoteWriteResponseMustFinish
+=== RUN   TestRemoteWriteResponseMustFinish/complete/decode=false
+=== RUN   TestRemoteWriteResponseMustFinish/complete/decode=true
+=== RUN   TestRemoteWriteResponseMustFinish/truncated/decode=false
+    remote_write_response_test.go:96: response read error = <nil>, want unexpected EOF
+=== RUN   TestRemoteWriteResponseMustFinish/truncated/decode=true
+    remote_write_response_test.go:96: response read error = <nil>, want unexpected EOF
+=== RUN   TestRemoteWriteResponseMustFinish/cancel/decode=false
+    remote_write_response_test.go:96: response read error = <nil>, want context canceled
+=== RUN   TestRemoteWriteResponseMustFinish/cancel/decode=true
+    remote_write_response_test.go:96: response read error = <nil>, want context canceled
+=== RUN   TestRemoteWriteResponseMustFinish/parent-deadline/decode=false
+    remote_write_response_test.go:96: response read error = <nil>, want context deadline exceeded
+=== RUN   TestRemoteWriteResponseMustFinish/parent-deadline/decode=true
+    remote_write_response_test.go:96: response read error = <nil>, want context deadline exceeded
+=== RUN   TestRemoteWriteResponseMustFinish/request-deadline/decode=false
+    remote_write_response_test.go:96: response read error = <nil>, want context deadline exceeded
+=== RUN   TestRemoteWriteResponseMustFinish/request-deadline/decode=true
+    remote_write_response_test.go:96: response read error = <nil>, want context deadline exceeded
+--- FAIL: TestRemoteWriteResponseMustFinish (4.02s)
+    --- PASS: TestRemoteWriteResponseMustFinish/complete/decode=false (0.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/complete/decode=true (0.00s)
+    --- FAIL: TestRemoteWriteResponseMustFinish/truncated/decode=false (0.00s)
+    --- FAIL: TestRemoteWriteResponseMustFinish/truncated/decode=true (0.00s)
+    --- FAIL: TestRemoteWriteResponseMustFinish/cancel/decode=false (0.00s)
+    --- FAIL: TestRemoteWriteResponseMustFinish/cancel/decode=true (0.00s)
+    --- FAIL: TestRemoteWriteResponseMustFinish/parent-deadline/decode=false (1.00s)
+    --- FAIL: TestRemoteWriteResponseMustFinish/parent-deadline/decode=true (1.00s)
+    --- FAIL: TestRemoteWriteResponseMustFinish/request-deadline/decode=false (1.00s)
+    --- FAIL: TestRemoteWriteResponseMustFinish/request-deadline/decode=true (1.00s)
+FAIL
+FAIL	example.com/pideck/internal/client	4.078s
+FAIL
