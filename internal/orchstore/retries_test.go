@@ -19,7 +19,7 @@ func failedRetryTask(t *testing.T, s *Store) orchestration.Task {
 	t.Helper()
 	task := historyTask(t, orchestration.Failed)
 	task.Stopped, task.Output, task.Error = true, "old output", "old failure"
-	task.SessionID, task.Workspace, task.BaseCommit = "old-session", "old-worktree", "old-base"
+	task.SessionID, task.Workspace, task.BaseCommit = "old-session", "old-worktree", "0123456789abcdef0123456789abcdef01234567"
 	effective := task.Configuration.Resolved
 	task.Configuration.Effective, task.Configuration.Confirmed = &effective, true
 	if _, _, err := s.Create(context.Background(), task, 4, 32); err != nil {
@@ -51,6 +51,7 @@ func TestRetryAdmissionPreservesOldEvidenceAndFrozenConfiguration(t *testing.T) 
 	want := before
 	want.Configuration.Effective, want.Configuration.Confirmed = nil, false
 	want.Attempt, want.Retry, want.Revision, want.UpdatedAt, want.State = after.Attempt, &request, after.Revision, after.UpdatedAt, orchestration.Queued
+	want.InputCommit = before.BaseCommit
 	want.SessionID, want.Workspace, want.BaseCommit, want.Output, want.Error, want.Stopped = "", "", "", "", "", false
 	if !reflect.DeepEqual(want, after) {
 		t.Fatalf("retry changed frozen input or inherited old execution evidence: %+v", after)
@@ -71,6 +72,7 @@ func TestRetryAdmissionPreservesOldEvidenceAndFrozenConfiguration(t *testing.T) 
 		t.Fatalf("ordinary save replaced retry idempotency evidence: %v", err)
 	}
 	after.State, after.Stopped, after.Revision = orchestration.Failed, true, after.Revision+1
+	after.BaseCommit = before.BaseCommit
 	if err := s.Save(ctx, after); err != nil {
 		t.Fatal(err)
 	}
@@ -102,12 +104,16 @@ func TestRetryAdmissionRejectsUnsafeSources(t *testing.T) {
 		{"writer", func(task *orchestration.Task) { task.Role = "implementation" }},
 		{"artifact", func(task *orchestration.Task) { task.Artifact = &orchestration.CodeArtifact{} }},
 		{"legacy", func(task *orchestration.Task) { task.Attempt = nil }},
+		{"missing_base", func(task *orchestration.Task) { task.BaseCommit = "" }},
+		{"invalid_base", func(task *orchestration.Task) { task.BaseCommit = "not-a-commit" }},
+		{"changed_input", func(task *orchestration.Task) { task.InputCommit = "abcdef0123456789abcdef0123456789abcdef0123" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
 			s := testStore(t)
 			task := historyTask(t, orchestration.Failed)
 			task.Stopped = true
+			task.BaseCommit = "0123456789abcdef0123456789abcdef01234567"
 			request := retryRequest(task)
 			test.mutate(&task)
 			if _, _, err := s.Create(ctx, task, 4, 32); err != nil {

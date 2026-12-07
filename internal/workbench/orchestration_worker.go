@@ -21,13 +21,32 @@ import (
 // Delegated session IDs also preserve host ownership when archives are reopened.
 func delegationTaskID(sessionID string) string {
 	id, ok := strings.CutPrefix(sessionID, "delegate-")
-	if !ok || len(id) != 32 {
+	if !ok {
 		return ""
 	}
-	if _, err := hex.DecodeString(id); err != nil {
+	id, attempt, retried := strings.Cut(id, "-")
+	if len(id) != 32 || (retried && len(attempt) != 32) {
+		return ""
+	}
+	if _, err := hex.DecodeString(id + attempt); err != nil {
 		return ""
 	}
 	return id
+}
+
+// First-attempt paths remain compatible with existing archives. Retries use
+// the new durable identity, so they cannot reopen an older session or worktree.
+func delegationExecutionID(task orchestration.Task) (string, error) {
+	if task.Retry == nil && (task.Attempt == nil || task.Attempt.Number == 1) {
+		return task.ID, nil
+	}
+	if task.Attempt == nil || !task.Attempt.Valid() || task.Attempt.Number != 2 ||
+		task.Retry == nil || !task.Retry.Valid() || task.Attempt.Number != task.Retry.Expected.Number+1 ||
+		task.Attempt.Fence != task.Retry.Expected.Fence+1 || !orchestration.GitObjectID(task.InputCommit) ||
+		delegationTaskID("delegate-"+task.ID) != task.ID {
+		return "", errors.New("invalid retry execution identity or frozen input")
+	}
+	return task.ID + "-" + task.Attempt.ID, nil
 }
 
 type delegationExecutor struct{ app *app }
@@ -51,12 +70,17 @@ func (x delegationExecutor) Execute(ctx context.Context, task orchestration.Task
 		result.Error = "code candidates require supported full-member process exit evidence; only Windows containment is currently available"
 		return
 	}
+	executionID, err := delegationExecutionID(task)
+	if err != nil {
+		result.Error = err.Error()
+		return
+	}
 	worktree, base, err := prepareDelegationWorkspace(ctx, a.dataDir, task)
 	if err != nil {
 		result.Error = err.Error()
 		return
 	}
-	prepared := orchestration.Preparation{SessionID: "delegate-" + task.ID, Workspace: worktree, BaseCommit: base}
+	prepared := orchestration.Preparation{SessionID: "delegate-" + executionID, Workspace: worktree, BaseCommit: base}
 	if err = checkpoint(prepared); err != nil {
 		result.Error = err.Error()
 		return
@@ -304,6 +328,10 @@ func delegationGit(ctx context.Context, project string, args ...string) (string,
 }
 
 func prepareDelegationWorkspace(ctx context.Context, dataDir string, task orchestration.Task) (string, string, error) {
+	executionID, err := delegationExecutionID(task)
+	if err != nil {
+		return "", "", err
+	}
 	project := task.Scope.Project
 	if err := checkDelegationCheckout(ctx, project); err != nil {
 		return "", "", err
@@ -322,7 +350,7 @@ func prepareDelegationWorkspace(ctx context.Context, dataDir string, task orches
 	if err != nil {
 		return "", "", err
 	}
-	path := filepath.Join(dataDir, "orchestration", "worktrees", task.ID)
+	path := filepath.Join(dataDir, "orchestration", "worktrees", executionID)
 	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return "", "", err
 	}
