@@ -236,6 +236,7 @@ func (a *app) modelMenu(s *session, open *core.Signal[bool]) core.Node {
 							core.Text{Content: modelPath(m), MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle,
 								Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 9.5, LineHeight: 13}, StyleFunc: ui.Colored(colors.Faint)},
 						}},
+						a.tokenDancePriceBadge(m.Provider, func() string { return m.ID }, "model-price-"+modelTestToken(m.Provider+":"+m.ID), false),
 						core.Text{Content: viewkit.Tokens(m.ContextWindow), Style: core.Style{FontFamily: viewkit.MonoFont(), FontSize: 10, FlexShrink: core.NoShrink},
 							StyleFunc: ui.Colored(colors.Faint)},
 						core.View{OnPress: func(core.PressEvent) { a.toggleFavModel(m) }, Role: core.RoleButton, Label: apptext.T("收藏模型"),

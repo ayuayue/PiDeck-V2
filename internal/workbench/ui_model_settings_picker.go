@@ -18,6 +18,7 @@ type modelSettingsPicker struct {
 	id, label, placeholder, search, empty string
 	items                                 func() []base.SelectItem
 	value                                 func() string
+	provider                              func() string
 	disabled                              func() bool
 	onChange                              func(string)
 	onClear                               func()
@@ -124,6 +125,12 @@ func (a *app) modelSettingsSelect(cx *core.Scope, p modelSettingsPicker) core.No
 					Style: core.Style{Padding: core.Symmetric(9, 10), Gap: 3, MinWidth: core.Pt(0)},
 					Children: []core.Node{
 						core.Text{Content: name, MaxLines: 2, Style: core.Style{FontSize: viewkit.PanelTextSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
+						core.Dynamic(func(*core.Scope) core.Node {
+							if p.provider == nil {
+								return nil
+							}
+							return a.tokenDancePriceBadge(p.provider(), func() string { return e.Value }, p.id+"-price-"+modelTestToken(e.Value), false)
+						}),
 						core.Show{When: func() bool { return id != "" }, Then: func(*core.Scope) core.Node {
 							return core.Text{Content: id, MaxLines: 2, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelMicroSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}
 						}},

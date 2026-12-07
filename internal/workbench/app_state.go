@@ -307,6 +307,7 @@ type app struct {
 	tdBalanceErr  *core.Signal[string]
 	tdModelBusy   *core.Signal[bool]
 	tdModelMsg    *core.Signal[string]
+	tdPricing     *tokenDancePricingState
 	tdPayOpen     *core.Signal[bool]
 	tdPayAmount   *core.Signal[string]
 	tdPayErr      *core.Signal[string]

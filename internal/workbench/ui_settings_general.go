@@ -61,6 +61,7 @@ func (a *app) defaultModelSettings() core.Node {
 			}},
 			core.View{Style: core.Style{FlexGrow: 2, FlexBasis: core.Pt(280), MinWidth: core.Pt(0)}, Children: []core.Node{
 				a.modelSettingsSelect(cx, modelSettingsPicker{id: "default-model-select", label: apptext.T("模型"), placeholder: apptext.T("选择模型"), search: apptext.T("搜索模型名称或 ID"), empty: apptext.T("没有匹配的模型"), items: modelItems, value: func() string { return choice().ID },
+					provider: func() string { return choice().Provider },
 					disabled: func() bool { return choice().Provider == "" },
 					onChange: func(model string) { a.setDefaultModel(modelChoice{Provider: choice().Provider, ID: model}) }}),
 			}},

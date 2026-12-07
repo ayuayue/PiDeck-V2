@@ -117,6 +117,9 @@ func (a *app) providerCreateDialog(cx *core.Scope, choice string) core.Node {
 			field("接口地址（Base URL）", "例如 https://api.example.com/v1，填写 API 根地址。", "provider-add-base", endpoint, false, false),
 			field("API Key", "可填写密钥或环境变量名；OAuth 登录用户可留空，到“登录与密钥”完成登录。", "provider-add-key", key, true, false),
 			field("首个模型 ID（可选）", "不确定模型 ID 时留空，保存后从供应商获取列表。", "provider-add-model", model, false, false),
+			core.Dynamic(func(*core.Scope) core.Node {
+				return a.tokenDancePriceBadge(strings.TrimSpace(id.Get()), model.Get, "provider-add-model-price", true)
+			}),
 			core.Text{ContentFunc: problem.Get, TestID: "provider-add-error", Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Danger)},
 		}}}},
 	}, Footer: []core.Node{

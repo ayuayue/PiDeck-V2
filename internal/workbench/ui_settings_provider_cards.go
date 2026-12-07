@@ -170,6 +170,7 @@ func (a *app) fetchedModelPicker(provider providerInfo, fetched []modelConfig) c
 						selectionSet(a.providerFetchedSelected, m.ID, on)
 					}},
 					providerModelCapabilities(cx, m),
+					a.tokenDancePriceBadge(provider.ID, func() string { return m.ID }, "provider-fetched-price-"+modelTestToken(m.ID), false),
 				}})
 			}
 			selectLabel := apptext.T("全选")

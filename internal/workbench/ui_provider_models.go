@@ -134,6 +134,7 @@ func (a *app) providerManagedModelList(provider providerInfo) core.Node {
 					}},
 				}},
 				providerModelCapabilities(cx, m),
+				a.tokenDancePriceBadge(provider.ID, func() string { return m.ID }, "provider-model-price-"+modelTestToken(m.ID), false),
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 					viewkit.WrappingButton(ui.Button{Text: apptext.T("编辑"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "provider-model-edit-" + modelTestToken(m.ID), OnPress: func() { a.editProviderModel(m) }}),
 					ui.IconButton{Icon: lucide.FlaskConical, Label: apptext.T("测试模型"), Tooltip: func() string {
@@ -200,6 +201,7 @@ func (a *app) providerModelForm(cx *core.Scope) core.Node {
 	return core.View{Style: core.Style{Gap: 12}, Children: []core.Node{
 		ui.Text(apptext.T("保存新模型时会从本地目录补全未填写的能力；未知模型可手动配置。"), 11, ui.Regular, colors.Muted),
 		field("模型 ID（必填）", "从供应商模型列表或 API 文档复制，区分大小写。", "provider-model-id", a.providerModelID),
+		a.tokenDancePriceBadge(a.providerID.GetUntracked(), a.providerModelID.Get, "provider-model-form-price", true),
 		field("显示名称（可选）", "仅用于界面显示；留空时显示模型 ID。", "provider-model-name", a.providerModelName),
 		field("上下文窗口（tokens）", "模型一次能处理的总 token 数；留空沿用默认值。", "provider-model-context", a.providerModelContext),
 		field("最大输出（tokens）", "一次回复的最大 token 数；不能超过上下文窗口。", "provider-model-max", a.providerModelMax),

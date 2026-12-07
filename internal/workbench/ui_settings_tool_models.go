@@ -90,7 +90,7 @@ func (a *app) toolModelSelect(cx *core.Scope, tool string, choice func() toolMod
 			}
 			return modelSettingsItems(nil, cfg.Model)
 		},
-		value: func() string { return choice().Model }, disabled: func() bool { return choice().Provider == "" },
+		value: func() string { return choice().Model }, provider: func() string { return choice().Provider }, disabled: func() bool { return choice().Provider == "" },
 		onChange: func(model string) { a.setToolModel(tool, choice().Provider, model) },
 	})
 }
