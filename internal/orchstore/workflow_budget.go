@@ -14,7 +14,11 @@ import (
 // Reservations and ordinary dispatches share the same caller-turn budget.
 func admitGrant(ctx context.Context, tx *sql.Tx, task *orchestration.Task, add, maxTasks int) error {
 	var count int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE owner=? AND grant_id=?", task.Scope.Owner, task.Scope.Grant).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM tasks WHERE owner=? AND grant_id=?) +
+		(SELECT COUNT(*) FROM task_attempts a JOIN tasks t ON t.id=a.task_id
+		 WHERE t.owner=? AND t.grant_id=? AND a.number>1)`,
+		task.Scope.Owner, task.Scope.Grant, task.Scope.Owner, task.Scope.Grant).Scan(&count); err != nil {
 		return err
 	}
 	if count+add > maxTasks {

@@ -85,6 +85,7 @@ type Task struct {
 	State         State            `json:"state"`
 	Configuration Configuration    `json:"configuration"`
 	Attempt       *AttemptIdentity `json:"attempt,omitempty"`
+	Retry         *RetryRequest    `json:"retry,omitempty"`
 	WorkflowID    string           `json:"workflowId,omitempty"`
 	InputCommit   string           `json:"inputCommit,omitempty"`
 	Reports       []TaskReport     `json:"reports,omitempty"`
