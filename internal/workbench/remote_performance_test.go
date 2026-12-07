@@ -61,9 +61,9 @@ func remotePerformanceHash(tb testing.TB, turns []turn) string {
 // UI dispatch, file loading, HTTP transport and client rendering; it is not an
 // end-to-end request benchmark. Keep the stages in sync with remoteTranscript.
 func remotePerformancePipeline(turns []turn, before int) ([]byte, error) {
-	snapshot := cloneTranscriptTurns(turns)
-	activity := remotewire.SessionActivity{Delegations: remoteDelegations(snapshot, nil)}
-	messages, cursor, truncated := remoteMessages(snapshot, before)
+	snapshot := snapshotRemoteTranscript(turns, before)
+	activity := remotewire.SessionActivity{Delegations: snapshot.delegations(nil)}
+	messages, cursor, truncated := snapshot.messages()
 	return json.Marshal(remotewire.Transcript{
 		ID: "fixture-v1", Title: "Remote performance fixture v1", Activity: &activity,
 		Messages: messages, Before: cursor, Truncated: truncated,
@@ -176,6 +176,13 @@ func BenchmarkRemoteTranscriptLoaded(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					remotePerformanceSink = cloneTranscriptTurns(turns)
+				}
+			})
+			b.Run("snapshot", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					remotePerformanceSink = snapshotRemoteTranscript(turns, 0)
 				}
 			})
 			b.Run("delegations", func(b *testing.B) {

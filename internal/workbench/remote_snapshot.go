@@ -136,7 +136,7 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 	var title, file string
 	var native *nativeAgentSession
 	var t target
-	var turns []turn
+	var snapshot remoteTranscriptSnapshot
 	var found, loaded, running bool
 	var live, liveThinking string
 	var liveTools []toolRun
@@ -156,7 +156,7 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 		liveTools = append([]toolRun(nil), s.liveTools.GetUntracked()...)
 		live, liveThinking = s.streamText.GetUntracked(), s.streamThinking.GetUntracked()
 		if loaded {
-			turns = cloneTranscriptTurns(s.turns.GetUntracked())
+			snapshot = snapshotRemoteTranscript(s.turns.GetUntracked(), before)
 		}
 	})
 	if !ok {
@@ -166,7 +166,7 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 		return out, errors.New("找不到这个会话")
 	}
 	out.ID, out.Title, out.Ask, out.Activity = id, title, ask, &activity
-	if !loaded || (len(turns) == 0 && native != nil && native.path != "") {
+	if !loaded || (len(snapshot.turnIDs) == 0 && native != nil && native.path != "") {
 		if file == "" && (native == nil || native.path == "") {
 			// A session that never ran has no file yet; that is empty, not
 			// an error.
@@ -200,15 +200,15 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 			out.Error = "读取会话失败：" + err.Error()
 			return out, nil
 		}
-		turns = history
+		snapshot = snapshotRemoteTranscript(history, before)
 	}
-	activity.Delegations = remoteDelegations(turns, liveTools)
-	out.Messages, out.Before, out.Truncated = remoteMessages(turns, before)
+	activity.Delegations = snapshot.delegations(liveTools)
+	out.Messages, out.Before, out.Truncated = snapshot.messages()
 	out.Running = running
 	// The live buffers are what pi is saying right now; the turns only
 	// carry what it has finished.
 	if running && before <= 0 {
-		current := max(0, len(turns)-1)
+		current := max(0, len(snapshot.turnIDs)-1)
 		if thinking := strings.TrimSpace(liveThinking); thinking != "" {
 			out.Messages = append(out.Messages, remotewire.Message{Role: "thinking", Text: thinking, Turn: current})
 		}
@@ -253,6 +253,11 @@ const remoteMessageRunes = 200_000
 // where the page starts, which is the client's cursor for the turns
 // before it, and whether a single line had to be cut.
 func remoteMessages(turns []turn, before int) ([]remotewire.Message, int, bool) {
+	start, end := remotePageRange(turns, before)
+	return remotePageMessages(turns[start:end], start)
+}
+
+func remotePageRange(turns []turn, before int) (int, int) {
 	if before <= 0 || before > len(turns) {
 		before = len(turns)
 	}
@@ -265,10 +270,16 @@ func remoteMessages(turns []turn, before int) ([]remotewire.Message, int, bool) 
 	for start < before-1 && turnTextSize(turns[start:before]) > remotePageBudget {
 		start++
 	}
+	return start, before
+}
+
+// remotePageMessages preserves absolute turn numbers, including image refs,
+// when a request owns only the selected page rather than the whole history.
+func remotePageMessages(turns []turn, offset int) ([]remotewire.Message, int, bool) {
 	// Only a page that is still over the budget after that — a single huge
 	// turn — has its lines cut.
 	clip := 0
-	if turnTextSize(turns[start:before]) > remotePageBudget {
+	if turnTextSize(turns) > remotePageBudget {
 		clip = remoteMessageRunes
 	}
 	truncated := false
@@ -305,8 +316,8 @@ func remoteMessages(turns []turn, before int) ([]remotewire.Message, int, bool) 
 		}
 		out = append(out, remotewire.Message{Role: "tool", Text: text, Turn: turn, Tool: line})
 	}
-	for i := start; i < before; i++ {
-		t := turns[i]
+	for index, t := range turns {
+		i := offset + index
 		add := func(role, text string) {
 			text = strings.TrimSpace(text)
 			if text == "" {
@@ -351,7 +362,7 @@ func remoteMessages(turns []turn, before int) ([]remotewire.Message, int, bool) 
 		}
 		add("error", t.Err)
 	}
-	return out, start, truncated
+	return out, offset, truncated
 }
 
 // turnTextSize is how much text a page of turns carries.

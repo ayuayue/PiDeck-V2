@@ -55,7 +55,10 @@ func remoteDelegations(turns []turn, live []toolRun) []remotewire.Delegation {
 	for i, turn := range turns {
 		turnIndices[turn.ID] = i
 	}
-	entries := delegations(turns, live)
+	return remoteDelegationMessages(delegations(turns, live), turnIndices)
+}
+
+func remoteDelegationMessages(entries []delegation, turnIndices map[string]int) []remotewire.Delegation {
 	out := make([]remotewire.Delegation, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Detail
