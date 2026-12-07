@@ -73,9 +73,19 @@ func (snapshot remoteTranscriptSnapshot) messages() ([]remotewire.Message, int, 
 }
 
 func (snapshot remoteTranscriptSnapshot) delegations(live []toolRun) []remotewire.Delegation {
-	indices := make(map[string]int, len(snapshot.turnIDs))
-	for i, id := range snapshot.turnIDs {
-		indices[id] = i
+	entries := delegations(snapshot.delegation, live)
+	// Only visible task source IDs need navigation. Keep the full ID scan
+	// so an ordinary later turn with the same ID still wins, as before.
+	indices := make(map[string]int)
+	for _, entry := range entries {
+		indices[entry.turnID] = 0
 	}
-	return remoteDelegationMessages(delegations(snapshot.delegation, live), indices)
+	if len(indices) > 0 {
+		for i, id := range snapshot.turnIDs {
+			if _, needed := indices[id]; needed {
+				indices[id] = i
+			}
+		}
+	}
+	return remoteDelegationMessages(entries, indices)
 }

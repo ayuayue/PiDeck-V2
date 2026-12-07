@@ -1,0 +1,24 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/pipeline-12  	     835	    137437 ns/op	  131984 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/pipeline-12  	    1017	    117645 ns/op	  131192 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/pipeline-12  	    1076	    138484 ns/op	  131992 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/pipeline-12   	    1028	    125182 ns/op	  131499 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/pipeline-12   	     915	    125245 ns/op	  131711 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/pipeline-12   	     922	    120709 ns/op	  131971 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/pipeline-12 	     260	    450865 ns/op	  206972 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/pipeline-12 	     283	    396242 ns/op	  204501 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/pipeline-12 	     268	    424168 ns/op	  204932 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/pipeline-12  	     280	    447113 ns/op	  206864 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/pipeline-12  	     243	    469450 ns/op	  206380 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/pipeline-12  	     283	    440821 ns/op	  204370 B/op	     122 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/pipeline-12         	      28	   5155764 ns/op	  943331 B/op	     125 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/pipeline-12         	      27	   4900726 ns/op	  951202 B/op	     126 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/pipeline-12         	      28	   5229639 ns/op	  950182 B/op	     126 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/pipeline-12          	      24	   4744483 ns/op	  946778 B/op	     125 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/pipeline-12          	      30	   4526200 ns/op	  948346 B/op	     126 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/pipeline-12          	      31	   4614755 ns/op	  936338 B/op	     124 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	3.014s

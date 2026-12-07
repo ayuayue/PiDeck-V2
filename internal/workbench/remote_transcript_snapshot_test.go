@@ -77,6 +77,49 @@ func TestRemoteTranscriptSnapshotMatchesFullHistory(t *testing.T) {
 	}
 }
 
+func TestRemoteTranscriptSnapshotSparseNavigation(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		dispatch, duplicate int
+		id                  string
+		live                bool
+		wantTurn            int
+	}{
+		{"later ordinary duplicate", 0, 30, "source", true, 30},
+		{"earlier ordinary duplicate", 30, 0, "source", true, 30},
+		{"empty source ID", 0, 30, "", true, 30},
+		{"live shares source ID", 0, 44, "source", true, 44},
+		{"live only", -1, -1, "", true, 0},
+		{"no tasks", -1, -1, "", false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			turns := remotePerformanceFixture(45)
+			turns[0].Steps[0].Tools = turns[0].Steps[0].Tools[:1]
+			run := toolRun{CallID: "dispatch", Name: "Agent", Action: "子代理", Detail: "task", Output: "done", Status: chat.Completed}
+			want := make([]remotewire.Delegation, 0, 2)
+			var live []toolRun
+			if tc.dispatch >= 0 {
+				turns[tc.dispatch].ID, turns[tc.duplicate].ID = tc.id, tc.id
+				turns[tc.dispatch].Steps[0].Tools = append(turns[tc.dispatch].Steps[0].Tools, run)
+				// A repeated live receipt must retain the historical source.
+				live = append(live, run)
+				want = append(want, remotewire.Delegation{ID: "dispatch", Name: "task", State: "completed", Turn: tc.wantTurn})
+			}
+			if tc.live {
+				live = append(live, toolRun{CallID: "live", Name: "Agent", Action: "子代理", Detail: "live", Status: chat.Running})
+				want = append(want, remotewire.Delegation{ID: "live", Name: "live", State: "running", Turn: 44})
+			}
+			snapshot := snapshotRemoteTranscript(turns, 25)
+			if got := snapshot.delegations(live); !reflect.DeepEqual(got, want) {
+				t.Fatalf("navigation = %+v, want %+v", got, want)
+			}
+			if got := snapshot.delegations(live); !reflect.DeepEqual(got, remoteDelegations(turns, live)) {
+				t.Fatal("sparse navigation differs from full-history projection")
+			}
+		})
+	}
+}
+
 func TestRemoteTranscriptSnapshotOwnsMutableSlices(t *testing.T) {
 	turns, live := remoteSnapshotFixture()
 	wantMessages, wantBefore, wantTruncated := remoteMessages(turns, 0)
