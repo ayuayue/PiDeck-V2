@@ -1,0 +1,93 @@
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/settings_only
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits
+--- PASS: TestSessionHistoryAppendPreservesEditedProjection (0.02s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/settings_only (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits (0.00s)
+=== RUN   TestSessionHistoryAppendKeepsEmptyEditedView
+--- PASS: TestSessionHistoryAppendKeepsEmptyEditedView (0.00s)
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/settings_only
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits
+--- PASS: TestSessionHistoryAppendPreservesEditedProjection (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/settings_only (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits (0.00s)
+=== RUN   TestSessionHistoryAppendKeepsEmptyEditedView
+--- PASS: TestSessionHistoryAppendKeepsEmptyEditedView (0.00s)
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/settings_only
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits
+--- PASS: TestSessionHistoryAppendPreservesEditedProjection (0.01s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/settings_only (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits (0.00s)
+=== RUN   TestSessionHistoryAppendKeepsEmptyEditedView
+--- PASS: TestSessionHistoryAppendKeepsEmptyEditedView (0.00s)
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkSessionHistoryAppend
+BenchmarkSessionHistoryAppend/turns=500/edited=false
+    session_history_append_performance_test.go:146: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_append_performance_test.go:146: history-append-v1 turns=500 edited=false prefix-bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkSessionHistoryAppend/turns=500/edited=false/history
+BenchmarkSessionHistoryAppend/turns=500/edited=false/history-12 	     391	    330858 ns/op	  970509 B/op	      22 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=false/history-12 	     286	    385873 ns/op	  970533 B/op	      22 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=false/history-12 	     333	    430150 ns/op	  970573 B/op	      22 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=false/phone
+BenchmarkSessionHistoryAppend/turns=500/edited=false/phone-12   	      22	   5012832 ns/op	 4080526 B/op	   26779 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=false/phone-12   	      25	   4836788 ns/op	 4080344 B/op	   26778 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=false/phone-12   	      25	   4626660 ns/op	 4080992 B/op	   26780 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=true
+    session_history_append_performance_test.go:146: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_append_performance_test.go:146: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+BenchmarkSessionHistoryAppend/turns=500/edited=true/history
+BenchmarkSessionHistoryAppend/turns=500/edited=true/history-12  	     282	    522473 ns/op	 1741297 B/op	      27 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=true/history-12  	     313	    456635 ns/op	 1741332 B/op	      27 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=true/history-12  	     324	    434487 ns/op	 1741296 B/op	      27 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=true/phone
+BenchmarkSessionHistoryAppend/turns=500/edited=true/phone-12    	      27	   5094563 ns/op	 5091757 B/op	   27286 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=true/phone-12    	      25	   4661852 ns/op	 5090836 B/op	   27283 allocs/op
+BenchmarkSessionHistoryAppend/turns=500/edited=true/phone-12    	      22	   4880077 ns/op	 5089824 B/op	   27279 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=false
+    session_history_append_performance_test.go:146: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_append_performance_test.go:146: history-append-v1 turns=1000 edited=false prefix-bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/history
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/history-12         	     294	    372203 ns/op	 1675008 B/op	      22 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/history-12         	     300	    428313 ns/op	 1675006 B/op	      22 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/history-12         	     282	    447424 ns/op	 1675010 B/op	      22 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/phone
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/phone-12           	       9	  11863767 ns/op	 8357840 B/op	   54275 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/phone-12           	      10	  11827580 ns/op	 8361499 B/op	   54287 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/phone-12           	      10	  11447590 ns/op	 8359368 B/op	   54282 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=true
+    session_history_append_performance_test.go:146: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_append_performance_test.go:146: history-append-v1 turns=1000 edited=true prefix-bytes=1873514 sha256=1997aac681da3e97365c26f25c67711b4da8262417f0dbe6c42250639e5c815f
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/history
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/history-12          	     156	    806078 ns/op	 3215862 B/op	      29 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/history-12          	     142	    743290 ns/op	 3215801 B/op	      29 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/history-12          	     154	    817944 ns/op	 3215703 B/op	      29 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/phone
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/phone-12            	      10	  12689290 ns/op	10380068 B/op	   55288 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/phone-12            	       8	  12653450 ns/op	10380103 B/op	   55289 allocs/op
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/phone-12            	      12	  11176658 ns/op	10379983 B/op	   55288 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	5.508s

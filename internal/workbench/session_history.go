@@ -124,7 +124,16 @@ func sessionFileHistory(path string) (historyEntry, error) {
 	if err != nil {
 		return historyEntry{}, err
 	}
+	var view []piMessage
 	if start > 0 {
+		if len(prev.edits) > 0 && len(entry.edits) == 0 {
+			// No new edit can change the prefix. Old edits still apply to
+			// appended messages, including repeated or previously unseen IDs.
+			tailView := applyContextEdits(entry.msgs, prev.edits)
+			view = make([]piMessage, len(prev.view), len(prev.view)+len(tailView))
+			copy(view, prev.view)
+			view = append(view, tailView...)
+		}
 		joined := make([]piMessage, 0, len(prev.msgs)+len(entry.msgs))
 		joined = append(joined, prev.msgs...)
 		entry.msgs = append(joined, entry.msgs...)
@@ -142,7 +151,9 @@ func sessionFileHistory(path string) (historyEntry, error) {
 		maps.Copy(merged, entry.edits)
 		entry.edits = merged
 	}
-	view := applyContextEdits(entry.msgs, entry.edits)
+	if view == nil {
+		view = applyContextEdits(entry.msgs, entry.edits)
+	}
 	entry.view = view
 	entry.phone = sync.OnceValue(func() []turn {
 		return turnsFromMessages(view[max(0, len(view)-4000):])
