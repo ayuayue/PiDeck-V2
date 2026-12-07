@@ -32,6 +32,10 @@ func TestSessionContinuationPiCancelUnstartedUsesProcessLaunchBoundary(t *testin
 				plan.command.Stdin = bytes.NewReader(nil)
 			} else {
 				plan.command.Path = filepath.Join(t.TempDir(), "missing-pi-executable")
+				plan, err = scopedContinuationPiPlan(plan.command, plan.sessions, plan.nativeID)
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()

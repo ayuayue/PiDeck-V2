@@ -79,6 +79,11 @@ func TestSessionContinuationPiStartupFailureStopsTargetRetainsSource(t *testing.
 				defer owner.Close()
 			case "launch-failed":
 				plan.command.Path = filepath.Join(t.TempDir(), "missing-executable")
+				prepared, err := scopedContinuationPiPlan(plan.command, plan.sessions, plan.nativeID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				plan = prepared
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()

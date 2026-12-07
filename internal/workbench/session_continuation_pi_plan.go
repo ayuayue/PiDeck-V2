@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -16,13 +17,15 @@ import (
 // A new pi segment always gets a new native identity, including a return to pi.
 // Planning pins configuration and transcript scopes without starting a process.
 type continuationPiPlan struct {
-	mu        sync.Mutex
-	used      bool
-	command   *exec.Cmd
-	selection continuationBackendSelection
-	agentDir  string
-	sessions  string
-	nativeID  string
+	mu         sync.Mutex
+	used       bool
+	command    *exec.Cmd
+	executable string
+	args       []string
+	selection  continuationBackendSelection
+	agentDir   string
+	sessions   string
+	nativeID   string
 }
 
 func planContinuationPi(cwd, piPath, sessions string, local ...piLocalTools) (*continuationPiPlan, error) {
@@ -92,7 +95,7 @@ func scopedContinuationPiPlan(cmd *exec.Cmd, sessions, nativeID string) (*contin
 	}
 	cmd.Dir = cwd
 	cmd.Env = append(childEnv, "PI_CODING_AGENT_DIR="+agentDir)
-	return &continuationPiPlan{command: cmd, nativeID: nativeID, sessions: sessions, agentDir: agentDir,
+	return &continuationPiPlan{command: cmd, executable: cmd.Path, args: slices.Clone(cmd.Args), nativeID: nativeID, sessions: sessions, agentDir: agentDir,
 		selection: continuationBackendSelection{Driver: "pi", Profile: continuationPiProfile(agentDir), Cwd: cwd}}, nil
 }
 
@@ -101,6 +104,9 @@ func continuationPiProfile(agentDir string) string {
 }
 
 func (plan *continuationPiPlan) checkScope() error {
+	if plan.command.Path != plan.executable || !slices.Equal(plan.command.Args, plan.args) {
+		return errors.New("prepared pi command changed")
+	}
 	cwd, err := continuationScopePath(plan.command.Dir)
 	if err != nil || !samePath(cwd, plan.selection.Cwd) {
 		return errors.New("prepared pi workspace changed")

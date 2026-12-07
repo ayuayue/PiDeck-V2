@@ -176,6 +176,10 @@ func continuationPiSendFixture(t *testing.T, mode string, change ...func(*contin
 	for _, apply := range change {
 		apply(plan)
 	}
+	plan, err := scopedContinuationPiPlan(plan.command, plan.sessions, plan.nativeID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	run, ready, err := st.startContinuationPi(ctx, c.token(), lease, plan, source, settledContinuationSource(c.Handoff.Generation))
