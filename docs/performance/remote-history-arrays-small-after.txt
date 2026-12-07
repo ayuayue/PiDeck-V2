@@ -1,0 +1,11 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkRemoteTranscriptHTTP/dense-v1/turns=500/latest/full-write-12         	     585	    640737 ns/op	     68412 response-B	 1040532 B/op	     717 allocs/op
+BenchmarkRemoteTranscriptHTTP/dense-v1/turns=500/latest/full-write-12         	     612	    634462 ns/op	     68412 response-B	 1038367 B/op	     717 allocs/op
+BenchmarkRemoteTranscriptHTTP/dense-v1/turns=500/latest/full-write-12         	     534	    640747 ns/op	     68412 response-B	 1036011 B/op	     717 allocs/op
+BenchmarkRemoteTranscriptHTTP/dense-v1/turns=500/latest/full-write-12         	     576	    581461 ns/op	     68412 response-B	 1039763 B/op	     717 allocs/op
+BenchmarkRemoteTranscriptHTTP/dense-v1/turns=500/latest/full-write-12         	     549	    632498 ns/op	     68412 response-B	 1031679 B/op	     716 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	2.339s

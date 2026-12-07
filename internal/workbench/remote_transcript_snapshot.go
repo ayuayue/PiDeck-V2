@@ -35,6 +35,7 @@ func snapshotRemoteHistory(turns []turn) remoteTranscriptSnapshot {
 	// Select with small indices before allocating the large turn records.
 	// Only retained sources are walked again to capture their mutable slices.
 	var selected []int
+	stepCount, toolCount := 0, 0
 	for i := range turns {
 		source := &turns[i]
 		// A later ordinary turn can repeat an already discovered source ID.
@@ -42,24 +43,28 @@ func snapshotRemoteHistory(turns []turn) remoteTranscriptSnapshot {
 			snapshot.turnIndices[source.ID] = i
 		}
 		keep := i == len(turns)-1 || remoteDelegationEnvelope(source.Prompt)
+		hasTools := false
 		for j := range source.Steps {
 			step := &source.Steps[j]
-			keep = keep || len(step.Subagents) > 0 || (step.Note != "" && remoteDelegationEnvelope(step.Text))
-			hasTool := false
+			keepStep := len(step.Subagents) > 0 || (step.Note != "" && remoteDelegationEnvelope(step.Text))
 			for k := range step.Tools {
 				run := &step.Tools[k]
 				if run.CallID != "" && (run.Action == "子代理" || run.Action == "工作流") {
-					hasTool = true
-					break
+					keepStep = true
+					if i != len(turns)-1 {
+						toolCount++
+					}
+					hasTools = true
 				}
 			}
-			if hasTool {
+			if keepStep {
 				keep = true
-				snapshot.turnIndices[source.ID] = i
-				break
+				if i != len(turns)-1 {
+					stepCount++
+				}
 			}
 		}
-		if i == len(turns)-1 {
+		if hasTools || i == len(turns)-1 {
 			snapshot.turnIndices[source.ID] = i
 		}
 		if keep {
@@ -69,9 +74,17 @@ func snapshotRemoteHistory(turns []turn) remoteTranscriptSnapshot {
 	if len(selected) > 0 {
 		snapshot.delegation = make([]turn, len(selected))
 	}
+	steps := make([]turnStep, 0, stepCount)
+	tools := make([]toolRun, 0, toolCount)
 	// Keep only what delegations reads, rather than copying every ordinary
 	// step and tool. The last turn remains present for live tool sources.
 	for slot, i := range selected {
+		if i == len(turns)-1 {
+			// Tail replacement must be able to release its previous payload
+			// while the unchanged prefix still owns the shared arrays.
+			steps, tools = nil, nil
+		}
+		stepStart := len(steps)
 		source := &turns[i]
 		t := turn{ID: source.ID}
 		if remoteDelegationEnvelope(source.Prompt) {
@@ -87,15 +100,23 @@ func snapshotRemoteHistory(turns []turn) remoteTranscriptSnapshot {
 				kept.Text = step.Text
 				kept.Subagents = slices.Clone(step.Subagents)
 			}
+			toolStart := len(tools)
 			for k := range step.Tools {
 				run := &step.Tools[k]
 				if run.CallID != "" && (run.Action == "子代理" || run.Action == "工作流") {
-					kept.Tools = append(kept.Tools, *run)
+					tools = append(tools, *run)
 				}
 			}
-			if kept.Note != "" || len(kept.Subagents) > 0 || len(kept.Tools) > 0 {
-				t.Steps = append(t.Steps, kept)
+			// Limit capacity so an append cannot overwrite a sibling's capture.
+			if len(tools) > toolStart {
+				kept.Tools = tools[toolStart:len(tools):len(tools)]
 			}
+			if kept.Note != "" || len(kept.Subagents) > 0 || len(kept.Tools) > 0 {
+				steps = append(steps, kept)
+			}
+		}
+		if len(steps) > stepStart {
+			t.Steps = steps[stepStart:len(steps):len(steps)]
 		}
 		snapshot.delegation[slot] = t
 	}
