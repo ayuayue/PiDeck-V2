@@ -44,4 +44,4 @@ go test ./internal/client -run '^Test(RemoteWriteSubmissionStagesDoNotReplay|Rem
 
 完整接收不能证明业务完成；没有操作 ID、持久化操作记录、结果查询或 exactly-once 保证，不覆盖 admitted／dispatching／实际副作用／applied 落盘崩溃点。仍不能把错误解释为操作没有执行。内存 HTTP 不替代已有 TCP／TLS／中继测试；此前 17 项扩展门禁本轮未重跑，间歇性系统连接延迟的具体责任仍未确定。
 
-本轮只补一个提交阶段缺口，不代表完整故障矩阵完成。上传中的取消／截止、长流撤权、GET 总预算、真实跨网络恢复和可靠性主指标基线仍待推进，四项目标尚未验收。
+本轮只补一个提交阶段缺口，不代表完整故障矩阵完成。上传中的取消／截止后续验证见 [阻塞上传回归](REMOTE-WRITE-UPLOAD.md)；长流撤权、GET 总预算、真实跨网络恢复和可靠性主指标基线仍待推进，四项目标尚未验收。
