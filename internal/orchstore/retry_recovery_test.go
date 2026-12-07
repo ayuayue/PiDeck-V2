@@ -99,7 +99,7 @@ func TestRetryMigrationPreservesVersionFiveEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 7 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 8 {
 		t.Fatalf("retry compatibility gate was not installed: %d %v", version, err)
 	}
 	for _, table := range []string{"tasks", "task_attempts"} {

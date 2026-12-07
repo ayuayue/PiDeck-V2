@@ -44,7 +44,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fail(err)
 	}
-	if version > 7 {
+	if version > 8 {
 		return fail(fmt.Errorf("orchestration store version %d is newer than this app", version))
 	}
 	for _, statement := range []string{
@@ -154,8 +154,13 @@ func (s *Store) Save(ctx context.Context, t orchestration.Task) error {
 		AND COALESCE(json_extract(body,'$.attempt.schemaVersion'),'')=? AND COALESCE(json_extract(body,'$.attempt.id'),'')=?
 		AND COALESCE(json_extract(body,'$.attempt.number'),0)=? AND COALESCE(json_extract(body,'$.attempt.fence'),0)=?
 		AND COALESCE(json_extract(body,'$.retry'),'')=COALESCE(json_extract(?,'$.retry'),'')
-		AND COALESCE(json_extract(body,'$.generation'),0)=? AND (?=0 OR ?='cancelled')`,
-		t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1, identity.SchemaVersion, identity.ID, identity.Number, identity.Fence, raw, t.Generation, t.Generation, t.State)
+		AND COALESCE(json_extract(body,'$.generation'),0)=?
+		AND (?=0 OR ?='cancelled' OR ((?<>'' OR ?='blocked') AND EXISTS (
+			SELECT 1 FROM workflows w WHERE w.id=json_extract(tasks.body,'$.workflowId') AND w.owner=tasks.owner
+			AND w.state IN ('running','stopping') AND json_extract(w.body,'$.generation')=1
+			AND json_extract(w.body,'$.resume.schemaVersion')='workflow_resume.v1')))`,
+		t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1, identity.SchemaVersion, identity.ID, identity.Number, identity.Fence, raw,
+		t.Generation, t.Generation, t.State, identity.ID, t.State)
 	if err != nil {
 		return err
 	}

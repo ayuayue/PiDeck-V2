@@ -35,7 +35,7 @@ func migrateWorkflows(ctx context.Context, db *sql.DB) error {
 	if err = migrateWorkflowGenerations(ctx, tx); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=7"); err != nil {
+	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=8"); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -84,9 +84,13 @@ func (s *Store) SaveWorkflow(ctx context.Context, run orchestration.Workflow) er
 	}
 	result, err := s.db.ExecContext(ctx, `UPDATE workflows SET revision=?,state=?,body=? WHERE id=? AND owner=? AND revision=?
 		AND COALESCE(json_extract(body,'$.generation'),0)=? AND COALESCE(json_extract(body,'$.repairRequestId'),'')=?
+		AND COALESCE(json_extract(body,'$.resume'),'')=COALESCE(json_extract(?,'$.resume'),'')
 		AND (state!='repair_pending' OR ? IN ('repair_pending','stopping'))
-		AND (?=0 OR ? IN ('repair_pending','stopping','cancelled','outcome_unknown'))`,
-		run.Revision, run.State, raw, run.ID, run.Scope.Owner, run.Revision-1, run.Generation, run.RepairRequestID, run.State, run.Generation, run.State)
+		AND (state!='stopping' OR ?!='running')
+		AND (state NOT IN ('completed','failed','cancelled','outcome_unknown') OR state=?)
+		AND (?=0 OR ? IN ('repair_pending','stopping','cancelled','outcome_unknown') OR json_extract(body,'$.resume.schemaVersion')='workflow_resume.v1')`,
+		run.Revision, run.State, raw, run.ID, run.Scope.Owner, run.Revision-1, run.Generation, run.RepairRequestID, raw,
+		run.State, run.State, run.State, run.Generation, run.State)
 	if err != nil {
 		return err
 	}
@@ -165,10 +169,11 @@ func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxAc
 		return task, err
 	}
 	defer tx.Rollback()
-	// Generation dispatch is deliberately unsupported until its resume path can
-	// allocate monotonic identities and bind fresh candidate/check approvals.
 	if task.Generation != 0 {
-		return task, orchestration.ErrConflict
+		task, err = activateWorkflowGeneration(ctx, tx, task)
+		if err != nil {
+			return task, err
+		}
 	}
 	if err = executionCapacity(ctx, tx, task.Scope.Project, maxActive); err != nil {
 		return task, err
@@ -178,7 +183,7 @@ func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxAc
 	if err != nil {
 		return task, err
 	}
-	result, err := tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=? AND owner=? AND state=? AND revision=? AND json_extract(body,'$.attempt') IS NULL AND COALESCE(json_extract(body,'$.generation'),0)=0 AND COALESCE(json_extract(body,'$.workflowId'),'')=? AND (?='' OR EXISTS (SELECT 1 FROM workflows WHERE id=? AND owner=? AND state=?))", task.State, task.Revision, raw, task.ID, task.Scope.Owner, orchestration.Pending, task.Revision-1, task.WorkflowID, task.WorkflowID, task.WorkflowID, task.Scope.Owner, orchestration.Running)
+	result, err := tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=? AND owner=? AND state=? AND revision=? AND json_extract(body,'$.attempt') IS NULL AND COALESCE(json_extract(body,'$.generation'),0)=? AND COALESCE(json_extract(body,'$.workflowId'),'')=? AND (?='' OR EXISTS (SELECT 1 FROM workflows WHERE id=? AND owner=? AND state=?))", task.State, task.Revision, raw, task.ID, task.Scope.Owner, orchestration.Pending, task.Revision-1, task.Generation, task.WorkflowID, task.WorkflowID, task.WorkflowID, task.Scope.Owner, orchestration.Running)
 	if err != nil {
 		return task, err
 	}
