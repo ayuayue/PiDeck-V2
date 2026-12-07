@@ -46,8 +46,17 @@ func TestChatDesignReadingHierarchy(t *testing.T) {
 			if stamp.Origin.Y+stamp.Size.Height > bubble.Origin.Y {
 				t.Errorf("prompt timestamp %v should sit in the identity row above the bubble %v", stamp, bubble)
 			}
-			if h := screen.Find("id:composer-card").Frame.Size.Height; h < 112 {
-				t.Errorf("composer height = %v, want at least 112", h)
+			// The card adds no height of its own: the field's minimum, the
+			// control row, and the padding are the whole card, so the row ends
+			// at the bottom padding instead of floating above the border.
+			card := screen.Find("id:composer-card").Bounds()
+			field := screen.Find("id:composer").Bounds()
+			row := screen.Find("id:composer-send").Bounds()
+			if field.Size.Height < 48 {
+				t.Errorf("composer field %v should keep room for an editing line", field)
+			}
+			if gap := card.Origin.Y + card.Size.Height - (row.Origin.Y + row.Size.Height); math.Abs(float64(gap)-11) > 0.5 {
+				t.Errorf("control row ends %v above the card's edge, want the 10pt padding and its border", gap)
 			}
 			shot(screen, "design-alignment/reading-"+t.Name()[len("TestChatDesignReadingHierarchy/"):])
 		})

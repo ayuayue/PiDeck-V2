@@ -483,7 +483,10 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 				},
 					Children: []core.Node{core.Func(a.composerModelControls(s))}},
 			}})
-		card := core.View{TestID: "composer-card", Style: core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(112), Padding: core.Symmetric(10, 0), CornerRadius: 20,
+		// The card adds no height of its own: the field's minimum, the control
+		// row, and the padding are the whole card, so the controls end at the
+		// bottom padding instead of floating above the border.
+		card := core.View{TestID: "composer-card", Style: core.Style{MinWidth: core.Pt(0), Padding: core.Symmetric(10, 0), CornerRadius: 20,
 			BorderWidth: 1, FlexShrink: core.Shrink(1), Transition: viewkit.PressMotion},
 			StyleFunc: func() core.Style {
 				padding := core.Symmetric(10, 0)
@@ -501,11 +504,7 @@ func (a *app) composer(s *session, ref *core.Ref, surface func() core.Points) co
 				case focused.Get():
 					border = ui.Mix(colors.Border(), colors.Accent(), 0.5)
 				}
-				minimum := core.Points(112)
-				if len(s.turns.Get()) == 0 {
-					minimum = 144
-				}
-				return core.Style{Background: surface, BorderColor: border, MinHeight: core.Pt(minimum), Padding: padding,
+				return core.Style{Background: surface, BorderColor: border, Padding: padding,
 					Shadows: []core.BoxShadow{ui.Shadow(0, 2, 10, 0, ui.Black(0.06))}}
 			}, Children: body}
 		card.OnFileDragEnter = func() { dragging.Set(true) }
