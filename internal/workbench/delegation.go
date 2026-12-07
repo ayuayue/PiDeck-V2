@@ -77,15 +77,19 @@ func delegationNotice(text string) (string, string) {
 		}
 		return "", ""
 	}
-	id := delegateID(text)
-	if id == "" {
-		return "", ""
-	}
+	// Most history entries are ordinary prompts. Reject those before the
+	// unanchored ID patterns scan their full text on every projection.
+	var state string
 	switch {
 	case strings.HasPrefix(text, "[acp_delegate completed]"):
-		return id, "已完成"
+		state = "已完成"
 	case strings.HasPrefix(text, "[acp_delegate FAILED"):
-		return id, "失败"
+		state = "失败"
+	default:
+		return "", ""
+	}
+	if id := delegateID(text); id != "" {
+		return id, state
 	}
 	return "", ""
 }

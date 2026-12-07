@@ -5,6 +5,7 @@ package workbench
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,36 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/nsgo-dev/nsgo/ui/chat"
 )
+
+func TestDelegationNoticeEnvelopeCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, id, state string
+	}{
+		{"ordinary", strings.Repeat("ordinary prompt ", 4096), "", ""},
+		{"quoted run", "Review runId `worker-1`", "", ""},
+		{"quoted agent", "Example\nAgent ID: worker-1\n", "", ""},
+		{"quoted completion", "Example: [acp_delegate completed] runId `worker-1`", "", ""},
+		{"dispatch", "Dispatched runId `worker-1`", "", ""},
+		{"completed run", "[acp_delegate completed] runId `worker-1`", "worker-1", "已完成"},
+		{"failed run", "[acp_delegate FAILED: test error] runId `worker-1`", "worker-1", "失败"},
+		{"completed agent", "[acp_delegate completed]\nAgent ID: worker-1\n", "worker-1", "已完成"},
+		{"failed agent", "[acp_delegate FAILED]\nAgent ID: worker-1\n", "worker-1", "失败"},
+		{"surrounding whitespace", " \n[acp_delegate completed] runId `worker-1`\n\t", "worker-1", "已完成"},
+		{"missing ID", "[acp_delegate completed]", "", ""},
+		{"invalid ID", "[acp_delegate FAILED] runId `../worker`", "", ""},
+		{"unknown status", "[acp_delegate running] runId `worker-1`", "", ""},
+		{"XML completion", "<task-notification><task-id>worker-1</task-id><status>completed</status></task-notification>", "worker-1", "已完成"},
+		{"XML failure", "<task-notification><task-id>worker-1</task-id><status>failed</status></task-notification>", "worker-1", "失败"},
+		{"XML cancellation", "<task-notification><task-id>worker-1</task-id><status>cancelled</status></task-notification>", "worker-1", "已停止"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id, state := delegationNotice(tc.text)
+			if id != tc.id || state != tc.state {
+				t.Fatalf("notice = (%q, %q), want (%q, %q)", id, state, tc.id, tc.state)
+			}
+		})
+	}
+}
 
 func TestDelegationProjectionUsesTerminalNotice(t *testing.T) {
 	var messages []piMessage
