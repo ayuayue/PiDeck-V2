@@ -140,8 +140,10 @@ func delegations(turns []turn, live []toolRun) []delegation {
 			entries = append(entries, d)
 			byCall[run.CallID] = i
 		}
-		if id := run.subagentID(); id != "" && d.state == "已转入后台" {
-			byRun[id] = i
+		if d.state == "已转入后台" {
+			if id := run.subagentID(); id != "" {
+				byRun[id] = i
+			}
 		}
 	}
 	settle := func(text string) {
