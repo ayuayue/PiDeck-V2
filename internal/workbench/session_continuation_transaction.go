@@ -146,10 +146,11 @@ func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSw
 	m := c.Manifest
 	m.Segments = append(m.Segments, segment)
 	m.ActiveSegmentID = segment.ID
-	c.Manifest, err = saveContinuationManifest(root, m)
+	updatedManifest, err := saveContinuationManifest(root, m)
 	if err != nil {
 		return c, err
 	}
+	c.Manifest = updatedManifest
 	if err := check(); err != nil {
 		return c, err
 	}
@@ -157,7 +158,10 @@ func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSw
 		return c, err
 	}
 	h.Phase = continuationTargetReady
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updatedHandoff, err := saveContinuationHandoff(root, h)
+	if err == nil {
+		c.Handoff = updatedHandoff
+	}
 	return c, err
 }
 
