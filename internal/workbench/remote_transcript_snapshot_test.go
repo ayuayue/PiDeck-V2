@@ -63,8 +63,8 @@ func TestRemoteTranscriptSnapshotMatchesFullHistory(t *testing.T) {
 				if got := snapshot.delegations(tc.live); !reflect.DeepEqual(got, wantDelegations) {
 					t.Fatalf("delegations = %+v, want %+v", got, wantDelegations)
 				}
-				if len(snapshot.page) > 20 || len(snapshot.turnIDs) != len(tc.turns) {
-					t.Fatalf("snapshot retained %d full turns and %d IDs", len(snapshot.page), len(snapshot.turnIDs))
+				if len(snapshot.page) > 20 || snapshot.turnCount != len(tc.turns) {
+					t.Fatalf("snapshot retained %d full turns for %d source turns", len(snapshot.page), snapshot.turnCount)
 				}
 			})
 		}
@@ -115,6 +115,26 @@ func TestRemoteTranscriptSnapshotSparseNavigation(t *testing.T) {
 			}
 			if got := snapshot.delegations(live); !reflect.DeepEqual(got, remoteDelegations(turns, live)) {
 				t.Fatal("sparse navigation differs from full-history projection")
+			}
+		})
+	}
+}
+
+func TestRemoteTranscriptSnapshotLocationsBounded(t *testing.T) {
+	for _, count := range []int{1, 500, 50_000} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			turns := make([]turn, count)
+			for i := range turns {
+				turns[i].ID = fmt.Sprintf("turn-%d", i)
+			}
+			turns[0].Steps = []turnStep{{Tools: []toolRun{{CallID: "dispatch", Action: "子代理"}}}}
+			snapshot := snapshotRemoteTranscript(turns, 0)
+			want := map[string]int{turns[0].ID: 0, turns[count-1].ID: count - 1}
+			if snapshot.turnCount != count || !reflect.DeepEqual(snapshot.turnIndices, want) {
+				t.Fatalf("source locations = %v for %d turns, want %v", snapshot.turnIndices, snapshot.turnCount, want)
+			}
+			if len(snapshot.page) != min(count, 20) {
+				t.Fatalf("page retained %d turns", len(snapshot.page))
 			}
 		})
 	}

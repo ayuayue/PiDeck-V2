@@ -166,7 +166,7 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 		return out, errors.New("找不到这个会话")
 	}
 	out.ID, out.Title, out.Ask, out.Activity = id, title, ask, &activity
-	if !loaded || (len(snapshot.turnIDs) == 0 && native != nil && native.path != "") {
+	if !loaded || (snapshot.turnCount == 0 && native != nil && native.path != "") {
 		if file == "" && (native == nil || native.path == "") {
 			// A session that never ran has no file yet; that is empty, not
 			// an error.
@@ -208,7 +208,7 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 	// The live buffers are what pi is saying right now; the turns only
 	// carry what it has finished.
 	if running && before <= 0 {
-		current := max(0, len(snapshot.turnIDs)-1)
+		current := max(0, snapshot.turnCount-1)
 		if thinking := strings.TrimSpace(liveThinking); thinking != "" {
 			out.Messages = append(out.Messages, remotewire.Message{Role: "thinking", Text: thinking, Turn: current})
 		}

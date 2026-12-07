@@ -13,28 +13,33 @@ import (
 // updates may replace any turn, step or tool after this capture returns.
 // Image bytes and subagent metadata retain the same immutable owners as exports.
 type remoteTranscriptSnapshot struct {
-	page       []turn
-	start      int
-	turnIDs    []string
-	delegation []turn
+	page        []turn
+	start       int
+	turnCount   int
+	turnIndices map[string]int
+	delegation  []turn
 }
 
 func snapshotRemoteTranscript(turns []turn, before int) remoteTranscriptSnapshot {
 	start, end := remotePageRange(turns, before)
 	snapshot := remoteTranscriptSnapshot{
 		page: cloneTranscriptTurns(turns[start:end]), start: start,
-		turnIDs: make([]string, len(turns)),
+		turnCount: len(turns), turnIndices: make(map[string]int),
 	}
 	// Keep only what delegations reads, rather than copying every ordinary
-	// step and tool. ID order preserves absolute navigation and the last
-	// turn remains present even when only live tools refer to it.
-	for i, source := range turns {
-		snapshot.turnIDs[i] = source.ID
+	// step and tool. The last turn remains present for live tool sources.
+	for i := range turns {
+		source := &turns[i]
+		// A later ordinary turn can repeat an already discovered source ID.
+		if _, needed := snapshot.turnIndices[source.ID]; needed {
+			snapshot.turnIndices[source.ID] = i
+		}
 		t := turn{ID: source.ID}
 		if remoteDelegationEnvelope(source.Prompt) {
 			t.Prompt = source.Prompt
 		}
-		for _, step := range source.Steps {
+		for j := range source.Steps {
+			step := &source.Steps[j]
 			var kept turnStep
 			if step.Note != "" && remoteDelegationEnvelope(step.Text) {
 				kept.Note, kept.Text = step.Note, step.Text
@@ -43,14 +48,19 @@ func snapshotRemoteTranscript(turns []turn, before int) remoteTranscriptSnapshot
 				kept.Text = step.Text
 				kept.Subagents = slices.Clone(step.Subagents)
 			}
-			for _, run := range step.Tools {
+			for k := range step.Tools {
+				run := &step.Tools[k]
 				if run.CallID != "" && (run.Action == "子代理" || run.Action == "工作流") {
-					kept.Tools = append(kept.Tools, run)
+					kept.Tools = append(kept.Tools, *run)
+					snapshot.turnIndices[source.ID] = i
 				}
 			}
 			if kept.Note != "" || len(kept.Subagents) > 0 || len(kept.Tools) > 0 {
 				t.Steps = append(t.Steps, kept)
 			}
+		}
+		if i == len(turns)-1 {
+			snapshot.turnIndices[source.ID] = i
 		}
 		if t.Prompt != "" || len(t.Steps) > 0 || i == len(turns)-1 {
 			snapshot.delegation = append(snapshot.delegation, t)
@@ -73,19 +83,5 @@ func (snapshot remoteTranscriptSnapshot) messages() ([]remotewire.Message, int, 
 }
 
 func (snapshot remoteTranscriptSnapshot) delegations(live []toolRun) []remotewire.Delegation {
-	entries := delegations(snapshot.delegation, live)
-	// Only visible task source IDs need navigation. Keep the full ID scan
-	// so an ordinary later turn with the same ID still wins, as before.
-	indices := make(map[string]int)
-	for _, entry := range entries {
-		indices[entry.turnID] = 0
-	}
-	if len(indices) > 0 {
-		for i, id := range snapshot.turnIDs {
-			if _, needed := indices[id]; needed {
-				indices[id] = i
-			}
-		}
-	}
-	return remoteDelegationMessages(entries, indices)
+	return remoteDelegationMessages(delegations(snapshot.delegation, live), snapshot.turnIndices)
 }
