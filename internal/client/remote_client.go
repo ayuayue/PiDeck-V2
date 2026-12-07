@@ -132,9 +132,9 @@ func waitRemoteRetry(ctx context.Context) error {
 	}
 }
 
-// do reads a path, once more when the first try never reached the desktop:
-// a phone that changed networks or came back from the background fails the
-// first read, and the next one dials the relay again.
+// do retries a transient read failure once, including a lost response, so
+// a phone that changed networks or came back from the background can dial
+// the relay again.
 func (c *remoteClient) do(path string, out any) error {
 	return c.doContext(c.requestContext(), path, out)
 }
@@ -167,7 +167,10 @@ func (c *remoteClient) get(parent context.Context, path string, out any) error {
 	if resp.StatusCode == http.StatusUnauthorized {
 		return errRemoteAuth
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("连接失败：%w", err)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var problem struct {
 			Error string `json:"error"`
