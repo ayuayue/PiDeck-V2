@@ -240,22 +240,33 @@ func applyContextEdits(msgs []piMessage, edits map[string]contextEdit) []piMessa
 	return out
 }
 
+// historyMessageValue decodes without retaining a second copy of the message JSON.
+// Each occurrence replaces the previous one, including null and invalid values.
+// The last occurrence decides validity, as with the former RawMessage field.
+type historyMessageValue struct {
+	message piMessage
+	valid   bool
+}
+
+func (value *historyMessageValue) UnmarshalJSON(data []byte) error {
+	value.message = piMessage{}
+	value.valid = json.Unmarshal(data, &value.message) == nil
+	return nil
+}
+
 // historyLineMessage is one of pi's message entries, with the time the file
 // wrote on the entry itself: the message inside carries none.
 func historyLineMessage(line []byte) (piMessage, bool) {
-	var msg piMessage
-	if len(line) == 0 {
-		return msg, false
-	}
 	var entry struct {
-		Type      string          `json:"type"`
-		ID        string          `json:"id"`
-		Timestamp string          `json:"timestamp"`
-		Message   json.RawMessage `json:"message"`
+		Type      string              `json:"type"`
+		ID        string              `json:"id"`
+		Timestamp string              `json:"timestamp"`
+		Message   historyMessageValue `json:"message"`
 	}
-	if json.Unmarshal(line, &entry) != nil || entry.Type != "message" || len(entry.Message) == 0 || json.Unmarshal(entry.Message, &msg) != nil {
-		return msg, false
+	if json.Unmarshal(line, &entry) != nil || entry.Type != "message" || !entry.Message.valid {
+		return piMessage{}, false
 	}
+	msg := entry.Message.message
 	msg.EntryID = entry.ID
 	if msg.Timestamp == 0 {
 		if at, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil {
