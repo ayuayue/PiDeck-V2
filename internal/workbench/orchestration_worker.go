@@ -375,8 +375,8 @@ type delegationStop struct {
 	pendingACP <-chan *acpClient
 }
 
-// Root-process exit is observable; detached descendants are not certified by
-// this receipt. No workspace is deleted or automatically accepted on its basis.
+// Contained pi workers also require complete member exit evidence. Other adapters
+// still report root-process exit only; this is not a workspace release receipt.
 func (a *app) stopDelegationWorker(s *session, known delegationStop) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
 	defer cancel()
@@ -441,6 +441,10 @@ func (a *app) stopDelegationWorker(s *session, known delegationStop) bool {
 			select {
 			case <-exited:
 			default:
+				stopped <- false
+				return
+			}
+			if stop.pi.containment != nil && stop.pi.containment.wait(ctx) != nil {
 				stopped <- false
 				return
 			}

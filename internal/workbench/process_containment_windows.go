@@ -21,6 +21,7 @@ import (
 type containedProcess struct {
 	mu      sync.Mutex
 	job     windows.Handle
+	members map[uint32]windows.Handle
 	stopped bool
 }
 
@@ -37,6 +38,14 @@ type jobAccounting struct {
 }
 
 var processIDOfThread = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessIdOfThread")
+
+func startDelegatedProcess(cmd *exec.Cmd) (processContainment, error) {
+	process, err := startContainedProcess(cmd)
+	if err != nil {
+		return nil, err
+	}
+	return process, nil
+}
 
 // startContainedProcess assigns a suspended root before any application code
 // can spawn descendants. Assigning an already-running root leaves a startup
@@ -71,11 +80,17 @@ func startContainedProcess(cmd *exec.Cmd) (*containedProcess, error) {
 	}
 	// WithHandle pins the actual process incarnation; reopening a numeric PID
 	// would not carry the same ownership guarantee.
+	process := &containedProcess{job: job, members: make(map[uint32]windows.Handle)}
 	var launchErr error
 	err = cmd.Process.WithHandle(func(handle uintptr) {
 		launchErr = windows.AssignProcessToJobObject(job, windows.Handle(handle))
 		if launchErr == nil {
-			launchErr = resumeContainedRoot(uint32(cmd.Process.Pid))
+			var owned windows.Handle
+			launchErr = windows.DuplicateHandle(windows.CurrentProcess(), windows.Handle(handle), windows.CurrentProcess(), &owned, windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, 0)
+			if launchErr == nil {
+				process.members[uint32(cmd.Process.Pid)] = owned
+				launchErr = resumeContainedRoot(uint32(cmd.Process.Pid))
+			}
 		}
 	})
 	if err == nil {
@@ -84,10 +99,11 @@ func startContainedProcess(cmd *exec.Cmd) (*containedProcess, error) {
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = windows.CloseHandle(job)
+		process.closeMembers()
 		_ = cmd.Wait()
 		return nil, fmt.Errorf("admit contained process: %w", err)
 	}
-	return &containedProcess{job: job}, nil
+	return process, nil
 }
 
 func resumeContainedRoot(pid uint32) error {
@@ -144,8 +160,8 @@ func (p *containedProcess) wait(ctx context.Context) error {
 	return p.finish(ctx, false)
 }
 
-// stop requests termination, then independently observes zero active members.
-// A successful TerminateJobObject alone is not a stop receipt.
+// stop pins current members before requesting termination, then waits on their
+// handles. Missing lifetime members prevent a positive stop receipt.
 func (p *containedProcess) stop(ctx context.Context) error {
 	return p.finish(ctx, true)
 }
@@ -163,6 +179,7 @@ func (p *containedProcess) finish(ctx context.Context, terminate bool) error {
 		p.mu.Unlock()
 		return err
 	}
+	captureErr := p.captureMembers()
 	if terminate {
 		if err := windows.TerminateJobObject(p.job, 1); err != nil {
 			p.mu.Unlock()
@@ -170,6 +187,9 @@ func (p *containedProcess) finish(ctx context.Context, terminate bool) error {
 		}
 	}
 	p.mu.Unlock()
+	if captureErr != nil {
+		return captureErr
+	}
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -193,6 +213,9 @@ func (p *containedProcess) observeEmpty() (bool, error) {
 	if p.stopped {
 		return true, nil
 	}
+	if err := p.captureMembers(); err != nil {
+		return false, err
+	}
 	var accounting jobAccounting
 	if err := windows.QueryInformationJobObject(p.job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil {
 		return false, fmt.Errorf("observe process job: %w", err)
@@ -200,9 +223,28 @@ func (p *containedProcess) observeEmpty() (bool, error) {
 	if accounting.ActiveProcesses != 0 {
 		return false, nil
 	}
+	// Job accounting can reach zero before process handles are signaled. A
+	// lifetime count also fences members that disappeared before we could pin
+	// them: absence from a PID list must never manufacture their exit receipt.
+	if uint64(accounting.TotalProcesses) != uint64(len(p.members)) {
+		return false, fmt.Errorf("process job stopped without complete member exit evidence (observed %d of %d lifetime members)", len(p.members), accounting.TotalProcesses)
+	}
+	for _, handle := range p.members {
+		state, err := windows.WaitForSingleObject(handle, 0)
+		if err != nil {
+			return false, fmt.Errorf("observe owned process exit: %w", err)
+		}
+		if state != windows.WAIT_OBJECT_0 {
+			if state == uint32(windows.WAIT_TIMEOUT) {
+				return false, nil
+			}
+			return false, fmt.Errorf("unexpected owned process wait state: %d", state)
+		}
+	}
 	if err := windows.CloseHandle(p.job); err != nil {
 		return false, fmt.Errorf("close empty process job: %w", err)
 	}
+	p.closeMembers()
 	p.job, p.stopped = 0, true
 	return true, nil
 }
