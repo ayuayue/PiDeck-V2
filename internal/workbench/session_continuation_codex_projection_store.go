@@ -74,20 +74,22 @@ func (st *store) finishContinuationCodexProjectionWithCheck(ctx context.Context,
 		m := c.Manifest
 		m.Segments = append([]continuationSegment(nil), m.Segments...)
 		m.Segments[index].FirstTurn, m.Segments[index].LastTurn = t.ID, t.ID
-		c.Manifest, err = saveContinuationManifest(root, m)
+		updatedManifest, err := saveContinuationManifest(root, m)
 		if err != nil {
 			return c, err
 		}
+		c.Manifest = updatedManifest
 	}
 	if err := check(); err != nil {
 		return c, err
 	}
 	if h.Phase != continuationCompleted {
 		h.Phase = continuationCompleted
-		c.Handoff, err = saveContinuationHandoff(root, h)
+		updatedHandoff, err := saveContinuationHandoff(root, h)
 		if err != nil {
 			return c, err
 		}
+		c.Handoff = updatedHandoff
 	}
 	if err := check(); err != nil {
 		return c, err

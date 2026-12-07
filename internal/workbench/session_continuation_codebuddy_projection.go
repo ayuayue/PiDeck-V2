@@ -107,10 +107,11 @@ func (st *store) finishContinuationCodeBuddyProjection(ctx context.Context, toke
 		m := c.Manifest
 		m.Segments = append([]continuationSegment(nil), m.Segments...)
 		m.Segments[i].FirstTurn, m.Segments[i].LastTurn, m.Segments[i].Model = t.ID, t.ID, t.Model
-		c.Manifest, err = saveContinuationManifest(root, m)
+		updatedManifest, err := saveContinuationManifest(root, m)
 		if err != nil {
 			return c, err
 		}
+		c.Manifest = updatedManifest
 	}
 	if err := verify(); err != nil {
 		return c, err
@@ -118,10 +119,11 @@ func (st *store) finishContinuationCodeBuddyProjection(ctx context.Context, toke
 	if c.Handoff.Phase != continuationCompleted {
 		h := c.Handoff
 		h.Phase = continuationCompleted
-		c.Handoff, err = saveContinuationHandoff(root, h)
+		updatedHandoff, err := saveContinuationHandoff(root, h)
 		if err != nil {
 			return c, err
 		}
+		c.Handoff = updatedHandoff
 	}
 	if err := verify(); err != nil {
 		return c, err
