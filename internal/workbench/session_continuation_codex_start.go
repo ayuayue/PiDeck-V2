@@ -181,7 +181,20 @@ func (run *continuationCodexRuntime) send(ctx context.Context, token continuatio
 		}
 		return state, run.store.checkContinuationSource(ctx, run.source, m)
 	}
-	return run.store.sendContinuationCodex(ctx, token, run.lease, run.client, run.binding, check)
+	return run.store.sendContinuationCodexWithCheck(ctx, token, run.lease, run.client, run.binding, check, run.checkReceiptScope)
+}
+
+func (run *continuationCodexRuntime) checkReceiptScope() error {
+	if err := run.checkNotRetiring(); err != nil {
+		return err
+	}
+	if err := run.plan.checkScope(); err != nil {
+		return err
+	}
+	if err := run.plan.checkNativePath(run.binding.NativePath); err != nil {
+		return err
+	}
+	return checkContinuationCodexReceiptBinding(run.client, run.binding)
 }
 
 // Keep the existing stop entry point subject to the same admission and drainage
