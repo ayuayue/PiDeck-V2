@@ -1,0 +1,53 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12         	      50	  22389208 ns/op	17667563 B/op	   70339 allocs/op
+PASS
+File: pinica-history-message-chunks-before.test.exe
+Build ID: C:\Users\14012\AppData\Local\Temp\pinica-history-message-chunks-before.test.exe2026-12-08 04:14:56.0990416 +0800 CST
+Type: alloc_space
+Time: 2026-12-08 04:15:10 CST
+Showing nodes accounting for 943.58MB, 96.25% of 980.36MB total
+Dropped 203 nodes (cum <= 4.90MB)
+Showing top 18 nodes out of 63
+      flat  flat%   sum%        cum   cum%
+  294.95MB 30.09% 30.09%   503.54MB 51.36%  example.com/pideck/internal/workbench.(*historyEntry).readLine
+  115.05MB 11.74% 41.82%   115.05MB 11.74%  encoding/json/jsontext.(*Value).UnmarshalJSON
+  110.04MB 11.22% 53.05%   167.57MB 17.09%  example.com/pideck/internal/workbench.historyLineMessage
+   94.97MB  9.69% 62.73%   318.04MB 32.44%  example.com/pideck/internal/workbench.turnsFromMessages
+   79.03MB  8.06% 70.79%    79.03MB  8.06%  reflect.growslice
+   73.54MB  7.50% 78.30%    98.05MB 10.00%  example.com/pideck/internal/workbench.applyContextEdits
+   49.65MB  5.06% 83.36%    49.65MB  5.06%  reflect.mapassign_faststr0
+   47.52MB  4.85% 88.21%    47.52MB  4.85%  encoding/json/v2.makeString
+   23.51MB  2.40% 90.60%    23.51MB  2.40%  slices.Grow[go.shape.[]uint8,go.shape.uint8] (inline)
+   12.57MB  1.28% 91.89%   516.11MB 52.64%  example.com/pideck/internal/workbench.readTail
+   10.20MB  1.04% 92.93%    10.20MB  1.04%  strings.(*Builder).Write
+       9MB  0.92% 93.85%        9MB  0.92%  reflect.makemap
+    8.50MB  0.87% 94.71%     8.50MB  0.87%  reflect.unsafe_New
+    4.50MB  0.46% 95.17%   153.06MB 15.61%  example.com/pideck/internal/workbench.(*piMessage).blocks
+       4MB  0.41% 95.58%    41.02MB  4.18%  example.com/pideck/internal/workbench.historyLineContextEdit
+    2.71MB  0.28% 95.86%    13.01MB  1.33%  example.com/pideck/internal/workbench.messageDecodeFileFixture
+       2MB   0.2% 96.06%    24.51MB  2.50%  example.com/pideck/internal/workbench.contextEdit.content
+    1.84MB  0.19% 96.25%    23.16MB  2.36%  example.com/pideck/internal/workbench.historyAppendFileFixture
+Total: 980.36MB
+ROUTINE ======================== example.com/pideck/internal/workbench.(*historyEntry).readLine in C:\Users\14012\Projects\pideck-lite\internal\workbench\session_history.go
+  294.95MB   503.54MB (flat, cum) 51.36% of Total
+         .          .    178:func (entry *historyEntry) readLine(line []byte) {
+         .   167.57MB    179:	if msg, ok := historyLineMessage(line); ok {
+  279.78MB   279.78MB    180:		entry.msgs = append(entry.msgs, msg)
+         .          .    181:		if msg.Role == "assistant" && msg.Model != "" {
+         .          .    182:			entry.model = modelInfo{ID: msg.Model, Provider: msg.Provider}
+         .          .    183:		}
+         .          .    184:		return
+         .          .    185:	}
+         .    41.02MB    186:	if edit, ok := historyLineContextEdit(line); ok {
+         .          .    187:		if entry.edits == nil {
+         .          .    188:			entry.edits = map[string]contextEdit{}
+         .          .    189:		}
+   15.17MB    15.17MB    190:		entry.edits[edit.Target] = edit
+         .          .    191:		return
+         .          .    192:	}
+         .          .    193:	var change struct {
+         .          .    194:		Type          string `json:"type"`
+         .          .    195:		Provider      string `json:"provider"`

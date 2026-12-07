@@ -166,10 +166,26 @@ func sessionFileHistory(path string) (historyEntry, error) {
 // and reports where it stopped.
 func readSessionMessages(path string, start int64) (historyEntry, error) {
 	var entry historyEntry
+	var chunks [][]piMessage
+	count := 0
 	tail, err := readTail(path, start, func(line []byte) error {
+		// Keep small reads on their existing growth path. Large reads collect
+		// bounded chunks instead of repeatedly copying the entire prefix.
+		if len(entry.msgs) >= 256 && len(entry.msgs) == cap(entry.msgs) {
+			chunks = append(chunks, entry.msgs)
+			count += len(entry.msgs)
+			entry.msgs = make([]piMessage, 0, 256)
+		}
 		entry.readLine(line)
 		return nil
 	})
+	if len(chunks) > 0 {
+		msgs := make([]piMessage, 0, count+len(entry.msgs))
+		for _, chunk := range chunks {
+			msgs = append(msgs, chunk...)
+		}
+		entry.msgs = append(msgs, entry.msgs...)
+	}
 	entry.tail = tail
 	return entry, err
 }
