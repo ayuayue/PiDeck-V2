@@ -112,6 +112,9 @@ func (st *store) finishContinuationCodeBuddyProjection(ctx context.Context, toke
 			return c, err
 		}
 	}
+	if err := verify(); err != nil {
+		return c, err
+	}
 	if c.Handoff.Phase != continuationCompleted {
 		h := c.Handoff
 		h.Phase = continuationCompleted
@@ -119,6 +122,9 @@ func (st *store) finishContinuationCodeBuddyProjection(ctx context.Context, toke
 		if err != nil {
 			return c, err
 		}
+	}
+	if err := verify(); err != nil {
+		return c, err
 	}
 	return finishContinuationSwitch(root, c)
 }
