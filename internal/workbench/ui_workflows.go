@@ -250,6 +250,7 @@ func (a *app) workflowStep(cx *core.Scope, node orchestration.WorkflowNode, task
 	if task.Output != "" {
 		rows = append(rows, workflowDetailText(task.Output, colors.Text))
 	}
+	rows = append(rows, a.workflowAttemptHistory(cx, task))
 	return core.View{TestID: "workflow-step-" + node.ID, Style: core.Style{Gap: 4, MinWidth: core.Pt(0), Padding: core.All(10), CornerRadius: 7},
 		StyleFunc: ui.Filled(colors.Surface), Children: rows}
 }
