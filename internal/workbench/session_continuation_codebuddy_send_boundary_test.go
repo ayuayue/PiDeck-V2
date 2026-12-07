@@ -73,6 +73,27 @@ func TestSessionContinuationCodeBuddySendUnprovenReceiptStaysUnknown(t *testing.
 	}
 }
 
+func TestSessionContinuationCodeBuddyAcceptanceRechecksScopeBeforePublishing(t *testing.T) {
+	st, c, run, _, _ := continuationCodeBuddySendFixture(t, "receipt")
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	c, err := st.claimContinuationSend(ctx, c.token(), run.lease, settledContinuationSource(c.Handoff.Generation))
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalArgs := append([]string(nil), run.plan.args...)
+	got, err := st.advanceContinuationSwitchWithCheck(ctx, c.token(), continuationAccepted, "native-user-entry", func() error {
+		run.plan.command.Args = append(run.plan.command.Args, "--scope-changed")
+		return run.checkReceiptScope()
+	})
+	if err == nil || got.Handoff.Phase != continuationSending || got.Handoff.NativeTurnID != "" || got.Manifest.PendingHandoffID != c.Handoff.ID {
+		t.Fatalf("unverified receipt was published: phase=%s turn=%q pending=%q err=%v", got.Handoff.Phase, got.Handoff.NativeTurnID, got.Manifest.PendingHandoffID, err)
+	}
+	if !strings.Contains(err.Error(), "prepared CodeBuddy command or environment changed") || len(run.plan.command.Args) == len(originalArgs) {
+		t.Fatalf("scope mutation was not observed: %v", err)
+	}
+}
+
 func TestSessionContinuationCodeBuddySendAcknowledgementSaveFailureNeverReplays(t *testing.T) {
 	st, c, run, _, commands := continuationCodeBuddySendFixture(t, "ack-save-failed")
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
