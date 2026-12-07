@@ -94,15 +94,19 @@ type piMessage struct {
 
 // blocks reads the message's content blocks, whichever shape it holds.
 func (m *piMessage) blocks() []piContent {
-	if len(m.Content) == 0 {
+	content := bytes.TrimSpace(m.Content)
+	if len(content) == 0 {
 		return nil
 	}
-	var text string
-	if json.Unmarshal(m.Content, &text) == nil {
-		if text == "" {
+	if content[0] == '"' {
+		var text string
+		if json.Unmarshal(m.Content, &text) != nil || text == "" {
 			return nil
 		}
 		return []piContent{{Type: "text", Text: text}}
+	}
+	if content[0] != '[' {
+		return nil
 	}
 	var blocks []piContent
 	if json.Unmarshal(m.Content, &blocks) != nil {
