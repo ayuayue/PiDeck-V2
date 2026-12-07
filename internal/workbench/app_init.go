@@ -425,6 +425,9 @@ func newAppWithStore(cx *core.Scope, prepared *appStoreResult) *app {
 	a.toaster = ui.NewToaster(cx)
 	a.quickReplies = newReplyShortcutState(cx)
 	a.files = newFileTree(cx)
+	// The browser reads nothing but the scope, so it exists before the store
+	// check: no screen can reach a nil picker.
+	a.pick = newPicker(cx)
 	a.editor = newEditorHost(cx)
 	a.editor.onResult = func(title string, err error) {
 		if err != nil {
@@ -619,7 +622,6 @@ func newAppWithStore(cx *core.Scope, prepared *appStoreResult) *app {
 		// left on.
 		a.revealTab(active)
 	}
-	a.pick = newPicker(cx)
 	a.initVideo()
 
 	a.refreshReplyShortcuts(nil)
