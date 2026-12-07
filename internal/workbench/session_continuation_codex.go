@@ -12,22 +12,30 @@ import (
 // retries a request. The UI must not call it without the source reservation.
 func (st *store) sendContinuationCodex(ctx context.Context, token continuationSwitchToken, lease *continuationWriterLease,
 	client *acpClient, binding continuationNativeBinding,
-	inspect func(context.Context) (continuationSourceState, error)) (c continuationSwitch, result codexPromptResult, err error) {
-	if client == nil || client.codex == nil || lease == nil || inspect == nil || binding.Driver != codexNativeID {
-		return c, result, errors.New("Codex continuation requires its native client, binding and source reservation")
+	inspect func(context.Context) (continuationSourceState, error)) (continuationSwitch, codexPromptResult, error) {
+	return st.sendContinuationCodexWithCheck(ctx, token, lease, client, binding, inspect, func() error {
+		return checkContinuationCodexReceiptBinding(client, binding)
+	}, func() error {
+		return checkContinuationCodexProjectionBinding(client, binding)
+	})
+}
+
+// The runtime checks run under the writer and metadata locks. The projection
+// check must allow accepted work to drain after transport retirement. Neither
+// check may reenter the store or writer lease.
+func (st *store) sendContinuationCodexWithCheck(ctx context.Context, token continuationSwitchToken, lease *continuationWriterLease,
+	client *acpClient, binding continuationNativeBinding, inspect func(context.Context) (continuationSourceState, error),
+	check, projectionCheck func() error) (c continuationSwitch, result codexPromptResult, err error) {
+	if client == nil || client.codex == nil || lease == nil || inspect == nil || check == nil || projectionCheck == nil || binding.Driver != codexNativeID {
+		return c, result, errors.New("Codex continuation requires its native client, binding, source reservation and receipt/projection checks")
 	}
 	lease.mu.Lock()
 	defer lease.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return c, result, err
 	}
-	x := client.codex
-	x.mu.Lock()
-	matches := x.thread == binding.NativeSessionID && x.cwd != "" && samePath(x.cwd, binding.Cwd) &&
-		(binding.NativePath == "" || samePath(x.path, binding.NativePath))
-	x.mu.Unlock()
-	if !matches || client.isClosed() {
-		return c, result, errors.New("Codex client does not match the target native binding")
+	if err := checkContinuationCodexReceiptBinding(client, binding); err != nil {
+		return c, result, err
 	}
 	// Read the frozen packet under the metadata lock, then revalidate the
 	// token inside beforeSend after the target turn reservation is acquired.
@@ -61,7 +69,7 @@ func (st *store) sendContinuationCodex(ctx context.Context, token continuationSw
 			return claimErr
 		},
 		func(turnID string) error {
-			updated, ackErr := st.advanceContinuationSwitch(context.Background(), c.token(), continuationAccepted, turnID)
+			updated, ackErr := st.advanceContinuationSwitchWithCheck(context.Background(), c.token(), continuationAccepted, turnID, check)
 			if updated.Handoff.ID == c.Handoff.ID {
 				c = updated
 			}
@@ -85,7 +93,7 @@ func (st *store) sendContinuationCodex(ctx context.Context, token continuationSw
 		t, projectionErr := projection.finish(result, err)
 		if projectionErr == nil {
 			var updated continuationSwitch
-			updated, projectionErr = st.finishContinuationCodexProjection(context.Background(), c.token(), lease, t)
+			updated, projectionErr = st.finishContinuationCodexProjectionWithCheck(context.Background(), c.token(), lease, t, projectionCheck)
 			if updated.Handoff.ID == c.Handoff.ID {
 				c = updated
 			}
@@ -93,4 +101,26 @@ func (st *store) sendContinuationCodex(ctx context.Context, token continuationSw
 		err = errors.Join(err, projectionErr)
 	}
 	return c, result, err
+}
+
+func checkContinuationCodexReceiptBinding(client *acpClient, binding continuationNativeBinding) error {
+	if err := checkContinuationCodexProjectionBinding(client, binding); err != nil {
+		return err
+	}
+	if client.isClosed() {
+		return errors.New("Codex client does not match the target native binding")
+	}
+	return nil
+}
+
+func checkContinuationCodexProjectionBinding(client *acpClient, binding continuationNativeBinding) error {
+	x := client.codex
+	x.mu.Lock()
+	matches := x.thread == binding.NativeSessionID && x.cwd != "" && samePath(x.cwd, binding.Cwd) &&
+		(binding.NativePath == "" || samePath(x.path, binding.NativePath))
+	x.mu.Unlock()
+	if !matches {
+		return errors.New("Codex client does not match the target native binding")
+	}
+	return nil
 }

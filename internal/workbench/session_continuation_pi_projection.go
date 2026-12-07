@@ -114,18 +114,20 @@ func (st *store) finishContinuationPiProjection(ctx context.Context, token conti
 		m := c.Manifest
 		m.Segments = append([]continuationSegment(nil), m.Segments...)
 		m.Segments[i] = next
-		c.Manifest, err = saveContinuationManifest(root, m)
+		updatedManifest, err := saveContinuationManifest(root, m)
 		if err != nil {
 			return c, err
 		}
+		c.Manifest = updatedManifest
 	}
 	if c.Handoff.Phase != continuationCompleted {
 		h := c.Handoff
 		h.Phase = continuationCompleted
-		c.Handoff, err = saveContinuationHandoff(root, h)
+		updatedHandoff, err := saveContinuationHandoff(root, h)
 		if err != nil {
 			return c, err
 		}
+		c.Handoff = updatedHandoff
 	}
 	return finishContinuationSwitch(root, c)
 }

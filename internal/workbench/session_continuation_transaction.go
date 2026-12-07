@@ -93,10 +93,11 @@ func (s *store) prepareContinuationSwitchWithCheck(ctx context.Context, revision
 	if err := ctx.Err(); err != nil {
 		return c, err
 	}
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updatedHandoff, err := saveContinuationHandoff(root, h)
 	if err != nil {
 		return c, err
 	}
+	c.Handoff = updatedHandoff
 	if err := check(); err != nil {
 		return c, err
 	}
@@ -104,7 +105,10 @@ func (s *store) prepareContinuationSwitchWithCheck(ctx context.Context, revision
 		return c, err
 	}
 	m.PendingHandoffID = h.ID
-	c.Manifest, err = saveContinuationManifest(root, m)
+	updatedManifest, err := saveContinuationManifest(root, m)
+	if err == nil {
+		c.Manifest = updatedManifest
+	}
 	return c, err
 }
 
@@ -112,7 +116,7 @@ func (s *store) prepareContinuationSwitchWithCheck(ctx context.Context, revision
 // Publish the native binding before target_ready. A crash between these writes
 // leaves a prepared, bound transaction which recovery can finish without any
 // native create or prompt call. Never delete the abandoned native session.
-// check revalidates live evidence at publication and must not reenter store or lease.
+// check revalidates live evidence at both writes and must not reenter store or lease.
 func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSwitchToken, segment continuationSegment, check func() error) (continuationSwitch, error) {
 	if check == nil {
 		return continuationSwitch{}, errContinuationSourceBusy
@@ -146,12 +150,22 @@ func (s *store) bindContinuationSwitch(ctx context.Context, token continuationSw
 	m := c.Manifest
 	m.Segments = append(m.Segments, segment)
 	m.ActiveSegmentID = segment.ID
-	c.Manifest, err = saveContinuationManifest(root, m)
+	updatedManifest, err := saveContinuationManifest(root, m)
 	if err != nil {
 		return c, err
 	}
+	c.Manifest = updatedManifest
+	if err := check(); err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
 	h.Phase = continuationTargetReady
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updatedHandoff, err := saveContinuationHandoff(root, h)
+	if err == nil {
+		c.Handoff = updatedHandoff
+	}
 	return c, err
 }
 
@@ -186,13 +200,17 @@ func (s *store) advanceContinuationSwitchWithCheck(ctx context.Context, token co
 	}
 	h := c.Handoff
 	h.Phase, h.NativeTurnID = phase, nativeTurnID
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updated, err := saveContinuationHandoff(root, h)
+	if err == nil {
+		c.Handoff = updated
+	}
 	return c, err
 }
 
 // The caller has fenced new startup for this switch. targetStopped passively
 // proves this exact target never started or has exited with its activity drained.
-// It must not reenter store or lease; a metadata lock cannot prove native exit.
+// Recheck before both writes; it must not reenter store or lease. A metadata
+// lock cannot prove native exit.
 func (s *store) cancelContinuationSwitch(ctx context.Context, token continuationSwitchToken, targetStopped func(context.Context) error) (continuationSwitch, error) {
 	c, root, release, err := s.lockContinuationSwitch(ctx, token)
 	if err != nil {
@@ -216,8 +234,15 @@ func (s *store) cancelContinuationSwitch(ctx context.Context, token continuation
 	}
 	h := c.Handoff
 	h.Phase = continuationFailed
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updated, err := saveContinuationHandoff(root, h)
 	if err != nil {
+		return c, err
+	}
+	c.Handoff = updated
+	if err := targetStopped(ctx); err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
 		return c, err
 	}
 	return finishContinuationSwitch(root, c)

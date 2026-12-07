@@ -85,6 +85,9 @@ func (s *store) claimContinuationSendLocked(ctx context.Context, token continuat
 	}
 	h := c.Handoff
 	h.Phase = continuationSending
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updated, err := saveContinuationHandoff(root, h)
+	if err == nil {
+		c.Handoff = updated
+	}
 	return c, err
 }

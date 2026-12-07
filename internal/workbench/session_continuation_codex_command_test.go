@@ -55,7 +55,7 @@ func TestSessionContinuationCodexStartupRejectsChangedCommand(t *testing.T) {
 					})
 				cleanupContinuationCodexRuntime(t, run)
 				if change == "unchanged" {
-					if startErr != nil || run == nil || calls != 2 || ready.Handoff.Phase != continuationTargetReady {
+					if startErr != nil || run == nil || calls != 3 || ready.Handoff.Phase != continuationTargetReady {
 						t.Fatalf("unchanged command failed normal startup: calls=%d phase=%s err=%v", calls, ready.Handoff.Phase, startErr)
 					}
 					if _, err := run.cancelUnsent(ctx, ready.token()); err != nil {

@@ -22,7 +22,7 @@ type continuationPiRuntime struct {
 	binding    continuationNativeBinding
 	input      *continuationPiSource
 	startToken continuationSwitchToken
-	readyToken continuationSwitchToken
+	boundToken continuationSwitchToken
 
 	activityMu sync.Mutex
 	active     int
@@ -163,8 +163,11 @@ func (st *store) startContinuationPi(ctx context.Context, token continuationSwit
 		}
 		return plan.checkNewPath(run.binding.NativePath)
 	})
-	if err == nil {
-		run.readyToken = c.token()
+	// Retain only this attempt's exact receipt after its manifest write.
+	partial := token
+	partial.ManifestRevision++
+	if err == nil || c.token() == partial {
+		run.boundToken = c.token()
 	}
 	return run, c, err
 }

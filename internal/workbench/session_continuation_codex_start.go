@@ -19,7 +19,7 @@ type continuationCodexRuntime struct {
 	source     continuationSourceFiles
 	plan       *continuationCodexPlan
 	startToken continuationSwitchToken
-	readyToken continuationSwitchToken
+	boundToken continuationSwitchToken
 
 	activityMu sync.Mutex
 	active     int
@@ -94,8 +94,11 @@ func (st *store) startContinuationCodex(ctx context.Context, token continuationS
 		}
 		return plan.checkNativePath(run.binding.NativePath)
 	})
-	if err == nil {
-		run.readyToken = c.token()
+	// Retain only this attempt's exact receipt after its manifest write.
+	partial := token
+	partial.ManifestRevision++
+	if err == nil || c.token() == partial {
+		run.boundToken = c.token()
 	}
 	return run, c, err
 }
@@ -181,7 +184,32 @@ func (run *continuationCodexRuntime) send(ctx context.Context, token continuatio
 		}
 		return state, run.store.checkContinuationSource(ctx, run.source, m)
 	}
-	return run.store.sendContinuationCodex(ctx, token, run.lease, run.client, run.binding, check)
+	return run.store.sendContinuationCodexWithCheck(ctx, token, run.lease, run.client, run.binding, check, run.checkReceiptScope, run.checkProjectionScope)
+}
+
+func (run *continuationCodexRuntime) checkReceiptScope() error {
+	if err := run.checkNotRetiring(); err != nil {
+		return err
+	}
+	if err := run.plan.checkScope(); err != nil {
+		return err
+	}
+	if err := run.plan.checkNativePath(run.binding.NativePath); err != nil {
+		return err
+	}
+	return checkContinuationCodexReceiptBinding(run.client, run.binding)
+}
+
+// An accepted terminal snapshot retains its original scope after retirement;
+// checking admission or transport liveness here would prevent its drainage.
+func (run *continuationCodexRuntime) checkProjectionScope() error {
+	if err := run.plan.checkScope(); err != nil {
+		return err
+	}
+	if err := run.plan.checkNativePath(run.binding.NativePath); err != nil {
+		return err
+	}
+	return checkContinuationCodexProjectionBinding(run.client, run.binding)
 }
 
 // Keep the existing stop entry point subject to the same admission and drainage
