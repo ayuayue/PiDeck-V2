@@ -161,6 +161,9 @@ func (s *store) recoverInterruptedContinuationSwitch(ctx context.Context, token 
 	default:
 		return c, nil
 	}
-	c.Handoff, err = saveContinuationHandoff(root, h)
+	updated, err := saveContinuationHandoff(root, h)
+	if err == nil {
+		c.Handoff = updated
+	}
 	return c, err
 }
