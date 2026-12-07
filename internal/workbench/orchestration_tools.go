@@ -237,6 +237,7 @@ func (a *app) orchestrationServer(s *session) *mcp.Server {
 		profile, err := store.SaveProfile(ctx, orchestration.Profile{ID: in.ID, Revision: in.Revision, Project: scope.scope.Project, Purpose: in.Purpose, Selection: in.Selection})
 		return nil, profile, err
 	})
+	a.addRetryTool(server, access)
 	a.addAttemptHistoryTool(server, access)
 	a.addWorkflowTools(server, access)
 	return server

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/ui/chat"
+
 	"example.com/pideck/internal/orchestration"
 )
 
@@ -55,7 +57,10 @@ func TestDelegationRetryUsesFreshSessionAndFrozenWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := orchestration.Scope{Owner: parent.ID, Grant: "retry-turn", Project: repo, Deadline: time.Now().Add(time.Minute)}
+	start := time.Now()
+	screen.Post(func() { parent.turns.Set([]turn{{ID: "retry-turn", Start: start, Status: chat.Running}}) })
+	screen.Settle()
+	scope := orchestration.Scope{Owner: parent.ID, Grant: "retry-turn", Project: repo, Deadline: start.Add(time.Hour)}
 	config, err := orchestration.Resolve(scope, orchestration.Request{RequestID: "first", Prompt: "Review source.txt", Selection: orchestration.Selection{Backend: "acp", Instance: "retry-test", Model: "opus"}}, nil, orchestration.Selection{})
 	if err != nil {
 		t.Fatal(err)
@@ -89,11 +94,8 @@ func TestDelegationRetryUsesFreshSessionAndFrozenWorktree(t *testing.T) {
 	}
 	git("add", "source.txt")
 	git("commit", "-m", "later")
-	request := orchestration.RetryRequest{RequestID: "retry-1", Expected: *previous.Attempt}
-	second, err := e.Retry(ctx, parent.ID, previous.ID, request)
-	if err != nil {
-		t.Fatal(err)
-	}
+	request := delegationRetryInput{ID: previous.ID, RequestID: "retry-1", Expected: *previous.Attempt}
+	second := decodeRetryTask(t, callRetryMCP(t, a, screen, ctx, parent, request))
 	var final orchestration.Task
 	screen.WaitUntil(15*time.Second, func() bool {
 		final, err = e.Status(ctx, parent.ID, previous.ID)
@@ -111,8 +113,22 @@ func TestDelegationRetryUsesFreshSessionAndFrozenWorktree(t *testing.T) {
 			t.Fatalf("worktree lost original input: %q %v", content, err)
 		}
 	}
-	if got, err := e.Retry(ctx, parent.ID, previous.ID, request); err != nil || got.State != final.State || got.SessionID != final.SessionID {
-		t.Fatalf("duplicate retry changed execution: %+v %v", got, err)
+	if got := decodeRetryTask(t, callRetryMCP(t, a, screen, ctx, parent, request)); got.State != final.State || got.SessionID != final.SessionID {
+		t.Fatalf("duplicate retry changed execution: %+v", got)
+	}
+	rebound := request
+	rebound.Expected = *final.Attempt
+	if result := callRetryMCP(t, a, screen, ctx, parent, rebound); !result.IsError {
+		t.Fatal("retry request rebound to a different execution")
+	}
+	rebound.RequestID = "third-attempt"
+	if result := callRetryMCP(t, a, screen, ctx, parent, rebound); !result.IsError {
+		t.Fatal("third execution admitted")
+	}
+	screen.Post(func() { parent.turns.Set([]turn{{ID: scope.Grant, Start: start, Status: chat.Completed}}) })
+	screen.Settle()
+	if result := callRetryMCP(t, a, screen, ctx, parent, request); !result.IsError {
+		t.Fatal("ended parent turn authorized another retry call")
 	}
 	screen.Post(func() {
 		worker := a.byID[final.SessionID]

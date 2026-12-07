@@ -23,7 +23,8 @@ func (r RetryRequest) Valid() bool {
 
 // Retry admits and launches one new standalone execution. Duplicate admissions
 // are observations only, including after recovery; they never dispatch again.
-func (e *Engine) Retry(ctx context.Context, owner, id string, request RetryRequest) (Task, error) {
+// The scope is host authorization for the still-active original parent turn.
+func (e *Engine) Retry(ctx context.Context, scope Scope, id string, request RetryRequest) (Task, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.fault != nil {
@@ -32,13 +33,18 @@ func (e *Engine) Retry(ctx context.Context, owner, id string, request RetryReque
 	if e.closed || e.lifetime.Err() != nil {
 		return Task{}, errors.New("orchestration is closed")
 	}
-	if owned, ok := e.running[id]; ok && owned.attempt == request.Expected {
-		if _, err := e.store.Get(ctx, owner, id); err != nil {
-			return Task{}, err
-		}
+	previous, err := e.store.Get(ctx, scope.Owner, id)
+	if err != nil {
+		return Task{}, err
+	}
+	if scope.Grant == "" || previous.Scope.Project != scope.Project || previous.Scope.Grant != scope.Grant ||
+		!previous.Scope.Deadline.Equal(scope.Deadline) || !scope.Deadline.After(time.Now()) {
 		return Task{}, ErrConflict
 	}
-	task, created, err := e.store.RetryTask(ctx, owner, id, request, 4, 32)
+	if owned, ok := e.running[id]; ok && owned.attempt == request.Expected {
+		return Task{}, ErrConflict
+	}
+	task, created, err := e.store.RetryTask(ctx, scope.Owner, id, request, 4, 32)
 	if err != nil || !created {
 		return task, err
 	}
