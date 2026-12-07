@@ -250,7 +250,7 @@ func TestProviderModelAdvancedSaveFailureKeepsScaledDraftAndRetryReachable(t *te
 						t.Errorf("the retry changed another provider: err=%v", err)
 					}
 					cfg, _, _, err := readProviderConnection(providerID)
-					if err != nil || len(cfg.Models) != 2 || !reflect.DeepEqual(cfg.Models[1], other) {
+					if err != nil || len(cfg.Models) != 2 || !reflect.DeepEqual(cfg.Models[1], otherBefore.Models[0]) {
 						t.Errorf("the retry changed another model: got=%+v err=%v", cfg.Models, err)
 					}
 					if len(screen.QueryMounted("id:provider-model-user-agent")) != 0 || len(screen.QueryMounted("id:provider-model-advanced-error")) != 0 {

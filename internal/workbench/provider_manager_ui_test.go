@@ -74,7 +74,10 @@ func TestProviderManagerAdvancedAndPreferencesJourney(t *testing.T) {
 	screen.Press("id:provider-model-edit-fixture-chat")
 	screen.WaitFor("id:provider-model-user-agent", 5*time.Second)
 	screen.Type("id:provider-model-user-agent", "Fixture-Agent/1")
+	screen.ScrollIntoView("id:provider-model-thinking-xhigh")
 	screen.Press("id:provider-model-thinking-xhigh")
+	screen.Press("id:provider-model-thinking-xhigh-2")
+	screen.Type("id:provider-model-thinking-value-xhigh", "extra")
 	screen.Press("id:provider-model-tier-add")
 	screen.Type("id:provider-model-tier-0-inputTokensAbove", "100000")
 	screen.Clear("id:provider-model-tier-0-input")
@@ -85,7 +88,7 @@ func TestProviderManagerAdvancedAndPreferencesJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.UserAgent != "Fixture-Agent/1" || cfg.ThinkingLevelMap["xhigh"] != "xhigh" || len(cfg.Tiers) != 1 {
+	if cfg.UserAgent != "Fixture-Agent/1" || cfg.ThinkingLevelMap["xhigh"] != "extra" || len(cfg.Tiers) != 1 {
 		t.Fatalf("advanced settings = %+v", cfg)
 	}
 	screen.Press("id:provider-model-fixture-chat")

@@ -247,14 +247,7 @@ func parseProviderModelList(data []byte, api string) ([]modelConfig, error) {
 		if !validThinkingLevelMap(model.ThinkingLevelMap) {
 			model.ThinkingLevelMap = nil
 		}
-		if input, ok := object["input"].([]any); ok {
-			model.imagesSet = true
-			for _, modality := range input {
-				if strings.EqualFold(fmt.Sprint(modality), "image") {
-					model.Images = true
-				}
-			}
-		}
+		model.Images, model.imagesSet = modelImageInput(object["input"])
 		models = append(models, model)
 	}
 	if len(models) == 0 {
@@ -276,7 +269,7 @@ func firstString(object map[string]any, keys ...string) string {
 func firstInt(object map[string]any, keys ...string) int {
 	for _, key := range keys {
 		if value, ok := object[key]; ok {
-			if parsed := intField(value); parsed > 0 {
+			if parsed := modelTokenLimit(value); parsed > 0 {
 				return parsed
 			}
 		}

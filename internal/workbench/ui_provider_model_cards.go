@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"sort"
 	"strings"
 
 	"example.com/pideck/internal/apptext"
@@ -30,20 +31,27 @@ func providerModelCapabilities(cx *core.Scope, m modelConfig) core.Node {
 			images = apptext.T("支持")
 		}
 	}
-	levels := apptext.T("未知")
+	reasoning, levels := apptext.T("未知"), apptext.T("未知")
 	if m.reasoningSet {
-		levels = apptext.T("不支持")
+		reasoning = apptext.T("不支持")
 		if m.Reasoning {
-			var supported []string
-			for _, level := range managedThinkingLevels {
-				value, exists := m.ThinkingLevelMap[level]
-				if (!exists && level != "xhigh" && level != "max") || (exists && value != nil) {
-					supported = append(supported, level)
-				}
+			reasoning = apptext.T("支持")
+			levels = apptext.T("继承后端规则")
+			keys := make([]string, 0, len(m.ThinkingLevelMap))
+			for key := range m.ThinkingLevelMap {
+				keys = append(keys, key)
 			}
-			levels = strings.Join(supported, " / ")
-			if levels == "" {
-				levels = apptext.T("未知")
+			sort.Strings(keys)
+			var declared []string
+			for _, key := range keys {
+				value := apptext.T("禁用")
+				if wire, ok := m.ThinkingLevelMap[key].(string); ok {
+					value = wire
+				}
+				declared = append(declared, key+" → "+value)
+			}
+			if len(declared) > 0 {
+				levels += "; " + strings.Join(declared, " / ")
 			}
 		}
 	}
@@ -57,6 +65,7 @@ func providerModelCapabilities(cx *core.Scope, m modelConfig) core.Node {
 			text("output", apptext.T("最大输出")+" · "+tokens(m.MaxTokens)),
 			text("images", apptext.T("图片输入")+" · "+images),
 		}},
-		text("thinking", apptext.T("允许的思考档位")+" · "+levels),
+		text("reasoning", apptext.T("推理能力")+" · "+reasoning),
+		text("thinking", apptext.T("思考档位映射")+" · "+levels),
 	}}
 }

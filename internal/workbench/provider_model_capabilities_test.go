@@ -4,8 +4,30 @@ package workbench
 
 import (
 	"reflect"
+	"strconv"
 	"testing"
 )
+
+func BenchmarkCompleteModelCapabilities(b *testing.B) {
+	catalog := make([]providerConfig, 16)
+	for p := range catalog {
+		catalog[p] = providerConfig{ID: "provider-" + strconv.Itoa(p)}
+		for m := range 128 {
+			catalog[p].Models = append(catalog[p].Models, modelConfig{ID: "model-" + strconv.Itoa(m), ContextWindow: 128000, MaxTokens: 8000, Reasoning: true, Images: true})
+		}
+	}
+	for _, provider := range []string{"provider-0", "proxy"} {
+		b.Run(provider, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				got := completeModelCapabilities(provider, modelConfig{ID: "model-127"}, catalog)
+				if got.MaxTokens != 8000 || !got.Reasoning {
+					b.Fatal("lost catalog capabilities")
+				}
+			}
+		})
+	}
+}
 
 func TestApplyModelEntryPreservesUnknownAndWritesExplicitFalse(t *testing.T) {
 	unknown := map[string]any{"id": "unknown", "extra": true, "input": []any{"text", "image"}}
@@ -30,6 +52,63 @@ func TestApplyModelEntryPreservesKnownTrueCapabilities(t *testing.T) {
 	completed := completeModelCapabilities("proxy", got, []providerConfig{{ID: "other", Models: []modelConfig{{ID: "model", reasoningSet: true, imagesSet: true}}}})
 	if !completed.Reasoning || !completed.Images || !completed.reasoningSet || !completed.imagesSet {
 		t.Fatalf("known true capabilities were overwritten: %+v", completed)
+	}
+}
+
+func TestCompleteModelCapabilitiesNormalizesExplicitValuesBeforeLookup(t *testing.T) {
+	for _, catalog := range [][]providerConfig{nil, {{ID: "origin", Models: []modelConfig{{ID: "model", MaxTokens: 64000, maxTokensSet: true}}}}} {
+		got := completeModelCapabilities("proxy", modelConfig{ID: "model", ContextWindow: 16000, MaxTokens: 8000, Reasoning: true, Images: true}, catalog)
+		if got.MaxTokens != 8000 || !got.maxTokensSet || !got.contextWindowSet || !got.reasoningSet || !got.imagesSet {
+			t.Fatalf("explicit values lost or stayed unknown: %+v", got)
+		}
+	}
+}
+
+func TestApplyModelEntryWritesImageUnsupportedWithoutPriorInput(t *testing.T) {
+	for _, input := range []any{nil, []any{}, []any{"image"}} {
+		entry := map[string]any{"id": "model", "input": input}
+		applyModelEntry(entry, modelConfig{ID: "model", imagesSet: true})
+		if !reflect.DeepEqual(entry["input"], []any{"text"}) {
+			t.Fatalf("explicit image-input=false became unknown: %#v", entry)
+		}
+	}
+}
+
+func TestProviderModelMetadataRejectsMalformedCapabilities(t *testing.T) {
+	parsed, err := parseProviderModelList([]byte(`{"data":[{"id":"model","input":[null,42],"maxTokens":8192.5,"contextWindow":1e30}]}`), "openai-completions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parsed[0]
+	if got.contextWindowSet || got.maxTokensSet || got.imagesSet || got.ContextWindow != 0 || got.MaxTokens != 0 {
+		t.Fatalf("malformed metadata reported as known: %+v", got)
+	}
+}
+
+func TestModelTokenLimitsAndImageMetadata(t *testing.T) {
+	for _, value := range []any{nil, -1, 0, 0.5, 8192.5, 1e30} {
+		if got := modelTokenLimit(value); got != 0 {
+			t.Errorf("invalid token limit %v = %d", value, got)
+		}
+	}
+	for _, value := range []any{8192, float64(8192)} {
+		if got := modelTokenLimit(value); got != 8192 {
+			t.Errorf("valid token limit %v = %d", value, got)
+		}
+	}
+	for _, tc := range []struct {
+		input         any
+		images, known bool
+	}{
+		{nil, false, false},
+		{[]any{nil, "image"}, false, false},
+		{[]any{"text"}, false, true},
+		{[]any{"text", "image"}, true, true},
+	} {
+		images, known := modelImageInput(tc.input)
+		if images != tc.images || known != tc.known {
+			t.Errorf("input %v = %v,%v, want %v,%v", tc.input, images, known, tc.images, tc.known)
+		}
 	}
 }
 

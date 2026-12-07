@@ -20,6 +20,7 @@ type providerModelAdvancedForm struct {
 	rev                      *core.Signal[int]
 	cfg                      modelAdvancedConfig
 	tiers                    []*providerModelTier
+	mappingEdited            map[string]bool
 }
 type providerModelTier struct {
 	original map[string]any
@@ -118,32 +119,11 @@ func (a *app) providerModelAdvancedPanel(cx *core.Scope) core.Node {
 		dirty := func() { f.dirty.Set(true); h.modelDirty.Set(true) }
 		nodes := []core.Node{ui.Text(apptext.T("这些选项只影响当前模型；通常保持默认即可。"), 11, ui.Regular, colors.Muted), core.Text{ContentFunc: f.problem.Get, TestID: "provider-model-advanced-error", Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(colors.Danger)},
 			providerFormField("模型 User-Agent", "留空继承供应商请求头。", ui.Input{Value: f.agent.Get, OnChange: func(v string) { f.agent.Set(v); dirty() }, Label: apptext.T("模型 User-Agent"), TestID: "provider-model-user-agent", StyleFunc: fieldStyle, Disabled: h.busy.Get}),
-			providerFormField("默认思考档位", "该模型新会话使用的档位；留空继承全局设置。", ui.Select[string]{Options: thinkingLevelOptions(f.thinking.Get()), Value: f.thinking.Get, OnChange: func(v string) { f.thinking.Set(v); dirty() }, TestID: "provider-model-thinking-default", Label: apptext.T("默认思考档位"), Style: core.Style{Width: core.Pct(100), Height: fieldStyle().Height}, Disabled: h.busy.Get}),
-			ui.Text(apptext.T("允许的思考档位"), 12, ui.Medium, colors.Text), ui.Text(apptext.T("只有供应商实际支持时才开启扩展档位；已有自定义映射会保留。"), 11, ui.Regular, colors.Muted),
+			providerFormField("默认思考档位", "该模型新会话使用的档位；留空继承全局设置，实际可用档位由后端确认。", ui.Select[string]{Options: thinkingLevelOptions(f.thinking.Get()), Value: f.thinking.Get, OnChange: func(v string) { f.thinking.Set(v); dirty() }, TestID: "provider-model-thinking-default", Label: apptext.T("默认思考档位"), Style: core.Style{Width: core.Pct(100), Height: fieldStyle().Height}, Disabled: h.busy.Get}),
+			ui.Text(apptext.T("思考档位映射"), 12, ui.Medium, colors.Text), ui.Text(apptext.T("继承表示使用后端规则；禁用写入 null；自定义需填写供应商实际接受的值。"), 11, ui.Regular, colors.Muted),
 		}
-		for _, entry := range managedThinkingLevels {
-			level := entry
-			value, exists := f.cfg.ThinkingLevelMap[level]
-			enabled := (!exists && level != "xhigh" && level != "max") || value != nil && exists
-			nodes = append(nodes, ui.Checkbox{Text: level, TestID: "provider-model-thinking-" + level, Checked: func() bool { return enabled }, Disabled: h.busy.Get, OnChange: func(on bool) {
-				if on {
-					if _, ok := f.cfg.ThinkingLevelMap[level].(string); !ok {
-						if level == "xhigh" || level == "max" {
-							f.cfg.ThinkingLevelMap[level] = level
-						} else {
-							delete(f.cfg.ThinkingLevelMap, level)
-						}
-					}
-				} else {
-					if level == "xhigh" || level == "max" {
-						delete(f.cfg.ThinkingLevelMap, level)
-					} else {
-						f.cfg.ThinkingLevelMap[level] = nil
-					}
-				}
-				dirty()
-				f.rev.Update(func(n int) int { return n + 1 })
-			}})
+		for _, level := range managedThinkingLevels {
+			nodes = append(nodes, a.providerThinkingMapping(cx, f, level, dirty))
 		}
 		nodes = append(nodes, setDivider(), ui.Text(apptext.T("阶梯价格"), 12, ui.Medium, colors.Text), ui.Text(apptext.T("上下文超过阈值后使用该档价格；阈值按 tokens 递增，价格单位为美元 / 百万 tokens。"), 11, ui.Regular, colors.Muted))
 		for index, tier := range f.tiers {
@@ -181,6 +161,54 @@ func thinkingLevelOptions(current string) []ui.Option[string] {
 	}
 	return out
 }
+func (a *app) providerThinkingMapping(cx *core.Scope, f *providerModelAdvancedForm, level string, dirty func()) core.Node {
+	colors := ui.ColorsOf(cx)
+	value, exists := f.cfg.ThinkingLevelMap[level]
+	mode, wire := "inherit", ""
+	if exists {
+		mode = "disabled"
+		if text, ok := value.(string); ok {
+			mode, wire = "custom", text
+		}
+	}
+	draft := core.NewSignal(cx, wire)
+	return core.View{Style: core.Style{Gap: 6}, Children: []core.Node{
+		ui.Text(level, 12, ui.Medium, colors.Text),
+		ui.Select[string]{TestID: "provider-model-thinking-" + level,
+			Options: []ui.Option[string]{{Value: "inherit", Label: apptext.T("继承后端规则")}, {Value: "disabled", Label: apptext.T("禁用")}, {Value: "custom", Label: apptext.T("自定义接口值")}},
+			Value:   func() string { return mode }, Disabled: a.providerManagerState().busy.Get,
+			OnChange: func(next string) {
+				switch next {
+				case "inherit":
+					delete(f.cfg.ThinkingLevelMap, level)
+				case "disabled":
+					f.cfg.ThinkingLevelMap[level] = nil
+				case "custom":
+					f.cfg.ThinkingLevelMap[level] = draft.GetUntracked()
+				}
+				if f.mappingEdited == nil {
+					f.mappingEdited = map[string]bool{}
+				}
+				f.mappingEdited[level] = true
+				dirty()
+				f.rev.Update(func(n int) int { return n + 1 })
+			}},
+		core.Show{When: func() bool { return mode == "custom" }, Then: func(*core.Scope) core.Node {
+			return ui.Input{TestID: "provider-model-thinking-value-" + level, Label: apptext.T("供应商实际接受的值"), Placeholder: apptext.T("供应商实际接受的值"), Value: draft.Get, Disabled: a.providerManagerState().busy.Get, OnChange: func(text string) {
+				draft.Set(text)
+				f.cfg.ThinkingLevelMap[level] = text
+				if f.mappingEdited == nil {
+					f.mappingEdited = map[string]bool{}
+				}
+				f.mappingEdited[level] = true
+				dirty()
+			}, Style: core.Style{Width: core.Pct(100)}, StyleFunc: func() core.Style {
+				return core.Style{Height: core.Pt(max(ui.ButtonHeight, viewkit.PanelLineHeight*core.Points(max(1, cx.Env().FontScale()))+2))}
+			}}
+		}},
+	}}
+}
+
 func (a *app) providerModelAdvancedDraft() (*modelAdvancedConfig, bool) {
 	h := a.providerManagerState()
 	f := h.modelAdvanced
@@ -194,6 +222,12 @@ func (a *app) providerModelAdvancedDraft() (*modelAdvancedConfig, bool) {
 		return nil, true
 	}
 	cfg := f.cfg
+	for level := range f.mappingEdited {
+		if wire, ok := cfg.ThinkingLevelMap[level].(string); ok && strings.TrimSpace(wire) == "" {
+			f.problem.Set(apptext.T("请填写自定义思考档位的接口值，或选择继承。"))
+			return nil, false
+		}
+	}
 	cfg.UserAgent = strings.TrimSpace(f.agent.GetUntracked())
 	cfg.Tiers = nil
 	for _, t := range f.tiers {

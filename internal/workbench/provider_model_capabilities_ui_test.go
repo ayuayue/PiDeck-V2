@@ -54,7 +54,7 @@ func TestProviderModelsCompleteCapabilitiesWhenSaved(t *testing.T) {
 				if first.Origin.Y != second.Origin.Y || second.Origin.X <= first.Origin.X {
 					t.Errorf("fetched models did not use horizontal cards: first=%+v second=%+v", first, second)
 				}
-				if got := screen.Find("id:provider-model-thinking-known-reasoner").Text; strings.Contains(got, "xhigh") || !strings.Contains(got, "minimal") {
+				if got := screen.Find("id:provider-model-thinking-known-reasoner").Text; strings.Contains(got, "xhigh") || strings.Contains(got, "minimal") || !strings.Contains(got, "继承后端规则") {
 					t.Errorf("remote preview copied another provider's thinking mapping: %q", got)
 				}
 				screen.Press("id:provider-fetched-model-fixture-known-reasoner")

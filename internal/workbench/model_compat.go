@@ -110,17 +110,13 @@ func applyModelEntry(entry map[string]any, m modelConfig) {
 				kept = append(kept, value)
 			}
 		}
-		if len(kept) == 0 && m.Images {
+		if len(kept) == 0 {
 			kept = append(kept, "text")
 		}
 		if m.Images {
 			kept = append(kept, "image")
 		}
-		if len(kept) > 0 && (m.Images || m.imagesSet || len(kept) > 1 || kept[0] != "text") {
-			entry["input"] = kept
-		} else {
-			delete(entry, "input")
-		}
+		entry["input"] = kept
 	}
 	cost, _ := entry["cost"].(map[string]any)
 	if cost == nil {

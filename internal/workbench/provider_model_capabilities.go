@@ -3,7 +3,7 @@
 package workbench
 
 import (
-	"reflect"
+	"math"
 	"strings"
 )
 
@@ -15,7 +15,7 @@ func modelCapabilityDefaults(provider, id string, catalog []providerConfig) (mod
 		if cfg.ID == provider {
 			for _, m := range cfg.Models {
 				if m.ID == id {
-					return m, true, true
+					return normalizeModelCapabilityPresence(m), true, true
 				}
 			}
 		}
@@ -26,7 +26,7 @@ func modelCapabilityDefaults(provider, id string, catalog []providerConfig) (mod
 			if cfg.ID == prefix {
 				for _, m := range cfg.Models {
 					if m.ID == suffix {
-						return m, true, false
+						return normalizeModelCapabilityPresence(m), true, false
 					}
 				}
 			}
@@ -35,13 +35,13 @@ func modelCapabilityDefaults(provider, id string, catalog []providerConfig) (mod
 	var out modelConfig
 	found := false
 	contextAgree, maxAgree, reasoningAgree, imagesAgree := true, true, true, true
-	mapAgree := true
 	var first modelConfig
 	for _, cfg := range catalog {
 		for _, m := range cfg.Models {
 			if m.ID != id {
 				continue
 			}
+			m = normalizeModelCapabilityPresence(m)
 			if !found {
 				first, out, found = m, modelConfig{ID: m.ID}, true
 				continue
@@ -57,9 +57,6 @@ func modelCapabilityDefaults(provider, id string, catalog []providerConfig) (mod
 			}
 			if !m.imagesSet || !first.imagesSet || m.Images != first.Images {
 				imagesAgree = false
-			}
-			if first.ThinkingLevelMap == nil || m.ThinkingLevelMap == nil || !reflect.DeepEqual(first.ThinkingLevelMap, m.ThinkingLevelMap) {
-				mapAgree = false
 			}
 		}
 	}
@@ -78,28 +75,26 @@ func modelCapabilityDefaults(provider, id string, catalog []providerConfig) (mod
 	if imagesAgree && first.imagesSet {
 		out.Images, out.imagesSet = first.Images, true
 	}
-	if mapAgree && first.ThinkingLevelMap != nil {
-		out.ThinkingLevelMap = cloneAdvancedMap(first.ThinkingLevelMap)
-	}
 	return out, true, false
 }
 
+func normalizeModelCapabilityPresence(m modelConfig) modelConfig {
+	// Positive limits and true capabilities also come from typed presets.
+	m.contextWindowSet = m.contextWindowSet || m.ContextWindow > 0
+	m.maxTokensSet = m.maxTokensSet || m.MaxTokens > 0
+	m.reasoningSet = m.reasoningSet || m.Reasoning
+	m.imagesSet = m.imagesSet || m.Images
+	return m
+}
+
 func completeModelCapabilities(provider string, m modelConfig, catalog []providerConfig) modelConfig {
+	m = normalizeModelCapabilityPresence(m)
 	defaults, found, sameProvider := modelCapabilityDefaults(provider, m.ID, catalog)
 	if !found {
 		return m
 	}
 	if sameProvider && (m.Name == "" || m.Name == m.ID) {
 		m.Name = defaults.Name
-	}
-	if !m.contextWindowSet && m.ContextWindow > 0 {
-		m.contextWindowSet = true
-	}
-	if !m.reasoningSet && m.Reasoning {
-		m.reasoningSet = true
-	}
-	if !m.imagesSet && m.Images {
-		m.imagesSet = true
 	}
 	if !m.contextWindowSet && defaults.contextWindowSet {
 		m.ContextWindow, m.contextWindowSet = defaults.ContextWindow, true
@@ -127,4 +122,36 @@ func completeModelCapabilities(provider string, m modelConfig, catalog []provide
 		}
 	}
 	return m
+}
+
+// Token limits must be positive whole numbers, not rounded or overflowed JSON
+// values. Other consumers of intField retain their existing parsing semantics.
+func modelTokenLimit(value any) int {
+	if n, ok := value.(float64); ok {
+		if n <= 0 || n >= float64(int(^uint(0)>>1)) || math.Trunc(n) != n {
+			return 0
+		}
+	}
+	if n := intField(value); n > 0 {
+		return n
+	}
+	return 0
+}
+
+// A malformed modality list cannot confirm that image input is unsupported.
+func modelImageInput(value any) (images, known bool) {
+	input, ok := value.([]any)
+	if !ok {
+		return false, false
+	}
+	for _, item := range input {
+		modality, ok := item.(string)
+		if !ok || strings.TrimSpace(modality) == "" {
+			return false, false
+		}
+		if strings.EqualFold(modality, "image") {
+			images = true
+		}
+	}
+	return images, true
 }
