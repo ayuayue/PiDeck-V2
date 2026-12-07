@@ -43,8 +43,8 @@ func (run *continuationCodexRuntime) cancelUnsent(ctx context.Context, token con
 	if run == nil || run.store == nil || run.lease == nil {
 		return c, errContinuationConflict
 	}
-	unbound := run.readyToken.SessionID == ""
-	expected := run.readyToken
+	unbound := run.boundToken.SessionID == ""
+	expected := run.boundToken
 	if unbound {
 		expected = run.startToken
 	}
@@ -98,7 +98,7 @@ func (run *continuationCodexRuntime) cancelUnsent(ctx context.Context, token con
 	if err != nil {
 		return c, err
 	}
-	if !unbound && (c.Handoff.Phase != continuationTargetReady || !slices.ContainsFunc(c.Manifest.Segments, func(segment continuationSegment) bool {
+	if !unbound && (c.Handoff.Phase != continuationPrepared && c.Handoff.Phase != continuationTargetReady || !slices.ContainsFunc(c.Manifest.Segments, func(segment continuationSegment) bool {
 		return segment.ID == c.Handoff.TargetSegmentID && segment.HandoffID == c.Handoff.ID && segment.Binding == run.binding
 	})) {
 		return c, errContinuationConflict

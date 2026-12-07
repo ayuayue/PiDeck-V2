@@ -19,7 +19,7 @@ type continuationCodexRuntime struct {
 	source     continuationSourceFiles
 	plan       *continuationCodexPlan
 	startToken continuationSwitchToken
-	readyToken continuationSwitchToken
+	boundToken continuationSwitchToken
 
 	activityMu sync.Mutex
 	active     int
@@ -94,8 +94,11 @@ func (st *store) startContinuationCodex(ctx context.Context, token continuationS
 		}
 		return plan.checkNativePath(run.binding.NativePath)
 	})
-	if err == nil {
-		run.readyToken = c.token()
+	// Retain only this attempt's exact receipt after its manifest write.
+	partial := token
+	partial.ManifestRevision++
+	if err == nil || c.token() == partial {
+		run.boundToken = c.token()
 	}
 	return run, c, err
 }

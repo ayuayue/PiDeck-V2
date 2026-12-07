@@ -22,7 +22,7 @@ type continuationCodeBuddyRuntime struct {
 	target     continuationNativeFile
 	stopReason string // protected by lease.mu; verified session/prompt response
 	startToken continuationSwitchToken
-	readyToken continuationSwitchToken
+	boundToken continuationSwitchToken
 
 	activityMu sync.Mutex
 	active     int
@@ -127,8 +127,11 @@ func (st *store) startContinuationCodeBuddy(ctx context.Context, token continuat
 		defer client.mu.Unlock()
 		return client.checkContinuationACP(run.input)
 	})
-	if err == nil {
-		run.readyToken = c.token()
+	// Retain only this attempt's exact receipt after its manifest write.
+	partial := token
+	partial.ManifestRevision++
+	if err == nil || c.token() == partial {
+		run.boundToken = c.token()
 	}
 	return run, c, err
 }

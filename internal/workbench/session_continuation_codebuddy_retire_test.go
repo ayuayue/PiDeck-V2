@@ -251,7 +251,7 @@ func TestSessionContinuationCodeBuddyCancelUnsentRefusesBeforeStopping(t *testin
 			case "stale":
 				token.ManifestRevision--
 			case "unbound":
-				run.readyToken = continuationSwitchToken{}
+				run.boundToken = continuationSwitchToken{}
 			case "binding":
 				run.binding.NativeSessionID = "other-native-session"
 			case "lease-locked":
