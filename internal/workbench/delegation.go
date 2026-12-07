@@ -110,9 +110,12 @@ func delegations(turns []turn, live []toolRun) []delegation {
 			byCall[run.CallID] = -1
 		}
 	}
+	hasStructuredNotices := false
 	for i := range turns {
 		for j := range turns[i].Steps {
-			tools := turns[i].Steps[j].Tools
+			step := &turns[i].Steps[j]
+			hasStructuredNotices = hasStructuredNotices || len(step.Subagents) > 0
+			tools := step.Tools
 			for k := range tools {
 				reserve(&tools[k])
 			}
@@ -207,6 +210,11 @@ func delegations(turns []turn, live []toolRun) []delegation {
 				entries[i].state = state
 			}
 		}
+	}
+	// The reservation pass already checked for structured notices. Without
+	// them, tool/text projection needs no additional history walk.
+	if !hasStructuredNotices {
+		return entries
 	}
 	// Structured pi-subagents notices survive replay and can batch several
 	// jobs. Apply them after live receipts, which may still contain dispatch
