@@ -173,6 +173,9 @@ func (run *continuationCodexRuntime) send(ctx context.Context, token continuatio
 		if err := run.checkNotRetiring(); err != nil {
 			return state, err
 		}
+		if err := run.plan.checkScope(); err != nil {
+			return state, err
+		}
 		return state, run.store.checkContinuationSource(ctx, run.source, m)
 	}
 	return run.store.sendContinuationCodex(ctx, token, run.lease, run.client, run.binding, check)
