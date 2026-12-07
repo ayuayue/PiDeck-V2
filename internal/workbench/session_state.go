@@ -63,6 +63,7 @@ type session struct {
 	Parent              string
 	orchestrationID     string // host-managed worker; UI cannot send or reconfigure
 	orchestrationPrompt bool   // graph-local permission for the one host prompt
+	orchestrationTools  *core.Signal[delegationProtocolTools]
 
 	title       *core.Signal[string]
 	status      *core.Signal[sessionStatus]

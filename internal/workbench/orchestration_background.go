@@ -81,6 +81,7 @@ func delegationBackgroundOutcome(turns []turn, live []toolRun) (bool, string) {
 // This watcher belongs to the executor's lifetime, not the visible page. Its
 // atomic observation is read only by cleanup, outside the graph goroutine.
 func (a *app) watchDelegationCompletion(ctx context.Context, worker *session, turnID string, finished chan<- orchestration.Result, backgroundPending *atomic.Bool) func() {
+	a.protocolTools(worker)
 	var stop func()
 	a.cx.Batch(func() {
 		stop = a.cx.Effect(func() {
@@ -89,6 +90,8 @@ func (a *app) watchDelegationCompletion(ctx context.Context, worker *session, tu
 				return
 			}
 			pending, backgroundError := delegationBackgroundOutcome(worker.turns.Get(), worker.liveTools.Get())
+			protocolPending := worker.delegationToolsPending()
+			pending = pending || protocolPending
 			backgroundPending.Store(pending)
 			status, why := taskTurnOutcome(worker, turnID)
 			if status == "" {

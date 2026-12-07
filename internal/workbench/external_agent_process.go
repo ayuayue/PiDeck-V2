@@ -69,6 +69,9 @@ func launchExternalAgentCommand(cmd *exec.Cmd, codex *codexSession, hooks acpHoo
 	}
 	var owner processContainment
 	if contained {
+		if codex != nil {
+			codex.delegatedTools = make(map[string]bool)
+		}
 		owner, err = startDelegatedProcess(cmd)
 	} else {
 		err = cmd.Start()
