@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -179,8 +180,9 @@ func (x delegationExecutor) Execute(ctx context.Context, task orchestration.Task
 		return
 	}
 	result.Stopped = false
+	var backgroundPending atomic.Bool
 	defer func() {
-		result.Stopped = a.stopDelegationWorker(worker, started)
+		result.Stopped = a.stopDelegationWorker(worker, started) && !backgroundPending.Load()
 		if task.Role == "implement" && result.Stopped && result.Error == "" && ctx.Err() == nil {
 			var execution processContainment
 			switch {
@@ -248,26 +250,7 @@ func (x delegationExecutor) Execute(ctx context.Context, task orchestration.Task
 			finished <- orchestration.Result{Error: "worker prompt could not be submitted"}
 			return
 		}
-		a.cx.Batch(func() {
-			stopWatching = a.cx.Effect(func() {
-				status, why := taskTurnOutcome(worker, turnID)
-				if status == "" {
-					return
-				}
-				stopWatching()
-				output := ""
-				for _, t := range worker.turns.GetUntracked() {
-					if t.ID == turnID {
-						output = delegationTurnOutput(t)
-						break
-					}
-				}
-				if status != taskOK && why == "" {
-					why = "worker did not finish normally"
-				}
-				finished <- orchestration.Result{Output: output, Error: why}
-			})
-		})
+		stopWatching = a.watchDelegationCompletion(ctx, worker, turnID, finished, &backgroundPending)
 	})
 	defer a.cx.Post(func() {
 		if stopWatching != nil {
