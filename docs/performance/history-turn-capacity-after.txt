@@ -1,0 +1,119 @@
+=== RUN   TestHistoryTurnBoundariesPreserveProjection
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/nil
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/ignored
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/standalone-notes
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/implicit-and-user-turns
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/bash-before-user
+--- PASS: TestHistoryTurnBoundariesPreserveProjection (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/nil (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/ignored (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/standalone-notes (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/implicit-and-user-turns (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/bash-before-user (0.00s)
+=== RUN   TestHistoryTurnBoundariesPreserveProjection
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/nil
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/ignored
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/standalone-notes
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/implicit-and-user-turns
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/bash-before-user
+--- PASS: TestHistoryTurnBoundariesPreserveProjection (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/nil (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/ignored (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/standalone-notes (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/implicit-and-user-turns (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/bash-before-user (0.00s)
+=== RUN   TestHistoryTurnBoundariesPreserveProjection
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/nil
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/ignored
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/standalone-notes
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/implicit-and-user-turns
+=== RUN   TestHistoryTurnBoundariesPreserveProjection/bash-before-user
+--- PASS: TestHistoryTurnBoundariesPreserveProjection (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/nil (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/ignored (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/standalone-notes (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/implicit-and-user-turns (0.00s)
+    --- PASS: TestHistoryTurnBoundariesPreserveProjection/bash-before-user (0.00s)
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkSessionHistoryPublication
+BenchmarkSessionHistoryPublication/turns=500/edited=false
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_publication_performance_test.go:104: history-append-v1 turns=500 edited=false prefix-bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-history
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-history-12         	      21	   5372657 ns/op	 4299001 B/op	    5418 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-history-12         	      22	   5468145 ns/op	 4298853 B/op	    5428 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-history-12         	      25	   5265536 ns/op	 4298712 B/op	    5422 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12           	      12	   9675108 ns/op	 7081098 B/op	   31203 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12           	      12	  10763950 ns/op	 7080295 B/op	   31217 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12           	      12	  10645583 ns/op	 7080594 B/op	   31224 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-history
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-history-12          	    7680	     16467 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-history-12          	    7802	     15615 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-history-12          	    7534	     15659 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-phone-12            	    7188	     15564 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-phone-12            	    7842	     16764 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-phone-12            	    7603	     15867 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_publication_performance_test.go:104: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-history
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-history-12          	      15	   7169433 ns/op	 5932377 B/op	    8363 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-history-12          	      16	   7392075 ns/op	 5933913 B/op	    8404 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-history-12          	      16	   7098194 ns/op	 5932939 B/op	    8370 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12            	      10	  12486030 ns/op	 8953115 B/op	   34636 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12            	       9	  13964800 ns/op	 8954122 B/op	   34651 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12            	       8	  12745762 ns/op	 8955877 B/op	   34678 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-history
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-history-12           	    7119	     19981 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-history-12           	    5629	     18771 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-history-12           	    5583	     18142 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-phone-12             	    7574	     18787 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-phone-12             	    4993	     21011 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-phone-12             	    7252	     20351 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_publication_performance_test.go:104: history-append-v1 turns=1000 edited=false prefix-bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-history
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-history-12        	       8	  13896238 ns/op	 8350254 B/op	   11051 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-history-12        	       9	  13518344 ns/op	 8348373 B/op	   11050 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-history-12        	       8	  17354750 ns/op	 8346974 B/op	   11044 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12          	       4	  27484975 ns/op	13917752 B/op	   63319 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12          	       5	  27305820 ns/op	13916129 B/op	   63314 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12          	       4	  30513250 ns/op	13914972 B/op	   63301 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-history
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-history-12         	    5082	     21657 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-history-12         	    7135	     23373 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-history-12         	    4590	     23266 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-phone-12           	    5247	     23140 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-phone-12           	    4933	     21906 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-phone-12           	    5073	     21222 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_publication_performance_test.go:104: history-append-v1 turns=1000 edited=true prefix-bytes=1873514 sha256=1997aac681da3e97365c26f25c67711b4da8262417f0dbe6c42250639e5c815f
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-history
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-history-12         	       7	  20259871 ns/op	11617917 B/op	   17075 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-history-12         	       7	  20657771 ns/op	11617498 B/op	   17071 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-history-12         	       6	  17180400 ns/op	11619462 B/op	   17081 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12           	       4	  29355775 ns/op	17666506 B/op	   70338 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12           	       4	  31525900 ns/op	17666860 B/op	   70345 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12           	       4	  30253875 ns/op	17668130 B/op	   70345 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-history
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-history-12          	    7627	     19936 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-history-12          	    7584	     20803 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-history-12          	    7326	     19093 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-phone-12            	    6457	     20866 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-phone-12            	    5499	     19489 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-phone-12            	    5642	     19565 ns/op	     376 B/op	       3 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	11.333s

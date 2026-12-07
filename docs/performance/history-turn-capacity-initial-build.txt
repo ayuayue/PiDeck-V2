@@ -1,0 +1,12 @@
+Initial candidate compile was blocked by concurrent orchestration edits; no task-owned source error was reported. Missing definitions were observed present before retry; unrelated files were left unchanged.
+
+# example.com/pideck/internal/orchestration
+internal\orchestration\workflow_generation.go:38:15: undefined: PrepareWorkflowRepair
+internal\orchestration\workflow_generation.go:51:11: next.Run.Generation undefined (type Workflow has no field or method Generation)
+internal\orchestration\workflow_generation.go:51:32: next.Run.RepairRequestID undefined (type Workflow has no field or method RepairRequestID)
+internal\orchestration\workflow_generation.go:60:8: task.Generation undefined (type *Task has no field or method Generation)
+internal\orchestration\workflow_generation.go:60:42: next.Run.Generation undefined (type Workflow has no field or method Generation)
+internal\orchestration\workflow_generation.go:72:24: next.Run.Generation undefined (type Workflow has no field or method Generation)
+
+FAIL	example.com/pideck/internal/workbench [build failed]
+FAIL

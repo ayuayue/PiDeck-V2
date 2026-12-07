@@ -17,7 +17,29 @@ import (
 
 // turnsFromMessages rebuilds the transcript pi reports.
 func turnsFromMessages(msgs []piMessage) []turn {
+	// Standalone notes do not open a current turn; once one is open, later
+	// notes attach to it. Count those same boundaries before allocating.
+	count, current := 0, false
+	for i := range msgs {
+		switch msgs[i].Role {
+		case "user":
+			count++
+			current = true
+		case "assistant", "bashExecution":
+			if !current {
+				count++
+				current = true
+			}
+		case "custom", "compactionSummary", "branchSummary":
+			if !current {
+				count++
+			}
+		}
+	}
 	var turns []turn
+	if count > 0 {
+		turns = make([]turn, 0, count)
+	}
 	var cur *turn
 	flush := func() {
 		if cur != nil {

@@ -1,0 +1,83 @@
+Execution 2; round 1; phase after; schedule before,after,after,before,before,after
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkSessionHistoryPublication
+BenchmarkSessionHistoryPublication/turns=500/edited=false
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_publication_performance_test.go:104: history-append-v1 turns=500 edited=false prefix-bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12         	      55	  10725858 ns/op	 7080142 B/op	   31196 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_publication_performance_test.go:104: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12          	      44	  11513141 ns/op	 8954564 B/op	   34653 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_publication_performance_test.go:104: history-append-v1 turns=1000 edited=false prefix-bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12        	      26	  22473881 ns/op	13917168 B/op	   63319 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_publication_performance_test.go:104: history-append-v1 turns=1000 edited=true prefix-bytes=1873514 sha256=1997aac681da3e97365c26f25c67711b4da8262417f0dbe6c42250639e5c815f
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12         	      19	  30000611 ns/op	17665633 B/op	   70333 allocs/op
+PASS
+
+Execution 3; round 2; phase after; schedule before,after,after,before,before,after
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkSessionHistoryPublication
+BenchmarkSessionHistoryPublication/turns=500/edited=false
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_publication_performance_test.go:104: history-append-v1 turns=500 edited=false prefix-bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12         	      54	  10147961 ns/op	 7080447 B/op	   31202 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_publication_performance_test.go:104: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12          	      52	  12074094 ns/op	 8955240 B/op	   34671 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_publication_performance_test.go:104: history-append-v1 turns=1000 edited=false prefix-bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12        	      26	  19898073 ns/op	13916536 B/op	   63307 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_publication_performance_test.go:104: history-append-v1 turns=1000 edited=true prefix-bytes=1873514 sha256=1997aac681da3e97365c26f25c67711b4da8262417f0dbe6c42250639e5c815f
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12         	      27	  23852604 ns/op	17664757 B/op	   70323 allocs/op
+PASS
+
+Execution 6; round 3; phase after; schedule before,after,after,before,before,after
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkSessionHistoryPublication
+BenchmarkSessionHistoryPublication/turns=500/edited=false
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_publication_performance_test.go:104: history-append-v1 turns=500 edited=false prefix-bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12         	      62	   9532615 ns/op	 7080350 B/op	   31208 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_publication_performance_test.go:104: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12          	      54	  11328530 ns/op	 8954696 B/op	   34663 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_publication_performance_test.go:104: history-append-v1 turns=1000 edited=false prefix-bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12        	      32	  18755766 ns/op	13917898 B/op	   63321 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true
+    session_history_publication_performance_test.go:104: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_publication_performance_test.go:104: history-append-v1 turns=1000 edited=true prefix-bytes=1873514 sha256=1997aac681da3e97365c26f25c67711b4da8262417f0dbe6c42250639e5c815f
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12         	      25	  22388668 ns/op	17665495 B/op	   70329 allocs/op
+PASS
