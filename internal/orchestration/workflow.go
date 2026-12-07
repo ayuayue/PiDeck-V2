@@ -45,20 +45,22 @@ type WorkflowNode struct {
 	Always    bool     `json:"always,omitempty"`
 }
 type Workflow struct {
-	ID         string         `json:"id"`
-	Revision   int64          `json:"revision"`
-	Scope      Scope          `json:"scope"`
-	RequestID  string         `json:"requestId"`
-	Hash       string         `json:"requestHash"`
-	Template   string         `json:"template"`
-	BaseCommit string         `json:"baseCommit"`
-	State      State          `json:"state"`
-	Nodes      []WorkflowNode `json:"nodes"`
-	CreatedAt  time.Time      `json:"createdAt"`
-	UpdatedAt  time.Time      `json:"updatedAt"`
-	Deadline   time.Time      `json:"deadline"`
-	Error      string         `json:"error,omitempty"`
-	Acceptance *Acceptance    `json:"acceptance,omitempty"`
+	ID              string         `json:"id"`
+	Revision        int64          `json:"revision"`
+	Generation      int64          `json:"generation,omitempty"`
+	RepairRequestID string         `json:"repairRequestId,omitempty"`
+	Scope           Scope          `json:"scope"`
+	RequestID       string         `json:"requestId"`
+	Hash            string         `json:"requestHash"`
+	Template        string         `json:"template"`
+	BaseCommit      string         `json:"baseCommit"`
+	State           State          `json:"state"`
+	Nodes           []WorkflowNode `json:"nodes"`
+	CreatedAt       time.Time      `json:"createdAt"`
+	UpdatedAt       time.Time      `json:"updatedAt"`
+	Deadline        time.Time      `json:"deadline"`
+	Error           string         `json:"error,omitempty"`
+	Acceptance      *Acceptance    `json:"acceptance,omitempty"`
 }
 type WorkflowStatus struct {
 	Run   Workflow `json:"run"`

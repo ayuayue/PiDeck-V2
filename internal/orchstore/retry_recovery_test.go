@@ -85,6 +85,9 @@ func TestRetryMigrationPreservesVersionFiveEvidence(t *testing.T) {
 	if _, err := s.db.Exec("DROP INDEX task_attempts_retry_request"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.db.Exec("DROP TABLE workflow_repairs"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.db.Exec("PRAGMA user_version=5"); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +99,7 @@ func TestRetryMigrationPreservesVersionFiveEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 7 {
 		t.Fatalf("retry compatibility gate was not installed: %d %v", version, err)
 	}
 	for _, table := range []string{"tasks", "task_attempts"} {
@@ -120,6 +123,7 @@ func TestRetryMigrationFailureRollsBackAndOpenRefusesDamagedHistory(t *testing.T
 	failedRetryTask(t, s)
 	for _, statement := range []string{
 		"DROP INDEX task_attempts_retry_request",
+		"DROP TABLE workflow_repairs",
 		"PRAGMA user_version=5",
 		`UPDATE task_attempts SET body='{damaged evidence'`,
 	} {

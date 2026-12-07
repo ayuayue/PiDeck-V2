@@ -152,6 +152,10 @@ func TestWorkflowVersionTwoUpgradePreservesReports(t *testing.T) {
 		closeEngine(t, e)
 		t.Fatal(err)
 	}
+	if _, err = s.db.Exec("DROP TABLE workflow_repairs"); err != nil {
+		closeEngine(t, e)
+		t.Fatal(err)
+	}
 	if _, err = s.db.Exec("PRAGMA user_version=2"); err != nil {
 		closeEngine(t, e)
 		t.Fatal(err)
@@ -163,7 +167,7 @@ func TestWorkflowVersionTwoUpgradePreservesReports(t *testing.T) {
 	}
 	defer s.Close()
 	var version int
-	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
+	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 7 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 	kept, err := s.GetWorkflow(ctx, "parent", run.Run.ID)

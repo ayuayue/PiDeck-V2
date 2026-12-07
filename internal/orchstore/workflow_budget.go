@@ -17,8 +17,11 @@ func admitGrant(ctx context.Context, tx *sql.Tx, task *orchestration.Task, add, 
 	if err := tx.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM tasks WHERE owner=? AND grant_id=?) +
 		(SELECT COUNT(*) FROM task_attempts a JOIN tasks t ON t.id=a.task_id
-		 WHERE t.owner=? AND t.grant_id=? AND a.number>1)`,
-		task.Scope.Owner, task.Scope.Grant, task.Scope.Owner, task.Scope.Grant).Scan(&count); err != nil {
+		 WHERE t.owner=? AND t.grant_id=? AND a.number>1) +
+		(SELECT COALESCE(SUM(MAX(0,r.reserved-(SELECT COUNT(*) FROM task_attempts a JOIN tasks t ON t.id=a.task_id
+		 WHERE a.number>1 AND t.owner=r.owner AND json_extract(t.body,'$.workflowId')=r.run_id))),0)
+		 FROM workflow_repairs r WHERE r.owner=? AND r.grant_id=?)`,
+		task.Scope.Owner, task.Scope.Grant, task.Scope.Owner, task.Scope.Grant, task.Scope.Owner, task.Scope.Grant).Scan(&count); err != nil {
 		return err
 	}
 	if count+add > maxTasks {

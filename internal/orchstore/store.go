@@ -44,7 +44,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fail(err)
 	}
-	if version > 6 {
+	if version > 7 {
 		return fail(fmt.Errorf("orchestration store version %d is newer than this app", version))
 	}
 	for _, statement := range []string{
@@ -153,8 +153,9 @@ func (s *Store) Save(ctx context.Context, t orchestration.Task) error {
 		WHERE id=? AND owner=? AND revision=? AND state NOT IN ('completed','failed','cancelled','blocked','outcome_unknown')
 		AND COALESCE(json_extract(body,'$.attempt.schemaVersion'),'')=? AND COALESCE(json_extract(body,'$.attempt.id'),'')=?
 		AND COALESCE(json_extract(body,'$.attempt.number'),0)=? AND COALESCE(json_extract(body,'$.attempt.fence'),0)=?
-		AND COALESCE(json_extract(body,'$.retry'),'')=COALESCE(json_extract(?,'$.retry'),'')`,
-		t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1, identity.SchemaVersion, identity.ID, identity.Number, identity.Fence, raw)
+		AND COALESCE(json_extract(body,'$.retry'),'')=COALESCE(json_extract(?,'$.retry'),'')
+		AND COALESCE(json_extract(body,'$.generation'),0)=? AND (?=0 OR ?='cancelled')`,
+		t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1, identity.SchemaVersion, identity.ID, identity.Number, identity.Fence, raw, t.Generation, t.Generation, t.State)
 	if err != nil {
 		return err
 	}

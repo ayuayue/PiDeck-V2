@@ -27,7 +27,7 @@ func (e *Engine) PlanWorkflowRepair(ctx context.Context, scope Scope, id, failed
 	if err != nil {
 		return WorkflowRepairPlan{}, err
 	}
-	plan, err := prepareWorkflowRepair(scope, status, failedTaskID, time.Now())
+	plan, err := PrepareWorkflowRepair(scope, status, failedTaskID, time.Now())
 	if err != nil {
 		return WorkflowRepairPlan{}, err
 	}
@@ -47,9 +47,11 @@ func (e *Engine) PlanWorkflowRepair(ctx context.Context, scope Scope, id, failed
 	return plan, nil
 }
 
-func prepareWorkflowRepair(scope Scope, status WorkflowStatus, failedTaskID string, now time.Time) (WorkflowRepairPlan, error) {
+// PrepareWorkflowRepair validates complete inputs; the caller must separately
+// verify durable history and authorize any mutation in its admission transaction.
+func PrepareWorkflowRepair(scope Scope, status WorkflowStatus, failedTaskID string, now time.Time) (WorkflowRepairPlan, error) {
 	run := status.Run
-	if run.Template != "implement_review" || run.State != Running || run.Acceptance != nil ||
+	if run.Template != "implement_review" || run.State != Running || run.Acceptance != nil || run.Generation != 0 || run.RepairRequestID != "" ||
 		run.Scope.Owner != scope.Owner || run.Scope.Project != scope.Project || run.Scope.Grant != scope.Grant ||
 		!run.Scope.Deadline.Equal(scope.Deadline) || scope.Owner == "" || scope.Grant == "" || scope.Project == "" ||
 		!scope.Deadline.After(now) || !run.Deadline.After(now) || run.Deadline.After(scope.Deadline) ||
@@ -65,7 +67,7 @@ func prepareWorkflowRepair(scope Scope, status WorkflowStatus, failedTaskID stri
 		task := status.Tasks[i]
 		if _, exists := byNode[node.ID]; exists || node.ID == "" || node.TaskID == "" || taskIDs[node.TaskID] ||
 			task.ID != node.TaskID || task.WorkflowID != run.ID || task.Scope != run.Scope ||
-			!task.Deadline.Equal(run.Deadline) || task.Revision < 1 || task.Retry != nil {
+			!task.Deadline.Equal(run.Deadline) || task.Revision < 1 || task.Retry != nil || task.Generation != 0 {
 			return WorkflowRepairPlan{}, ErrConflict
 		}
 		if i == 0 {

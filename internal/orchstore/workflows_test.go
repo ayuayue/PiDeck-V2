@@ -274,6 +274,9 @@ func TestWorkflowMigrationAndRestartNeverReplay(t *testing.T) {
 	if _, err = legacy.Exec("DROP TABLE task_attempts"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = legacy.Exec("DROP TABLE workflow_repairs"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = legacy.Exec("PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +481,7 @@ func TestWorkflowMigrationRejectsNewerDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.db.Exec("PRAGMA user_version=7"); err != nil {
+	if _, err = s.db.Exec("PRAGMA user_version=8"); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Close(); err != nil {

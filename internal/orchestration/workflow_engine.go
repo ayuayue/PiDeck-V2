@@ -168,6 +168,9 @@ func (e *Engine) advanceWorkflow(ctx, lifetime context.Context, owner, id string
 		run.State, run.Error = Stopping, lifetime.Err().Error()
 		return true, false, e.saveWorkflow(ctx, run)
 	}
+	if run.State == RepairPending {
+		return false, false, nil
+	}
 	byNode := make(map[string]Task, len(run.Nodes))
 	for i, node := range run.Nodes {
 		byNode[node.ID] = status.Tasks[i]

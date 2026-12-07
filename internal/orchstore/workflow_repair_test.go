@@ -16,18 +16,9 @@ import (
 	"example.com/pideck/internal/orchestration"
 )
 
-func TestWorkflowRepairPreflightReadsDurableEvidenceWithoutDispatch(t *testing.T) {
+func seedWorkflowRepair(t *testing.T, s *Store) (orchestration.Scope, orchestration.Workflow, time.Time) {
+	t.Helper()
 	ctx := context.Background()
-	s := testStore(t)
-	var calls atomic.Int32
-	e, err := orchestration.New(ctx, s, testExecutor(func(context.Context, orchestration.Task, func(orchestration.Preparation) error) orchestration.Result {
-		calls.Add(1)
-		return orchestration.Result{Error: "preflight dispatched a worker"}
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeEngine(t, e)
 	scope := testScope()
 	now := time.Now().UTC()
 	run := orchestration.Workflow{ID: "run", Revision: 1, Scope: scope, RequestID: "repair", Hash: "frozen", State: orchestration.Running, Template: "implement_review", BaseCommit: workflowBase, CreatedAt: now, UpdatedAt: now, Deadline: scope.Deadline,
@@ -76,6 +67,22 @@ func TestWorkflowRepairPreflightReadsDurableEvidenceWithoutDispatch(t *testing.T
 			t.Fatal(err)
 		}
 	}
+	return scope, run, now
+}
+
+func TestWorkflowRepairPreflightReadsDurableEvidenceWithoutDispatch(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	var calls atomic.Int32
+	e, err := orchestration.New(ctx, s, testExecutor(func(context.Context, orchestration.Task, func(orchestration.Preparation) error) orchestration.Result {
+		calls.Add(1)
+		return orchestration.Result{Error: "preflight dispatched a worker"}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeEngine(t, e)
+	scope, run, now := seedWorkflowRepair(t, s)
 	readBodies := func() [][]byte {
 		t.Helper()
 		rows, err := s.db.QueryContext(ctx, "SELECT body FROM tasks UNION ALL SELECT body FROM task_attempts UNION ALL SELECT body FROM workflows")

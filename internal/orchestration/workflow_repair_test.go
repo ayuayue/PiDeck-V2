@@ -29,13 +29,13 @@ func TestWorkflowRepairPlanBindsFullEvidenceAndTransitiveConsumers(t *testing.T)
 	status := repairFixture(t)
 	status.Tasks[1].Output = strings.Repeat("evidence", 4000)
 	before := status.Tasks[1].Output
-	plan, err := prepareWorkflowRepair(status.Run.Scope, status, "reviewer", time.Now())
+	plan, err := PrepareWorkflowRepair(status.Run.Scope, status, "reviewer", time.Now())
 	if err != nil || !reflect.DeepEqual(plan.AffectedNodes, []string{"implement", "review-1", "summary"}) || plan.AdditionalAttempts != 2 || plan.Snapshot.Tasks[1].Output != before || status.Tasks[1].Output != before {
 		t.Fatalf("lost repair evidence or affected closure: %+v %v", plan, err)
 	}
 	status.Tasks[1].Review.Verdict = "approve"
 	status.Tasks[1].Review.Findings = []ReviewFinding{{Severity: "blocking", Message: "must fix"}}
-	if _, err := prepareWorkflowRepair(status.Run.Scope, status, "reviewer", time.Now()); err != nil {
+	if _, err := PrepareWorkflowRepair(status.Run.Scope, status, "reviewer", time.Now()); err != nil {
 		t.Fatalf("valid blocking finding rejected: %v", err)
 	}
 }
@@ -49,8 +49,13 @@ func TestWorkflowRepairPlanRequiresCandidateBoundOrdinaryCheckFailure(t *testing
 	check.CheckApproval = &CheckApproval{EnvHash: strings.Repeat("a", 64), ApprovedAt: time.Now().UTC()}
 	check.CheckApproval.BindingHash = CheckApprovalHash(*check, check.Workspace, check.CheckApproval.EnvHash)
 	check.CheckResult = &CheckResult{CheckID: definition.ID, DefinitionHash: definition.Hash(), ArtifactID: check.InputArtifact.ID, Commit: check.InputArtifact.Commit, Tree: check.InputArtifact.OutputTree, ApprovalHash: check.CheckApproval.BindingHash, StartedAt: time.Now().UTC().Add(-time.Second), FinishedAt: time.Now().UTC(), ExitCode: 1, Error: "exit status 1"}
-	if _, err := prepareWorkflowRepair(status.Run.Scope, status, check.ID, time.Now()); err != nil {
+	if _, err := PrepareWorkflowRepair(status.Run.Scope, status, check.ID, time.Now()); err != nil {
 		t.Fatalf("ordinary failed check rejected: %v", err)
+	}
+	record, next, err := PrepareWorkflowGeneration(status.Run.Scope, status, WorkflowRepairRequest{RequestID: "repair-check", ExpectedRevision: status.Run.Revision, FailedTaskID: check.ID}, time.Now())
+	if err != nil || next.Tasks[1].Check == nil || next.Tasks[1].CheckApproval != nil || next.Tasks[1].CheckResult != nil ||
+		record.Plan.Snapshot.Tasks[1].CheckApproval == nil || record.Plan.Snapshot.Tasks[1].CheckResult == nil {
+		t.Fatalf("check definition changed or old approval survived invalidation: %+v %v", next, err)
 	}
 	for _, field := range []string{"timeout", "cancelled", "truncated", "approval", "candidate", "not_started", "passed"} {
 		t.Run(field, func(t *testing.T) {
@@ -74,7 +79,7 @@ func TestWorkflowRepairPlanRequiresCandidateBoundOrdinaryCheckFailure(t *testing
 			case "passed":
 				result.Passed = true
 			}
-			if _, err := prepareWorkflowRepair(bad.Run.Scope, bad, check.ID, time.Now()); err == nil {
+			if _, err := PrepareWorkflowRepair(bad.Run.Scope, bad, check.ID, time.Now()); err == nil {
 				t.Fatal("accepted uncertain or mismatched failure")
 			}
 		})
@@ -110,7 +115,7 @@ func TestWorkflowRepairPlanRejectsUnsafeOrStaleInputs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			status := repairFixture(t)
 			mutate(&status)
-			if _, err := prepareWorkflowRepair(status.Run.Scope, status, "reviewer", time.Now()); err == nil {
+			if _, err := PrepareWorkflowRepair(status.Run.Scope, status, "reviewer", time.Now()); err == nil {
 				t.Fatal("accepted unsafe repair")
 			}
 		})
@@ -129,18 +134,18 @@ func TestWorkflowRepairPlanRejectsUnsafeOrStaleInputs(t *testing.T) {
 			case "deadline":
 				scope.Deadline = scope.Deadline.Add(time.Minute)
 			}
-			if _, err := prepareWorkflowRepair(scope, status, "reviewer", time.Now()); err == nil {
+			if _, err := PrepareWorkflowRepair(scope, status, "reviewer", time.Now()); err == nil {
 				t.Fatal("accepted different authorization")
 			}
 		})
 	}
 	status := repairFixture(t)
 	status.Tasks[0].Attempt.Number = 2
-	if _, err := prepareWorkflowRepair(status.Run.Scope, status, "reviewer", time.Now()); !errors.Is(err, ErrBudget) {
+	if _, err := PrepareWorkflowRepair(status.Run.Scope, status, "reviewer", time.Now()); !errors.Is(err, ErrBudget) {
 		t.Fatalf("attempt cap: %v", err)
 	}
 	status = repairFixture(t)
-	if _, err := prepareWorkflowRepair(status.Run.Scope, status, "reviewer", status.Run.Deadline); err == nil {
+	if _, err := PrepareWorkflowRepair(status.Run.Scope, status, "reviewer", status.Run.Deadline); err == nil {
 		t.Fatal("accepted expired repair")
 	}
 }
