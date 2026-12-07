@@ -49,7 +49,7 @@ func TestProviderModelAdvancedKeepsScaledFieldsAndSavedDraft(t *testing.T) {
 						onNativeUI(t, screen, a, func() { loaded = !a.providerManagerState().loading.GetUntracked() && len(a.providerModels) == 1 })
 						return loaded
 					})
-					onNativeUI(t, screen, a, func() { a.openProviderModelAdvanced(modelID) })
+					onNativeUI(t, screen, a, func() { a.editProviderModel(model) })
 					screen.WaitUntil(5*time.Second, func() bool {
 						var loaded bool
 						onNativeUI(t, screen, a, func() {
@@ -154,18 +154,18 @@ func TestProviderModelAdvancedKeepsScaledFieldsAndSavedDraft(t *testing.T) {
 						shot(screen, "ui-audit/provider-model-advanced-fields-font2-embedded-true-height520")
 					}
 					if embedded {
-						reveal("id:provider-model-advanced-save")
+						reveal("id:provider-model-save")
 					}
-					settingsShellLabelFits(t, screen.Find("id:provider-model-advanced-save"), screen.Find(panel).Bounds())
+					settingsShellLabelFits(t, screen.Find("id:provider-model-save"), screen.Find(panel).Bounds())
 					if (scale == 2 && embedded && height == 520) || (scale == 1 && !embedded && height == 640) {
 						shot(screen, fmt.Sprintf("ui-audit/provider-model-advanced-font%g-embedded-%t-height%g", scale, embedded, height))
 					}
-					screen.Press("id:provider-model-advanced-save")
+					screen.Press("id:provider-model-save")
 					screen.WaitUntil(5*time.Second, func() bool {
 						var saved bool
 						onNativeUI(t, screen, a, func() {
 							h := a.providerManagerState()
-							saved = !h.busy.GetUntracked() && !h.modelAdvancedOpen.GetUntracked()
+							saved = !h.busy.GetUntracked() && !h.modelForm.GetUntracked()
 						})
 						return saved
 					})

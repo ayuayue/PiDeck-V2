@@ -46,7 +46,20 @@ func readModelAdvanced(provider, id string) (modelAdvancedConfig, error) {
 }
 
 func writeModelAdvanced(provider, id string, config modelAdvancedConfig) error {
-	if strings.TrimSpace(provider) == "" || strings.TrimSpace(id) == "" || strings.ContainsAny(config.UserAgent, "\r\n") {
+	if strings.TrimSpace(provider) == "" {
+		return invalidAdvancedModel()
+	}
+	return mutateModelsDocument(false, func(providers map[string]any) error {
+		p, err := providerDocument(providers, provider)
+		if err != nil {
+			return err
+		}
+		return applyModelAdvanced(p, id, config)
+	})
+}
+
+func applyModelAdvanced(p map[string]any, id string, config modelAdvancedConfig) error {
+	if strings.TrimSpace(id) == "" || strings.ContainsAny(config.UserAgent, "\r\n") {
 		return invalidAdvancedModel()
 	}
 	if config.ThinkingLevelMap != nil && !validThinkingLevelMap(config.ThinkingLevelMap) {
@@ -57,46 +70,40 @@ func writeModelAdvanced(provider, id string, config modelAdvancedConfig) error {
 			return err
 		}
 	}
-	return mutateModelsDocument(false, func(providers map[string]any) error {
-		p, err := providerDocument(providers, provider)
-		if err != nil {
-			return err
+	model, err := findAdvancedModel(p, id)
+	if err != nil {
+		return err
+	}
+	if cost, exists := model["cost"]; exists {
+		if _, ok := cost.(map[string]any); !ok {
+			return invalidAdvancedModel()
 		}
-		model, err := findAdvancedModel(p, id)
-		if err != nil {
-			return err
-		}
-		if cost, exists := model["cost"]; exists {
-			if _, ok := cost.(map[string]any); !ok {
-				return invalidAdvancedModel()
-			}
-		}
-		if err := setModelUserAgentOverride(p, id, config.UserAgent); err != nil {
-			return err
-		}
-		if config.ThinkingLevelMap == nil {
-			delete(model, "thinkingLevelMap")
+	}
+	if err := setModelUserAgentOverride(p, id, config.UserAgent); err != nil {
+		return err
+	}
+	if config.ThinkingLevelMap == nil {
+		delete(model, "thinkingLevelMap")
+	} else {
+		model["thinkingLevelMap"] = cloneAdvancedMap(config.ThinkingLevelMap)
+	}
+	cost, _ := model["cost"].(map[string]any)
+	if cost == nil && config.Tiers != nil {
+		cost = map[string]any{}
+		model["cost"] = cost
+	}
+	if cost != nil {
+		if config.Tiers == nil {
+			delete(cost, "tiers")
 		} else {
-			model["thinkingLevelMap"] = cloneAdvancedMap(config.ThinkingLevelMap)
-		}
-		cost, _ := model["cost"].(map[string]any)
-		if cost == nil && config.Tiers != nil {
-			cost = map[string]any{}
-			model["cost"] = cost
-		}
-		if cost != nil {
-			if config.Tiers == nil {
-				delete(cost, "tiers")
-			} else {
-				tiers := make([]any, len(config.Tiers))
-				for i, tier := range config.Tiers {
-					tiers[i] = cloneAdvancedMap(tier)
-				}
-				cost["tiers"] = tiers
+			tiers := make([]any, len(config.Tiers))
+			for i, tier := range config.Tiers {
+				tiers[i] = cloneAdvancedMap(tier)
 			}
+			cost["tiers"] = tiers
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func resetProviderModel(provider, id string) error {

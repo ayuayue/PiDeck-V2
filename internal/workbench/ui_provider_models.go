@@ -27,9 +27,6 @@ func (a *app) providerModelsPanel(cx *core.Scope) core.Node {
 		})
 		return core.Dynamic(func(cx *core.Scope) core.Node {
 			_ = a.providerModelsRev.Get()
-			if h.modelAdvancedOpen.Get() {
-				return a.providerModelAdvancedPanel(cx)
-			}
 			if h.modelForm.Get() {
 				return a.providerModelForm(cx)
 			}
@@ -138,7 +135,7 @@ func (a *app) providerManagedModelList(provider providerInfo) core.Node {
 				}},
 				providerModelCapabilities(cx, m),
 				core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
-					viewkit.WrappingButton(ui.Button{Text: apptext.T("高级设置"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "provider-model-advanced-" + modelTestToken(m.ID), OnPress: func() { a.openProviderModelAdvanced(m.ID) }}),
+					viewkit.WrappingButton(ui.Button{Text: apptext.T("编辑"), Variant: ui.ButtonGhost, Size: ui.SizeSmall, TestID: "provider-model-edit-" + modelTestToken(m.ID), OnPress: func() { a.editProviderModel(m) }}),
 					ui.IconButton{Icon: lucide.FlaskConical, Label: apptext.T("测试模型"), Tooltip: func() string {
 						return apptext.T("测试模型会发送一次最小请求，可能产生少量费用。")
 					}, Size: viewkit.PanelActionSize, IconSize: viewkit.PanelDetailIconSize, TestID: "provider-model-test-" + modelTestToken(m.ID), Disabled: h.testBusy.Get, OnPress: func() { a.testManagedProviderModel(m.ID) }},
@@ -215,5 +212,7 @@ func (a *app) providerModelForm(cx *core.Scope) core.Node {
 				field("输入价格", "", "provider-model-cost-in", a.providerModelCostIn), field("输出价格", "", "provider-model-cost-out", a.providerModelCostOut), field("缓存读取价格", "", "provider-model-cost-read", a.providerModelCostRead), field("缓存写入价格", "", "provider-model-cost-write", a.providerModelCostWrite), a.modelCompatEditor(),
 			}}
 		}},
+		setDivider(),
+		a.providerModelAdvancedPanel(cx),
 	}}
 }

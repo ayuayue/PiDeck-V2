@@ -54,15 +54,12 @@ func TestProviderModelEditorsRestoreListContext(t *testing.T) {
 				before := screen.Find(row).WindowFrame()
 				open, field, cancel, submit := "id:provider-model-"+target, "id:provider-model-name", "id:provider-model-cancel", "id:provider-model-save"
 				if editor == "advanced" {
-					open, field = "id:provider-model-advanced-"+target, "id:provider-model-user-agent"
-					cancel, submit = "id:provider-model-advanced-cancel", "id:provider-model-advanced-save"
+					open, field = "id:provider-model-edit-"+target, "id:provider-model-user-agent"
+					cancel, submit = "id:provider-model-cancel", "id:provider-model-save"
 				}
 				screen.Press(open)
 				screen.WaitFor(field, 5*time.Second)
 				firstField := "id:provider-model-id"
-				if editor == "advanced" {
-					firstField = field
-				}
 				formViewport := screen.Find("id:provider-scroll").WindowFrame()
 				first := screen.Find(firstField).WindowFrame()
 				if first.Origin.Y < formViewport.Origin.Y || first.Origin.Y+first.Size.Height > formViewport.Origin.Y+formViewport.Size.Height {

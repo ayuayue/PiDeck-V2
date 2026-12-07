@@ -97,15 +97,10 @@ func TestSettingsActionsFitNarrowContent(t *testing.T) {
 							switch area {
 							case "connection":
 								selectors = append(selectors, "id:provider-save")
-							case "model":
+							case "model", "advanced":
 								h.tab.Set("models")
 								h.modelForm.Set(true)
 								selectors = append(selectors, "id:provider-model-cancel", "id:provider-model-save", "id:provider-model-editor-id")
-							case "advanced":
-								h.tab.Set("models")
-								h.modelAdvancedOpen.Set(true)
-								h.modelAdvanced = &providerModelAdvancedForm{id: strings.Repeat("layout-model-", 8)}
-								selectors = append(selectors, "id:provider-model-advanced-cancel", "id:provider-model-advanced-save", "id:provider-model-editor-id")
 							case "usage":
 								h.tab.Set("usage")
 								selectors = append(selectors, "id:provider-usage-save")

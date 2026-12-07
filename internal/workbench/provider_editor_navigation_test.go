@@ -68,9 +68,9 @@ func TestProviderModelEditorNavigationKeepsContextVisible(t *testing.T) {
 	screen.Press("id:confirm-ok")
 	screen.WaitFor("id:provider-model-"+model.ID, 5*time.Second)
 
-	screen.Press("id:provider-model-advanced-" + modelTestToken(model.ID))
+	screen.Press("id:provider-model-edit-" + modelTestToken(model.ID))
 	screen.WaitFor("id:provider-model-user-agent", 5*time.Second)
-	assertEditorHeader("provider-model-advanced-cancel")
+	assertEditorHeader("provider-model-cancel")
 	screen.Type("id:provider-model-user-agent", "navigation-agent")
 	// Switching this provider's sections keeps its unsaved model draft.
 	screen.Press("id:provider-tab-usage")
@@ -80,8 +80,8 @@ func TestProviderModelEditorNavigationKeepsContextVisible(t *testing.T) {
 	}
 	screen.Press("id:provider-tab-models")
 	screen.WaitFor("id:provider-model-user-agent", 5*time.Second)
-	assertEditorHeader("provider-model-advanced-cancel")
-	screen.Press("id:provider-model-advanced-cancel")
+	assertEditorHeader("provider-model-cancel")
+	screen.Press("id:provider-model-cancel")
 	screen.WaitFor("id:confirm-ok", 5*time.Second)
 	screen.Press("id:confirm-cancel")
 	screen.WaitFor("id:provider-model-user-agent", 5*time.Second)
@@ -91,7 +91,7 @@ func TestProviderModelEditorNavigationKeepsContextVisible(t *testing.T) {
 		}
 	})
 	shot(screen, "providers/editor-navigation")
-	screen.Press("id:provider-model-advanced-save")
+	screen.Press("id:provider-model-save")
 	screen.WaitFor("id:provider-model-"+model.ID, 5*time.Second)
 	if len(screen.Query("id:provider-model-editor-id")) != 0 {
 		t.Fatal("saved model kept the editor header on the list")

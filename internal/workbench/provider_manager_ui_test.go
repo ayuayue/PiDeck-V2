@@ -71,7 +71,7 @@ func TestProviderManagerAdvancedAndPreferencesJourney(t *testing.T) {
 			t.Error("set default failed")
 		}
 	})
-	screen.Press("id:provider-model-advanced-fixture-chat")
+	screen.Press("id:provider-model-edit-fixture-chat")
 	screen.WaitFor("id:provider-model-user-agent", 5*time.Second)
 	screen.Type("id:provider-model-user-agent", "Fixture-Agent/1")
 	screen.Press("id:provider-model-thinking-xhigh")
@@ -79,7 +79,7 @@ func TestProviderManagerAdvancedAndPreferencesJourney(t *testing.T) {
 	screen.Type("id:provider-model-tier-0-inputTokensAbove", "100000")
 	screen.Clear("id:provider-model-tier-0-input")
 	screen.Type("id:provider-model-tier-0-input", "2.5")
-	screen.Press("id:provider-model-advanced-save")
+	screen.Press("id:provider-model-save")
 	screen.WaitFor("id:provider-model-fixture-chat", 5*time.Second)
 	cfg, err := readModelAdvanced("fixture", "fixture-chat")
 	if err != nil {

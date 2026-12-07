@@ -67,7 +67,7 @@ func TestProviderModelAdvancedSaveFailureKeepsScaledDraftAndRetryReachable(t *te
 						onNativeUI(t, screen, a, func() { ready = !a.providerManagerState().loading.GetUntracked() && len(a.providerModels) == 2 })
 						return ready
 					})
-					onNativeUI(t, screen, a, func() { a.openProviderModelAdvanced(modelID) })
+					onNativeUI(t, screen, a, func() { a.editProviderModel(model) })
 					screen.WaitUntil(5*time.Second, func() bool {
 						ready := false
 						onNativeUI(t, screen, a, func() {
@@ -130,9 +130,9 @@ func TestProviderModelAdvancedSaveFailureKeepsScaledDraftAndRetryReachable(t *te
 						t.Fatal(err)
 					}
 					if embedded {
-						reveal("id:provider-model-advanced-save")
+						reveal("id:provider-model-save")
 					}
-					screen.Press("id:provider-model-advanced-save")
+					screen.Press("id:provider-model-save")
 					var problem string
 					screen.WaitUntil(5*time.Second, func() bool {
 						onNativeUI(t, screen, a, func() { problem = a.providerManagerState().modelAdvanced.problem.GetUntracked() })
@@ -141,7 +141,7 @@ func TestProviderModelAdvancedSaveFailureKeepsScaledDraftAndRetryReachable(t *te
 					onNativeUI(t, screen, a, func() {
 						h := a.providerManagerState()
 						f := h.modelAdvanced
-						if h.busy.GetUntracked() || !h.modelAdvancedOpen.GetUntracked() || !h.modelDirty.GetUntracked() || !f.dirty.GetUntracked() || f.thinking.GetUntracked() != "low" || h.embedded.GetUntracked() != embedded {
+						if h.busy.GetUntracked() || !h.modelForm.GetUntracked() || !h.modelDirty.GetUntracked() || !f.dirty.GetUntracked() || f.thinking.GetUntracked() != "low" || h.embedded.GetUntracked() != embedded {
 							t.Error("the failed advanced save cleared its draft or changed the editor surface")
 						}
 					})
@@ -185,7 +185,7 @@ func TestProviderModelAdvancedSaveFailureKeepsScaledDraftAndRetryReachable(t *te
 					if embedded {
 						panel = "id:settings-content"
 					}
-					for _, id := range []string{"provider-model-advanced-cancel", "provider-cancel", "provider-model-advanced-save"} {
+					for _, id := range []string{"provider-model-cancel", "provider-cancel", "provider-model-save"} {
 						if embedded {
 							reveal("id:" + id)
 						}
@@ -205,7 +205,7 @@ func TestProviderModelAdvancedSaveFailureKeepsScaledDraftAndRetryReachable(t *te
 						return
 					}
 					if (scale == 2 && !embedded) || (scale == 1 && embedded) {
-						shot(screen, fmt.Sprintf("ui-audit/provider-model-advanced-save-failure-font%g-embedded-%t-file-%s", scale, embedded, failedFile))
+						shot(screen, fmt.Sprintf("ui-audit/provider-model-save-failure-font%g-embedded-%t-file-%s", scale, embedded, failedFile))
 					}
 					reveal("id:provider-model-user-agent")
 					screen.Focus("id:provider-model-user-agent")
@@ -222,14 +222,14 @@ func TestProviderModelAdvancedSaveFailureKeepsScaledDraftAndRetryReachable(t *te
 						t.Fatal(err)
 					}
 					if embedded {
-						reveal("id:provider-model-advanced-save")
+						reveal("id:provider-model-save")
 					}
-					screen.Press("id:provider-model-advanced-save")
+					screen.Press("id:provider-model-save")
 					screen.WaitUntil(5*time.Second, func() bool {
 						saved := false
 						onNativeUI(t, screen, a, func() {
 							h := a.providerManagerState()
-							saved = !h.busy.GetUntracked() && !h.modelAdvancedOpen.GetUntracked() && !h.modelDirty.GetUntracked() && h.modelAdvanced.problem.GetUntracked() == ""
+							saved = !h.busy.GetUntracked() && !h.modelForm.GetUntracked() && !h.modelDirty.GetUntracked() && h.modelAdvanced == nil
 						})
 						return saved
 					})

@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -33,7 +34,6 @@ type providerManagerState struct {
 	selectedProviders, selectedModels                               *core.Signal[map[string]bool]
 	transfer                                                        *core.Signal[string]
 	transferForm                                                    *providerTransferForm
-	modelAdvancedOpen                                               *core.Signal[bool]
 	modelAdvanced                                                   *providerModelAdvancedForm
 	modelReasoningEdited, modelImagesEdited                         bool
 }
@@ -44,7 +44,7 @@ func (a *app) providerManagerState() *providerManagerState {
 			page: core.NewSignal(a.cx, "providers"), tab: core.NewSignal(a.cx, "connection"), problem: core.NewSignal(a.cx, ""), headers: core.NewSignal(a.cx, ""), embedded: core.NewSignal(a.cx, false),
 			loading: core.NewSignal(a.cx, false), busy: core.NewSignal(a.cx, false), testBusy: core.NewSignal(a.cx, false), dirty: core.NewSignal(a.cx, false), modelDirty: core.NewSignal(a.cx, false), modelForm: core.NewSignal(a.cx, false), advanced: core.NewSignal(a.cx, false),
 			modelQuery: core.NewSignal(a.cx, ""), modelActions: core.NewSignal(a.cx, ""), modelLimit: core.NewSignal(a.cx, 30), fetchedLimit: core.NewSignal(a.cx, 30), compatRev: core.NewSignal(a.cx, 0),
-			providerLimit: core.NewSignal(a.cx, 30), presetLimit: core.NewSignal(a.cx, 30), presetQuery: core.NewSignal(a.cx, ""), selectingProviders: core.NewSignal(a.cx, false), createChoice: core.NewSignal(a.cx, ""), selectedProviders: core.NewSignalFunc(a.cx, map[string]bool{}, nil), selectedModels: core.NewSignalFunc(a.cx, map[string]bool{}, nil), transfer: core.NewSignal(a.cx, ""), modelAdvancedOpen: core.NewSignal(a.cx, false),
+			providerLimit: core.NewSignal(a.cx, 30), presetLimit: core.NewSignal(a.cx, 30), presetQuery: core.NewSignal(a.cx, ""), selectingProviders: core.NewSignal(a.cx, false), createChoice: core.NewSignal(a.cx, ""), selectedProviders: core.NewSignalFunc(a.cx, map[string]bool{}, nil), selectedModels: core.NewSignalFunc(a.cx, map[string]bool{}, nil), transfer: core.NewSignal(a.cx, ""),
 		}
 	}
 	return a.providerManager
@@ -75,7 +75,7 @@ func (a *app) loadProviderSection(id, tab string, model *modelConfig) {
 	h.createChoice.Set("")
 	h.presetQuery.Set("")
 	h.presetLimit.Set(30)
-	h.modelAdvancedOpen.Set(false)
+	h.modelAdvanced = nil
 	h.selectedModels.Set(map[string]bool{})
 	h.testBusy.Set(false)
 	a.providerFetchBusy.Set(false)
@@ -160,7 +160,7 @@ func (a *app) dismissProviderManager() {
 	h.embedded.Set(false)
 	a.providerKeySig.Set("")
 	h.usage = nil
-	h.modelAdvancedOpen.Set(false)
+	h.modelAdvanced = nil
 }
 
 // Navigation must not replace connection, model or usage drafts silently.
@@ -295,6 +295,7 @@ func (a *app) resetModelForm() {
 	a.modelCompatRev.Update(func(n int) int { return n + 1 })
 	if a.providerManager != nil {
 		a.providerManager.modelDirty.Set(false)
+		a.providerManager.modelAdvanced = nil
 		a.providerManager.modelReasoningEdited = false
 		a.providerManager.modelImagesEdited = false
 	}
@@ -320,6 +321,7 @@ func (a *app) editProviderModel(m modelConfig) {
 	a.modelCompatRev.Update(func(n int) int { return n + 1 })
 	h := a.providerManagerState()
 	h.modelDirty.Set(false)
+	a.loadProviderModelAdvanced(m.ID)
 	h.modelForm.Set(true)
 }
 
@@ -410,18 +412,40 @@ func (a *app) saveProviderModel() {
 	for k, v := range a.modelCompat {
 		m.Compat[k] = v
 	}
+	advanced, valid := a.providerModelAdvancedDraft()
+	if !valid {
+		return
+	}
+	f := h.modelAdvanced
+	thinking := ""
+	if advanced != nil {
+		thinking = f.thinking.GetUntracked()
+	}
 	provider, editing := a.providerID.GetUntracked(), a.providerModelEditing.GetUntracked()
+	thinkingEditing := editing
+	if f != nil {
+		thinkingEditing = f.id
+	}
 	m.reasoningSet, m.imagesSet = h.modelReasoningEdited, h.modelImagesEdited
 	h.busy.Set(true)
 	h.problem.Set("")
+	if f != nil {
+		f.problem.Set("")
+	}
 	go func() {
 		if editing == "" {
 			m = completeModelCapabilities(provider, m, readCatalogProviders())
 		}
-		err := writeProviderModel(provider, editing, m)
+		err := writeProviderModelWithAdvanced(provider, editing, m, advanced)
+		modelSaved := err == nil
 		var referenceErr error
-		if err == nil && editing != "" && editing != m.ID {
-			referenceErr = migrateModelThinkingReferences(provider, editing, m.ID)
+		if err == nil && thinkingEditing != "" && thinkingEditing != m.ID {
+			referenceErr = migrateModelThinkingReferences(provider, thinkingEditing, m.ID)
+		}
+		if err == nil && advanced != nil {
+			if e := saveModelThinkingDefault(provider, m.ID, thinking); e != nil {
+				err = errors.New(apptext.T("模型高级配置已保存，但默认思考档位保存失败：%s", e.Error()))
+			}
 		}
 		cfg, _, _, readErr := readProviderConnection(provider)
 		a.cx.Post(func() {
@@ -429,15 +453,20 @@ func (a *app) saveProviderModel() {
 			if a.providerID.GetUntracked() != provider {
 				return
 			}
-			if err != nil {
-				h.problem.Set(err.Error())
-				return
-			}
-			if editing != "" && editing != m.ID {
+			if modelSaved && editing != "" && editing != m.ID {
 				a.migrateProviderPreferences(provider, editing, provider, m.ID)
+				a.providerModelEditing.Set(m.ID)
 			}
-			if readErr == nil {
+			if modelSaved && readErr == nil {
 				a.providerModels = cfg.Models
+			}
+			if err != nil {
+				if f != nil {
+					f.problem.Set(err.Error())
+				} else {
+					h.problem.Set(err.Error())
+				}
+				return
 			}
 			a.providerModelsRev.Update(func(n int) int { return n + 1 })
 			a.resetModelForm()

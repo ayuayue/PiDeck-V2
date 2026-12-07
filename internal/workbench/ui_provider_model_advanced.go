@@ -4,7 +4,6 @@ package workbench
 
 import (
 	"encoding/json"
-	"errors"
 	"example.com/pideck/internal/apptext"
 	"example.com/pideck/internal/viewkit"
 	"github.com/nsgo-dev/nsgo/core"
@@ -29,13 +28,11 @@ type providerModelTier struct {
 
 var managedThinkingLevels = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 
-func (a *app) openProviderModelAdvanced(id string) {
+func (a *app) loadProviderModelAdvanced(id string) {
 	h := a.providerManagerState()
 	provider, seq := a.providerID.GetUntracked(), h.loadSeq
 	f := &providerModelAdvancedForm{id: id, agent: core.NewSignal(a.cx, ""), thinking: core.NewSignal(a.cx, ""), problem: core.NewSignal(a.cx, ""), loading: core.NewSignal(a.cx, true), dirty: core.NewSignal(a.cx, false), rev: core.NewSignal(a.cx, 0)}
 	h.modelAdvanced = f
-	h.modelAdvancedOpen.Set(true)
-	h.modelDirty.Set(false)
 	go func() {
 		cfg, err := readModelAdvanced(provider, id)
 		thinking, thinkErr := readModelThinkingDefault(provider, id)
@@ -184,21 +181,17 @@ func thinkingLevelOptions(current string) []ui.Option[string] {
 	}
 	return out
 }
-func (a *app) cancelProviderModelAdvanced() {
-	h := a.providerManagerState()
-	close := func() { h.modelAdvancedOpen.Set(false); h.modelDirty.Set(false) }
-	if h.modelDirty.GetUntracked() {
-		a.askConfirmPrimary(apptext.T("放弃模型更改？"), apptext.T("当前模型尚未保存。"), apptext.T("放弃更改"), close)
-	} else {
-		close()
-	}
-}
-
-func (a *app) saveProviderModelAdvanced() {
+func (a *app) providerModelAdvancedDraft() (*modelAdvancedConfig, bool) {
 	h := a.providerManagerState()
 	f := h.modelAdvanced
-	if f == nil || !f.loaded || f.loading.GetUntracked() || h.busy.GetUntracked() {
-		return
+	if f == nil {
+		return nil, true
+	}
+	if !f.loaded || f.loading.GetUntracked() {
+		return nil, false
+	}
+	if !f.dirty.GetUntracked() {
+		return nil, true
 	}
 	cfg := f.cfg
 	cfg.UserAgent = strings.TrimSpace(f.agent.GetUntracked())
@@ -213,7 +206,7 @@ func (a *app) saveProviderModelAdvanced() {
 			if value == "" {
 				if k == "inputTokensAbove" {
 					f.problem.Set(apptext.T("请填写每个价格档位的输入 tokens 阈值。"))
-					return
+					return nil, false
 				}
 				delete(tier, k)
 				continue
@@ -221,37 +214,13 @@ func (a *app) saveProviderModelAdvanced() {
 			v, err := strconv.ParseFloat(value, 64)
 			if err != nil {
 				f.problem.Set(apptext.T("价格与阈值必须是有效数字。"))
-				return
+				return nil, false
 			}
 			tier[k] = v
 		}
 		cfg.Tiers = append(cfg.Tiers, tier)
 	}
-	provider, seq, thinking := a.providerID.GetUntracked(), h.loadSeq, f.thinking.GetUntracked()
-	h.busy.Set(true)
-	f.problem.Set("")
-	go func() {
-		err := writeModelAdvanced(provider, f.id, cfg)
-		if err == nil {
-			if e := saveModelThinkingDefault(provider, f.id, thinking); e != nil {
-				err = errors.New(apptext.T("模型高级配置已保存，但默认思考档位保存失败：%s", e.Error()))
-			}
-		}
-		a.cx.Post(func() {
-			if seq != h.loadSeq {
-				return
-			}
-			h.busy.Set(false)
-			if err != nil {
-				f.problem.Set(err.Error())
-				return
-			}
-			h.modelDirty.Set(false)
-			h.modelAdvancedOpen.Set(false)
-			a.refreshProviders()
-			a.toast(ui.ToastSuccess, "模型高级设置已保存", f.id)
-		})
-	}()
+	return &cfg, true
 }
 func (a *app) resetManagedModel(id string) {
 	provider := a.providerID.GetUntracked()

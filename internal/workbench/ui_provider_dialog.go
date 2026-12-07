@@ -65,7 +65,7 @@ func (a *app) providerManagerContent(cx *core.Scope) core.Node {
 	}
 	scroll := core.Scroll{TestID: "provider-scroll", Style: ui.FillRest.Merge(core.Style{MinHeight: core.Pt(0), MinWidth: core.Pt(0)}), Children: []core.Node{core.View{Style: core.Style{Gap: viewkit.PanelGap, MinWidth: core.Pt(0), Padding: core.Edges{Top: 4, Right: viewkit.PanelInset, Bottom: viewkit.PanelInset}}, Children: []core.Node{content}}}}
 	// Keep the list's offset separate from the shorter editor forms.
-	if !h.loading.Get() && h.tab.Get() == "models" && !h.modelForm.Get() && !h.modelAdvancedOpen.Get() {
+	if !h.loading.Get() && h.tab.Get() == "models" && !h.modelForm.Get() {
 		scroll = a.scrollStashFor("providerModels:list").Bind(cx, scroll)
 	}
 	tabs := []ui.Option[string]{
@@ -84,16 +84,16 @@ func (a *app) providerManagerContent(cx *core.Scope) core.Node {
 		a.providerManagerActions(cx),
 		core.View{Style: core.Style{Gap: 4, MinWidth: core.Pt(0)}, Children: []core.Node{
 			core.Text{ContentFunc: a.providerID.Get, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelTitleSize, FontWeight: ui.Semibold, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
-			core.Show{When: func() bool { return !h.modelForm.Get() && !h.modelAdvancedOpen.Get() }, Then: func(*core.Scope) core.Node {
+			core.Show{When: func() bool { return !h.modelForm.Get() }, Then: func(*core.Scope) core.Node {
 				return core.Text{ContentFunc: func() string { return providerLabel(a.providerAPI.Get()) + endpointHostSuffix(a.providerBase.Get()) }, MaxLines: 1, EllipsizeMode: core.EllipsizeMiddle, Style: core.Style{FontSize: viewkit.PanelCaptionSize, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Muted)}
 			}},
 		}},
 		ui.Tabs[string]{Variant: ui.TabsSegmented, Equal: true, Size: ui.SizeSmall, Label: apptext.T("供应商管理"), TestID: "provider-tabs", Value: h.tab.Get, OnChange: a.selectProviderTab, Options: tabs},
 	}
-	if h.tab.Get() == "models" && !h.loading.Get() && h.configured && !h.modelForm.Get() && !h.modelAdvancedOpen.Get() {
+	if h.tab.Get() == "models" && !h.loading.Get() && h.configured && !h.modelForm.Get() {
 		children = append(children, a.providerModelListActions(cx))
 	}
-	if h.tab.Get() == "models" && (h.modelForm.Get() || h.modelAdvancedOpen.Get()) {
+	if h.tab.Get() == "models" && h.modelForm.Get() {
 		children = append(children, a.providerModelEditorHeader(cx))
 	}
 	children = append(children, scroll, core.Show{When: func() bool { return h.problem.Get() != "" }, Then: func(cx *core.Scope) core.Node {
@@ -126,10 +126,6 @@ func (a *app) providerModelEditorHeader(cx *core.Scope) core.Node {
 	backID, onBack := "provider-model-cancel", a.cancelProviderModel
 	if id != "" {
 		title = apptext.T("编辑模型")
-	}
-	if h.modelAdvancedOpen.Get() && h.modelAdvanced != nil {
-		title, id = apptext.T("高级设置"), h.modelAdvanced.id
-		backID, onBack = "provider-model-advanced-cancel", a.cancelProviderModelAdvanced
 	}
 	labels := []core.Node{core.Text{Content: title, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: core.Style{FontSize: viewkit.PanelTextSize, FontWeight: ui.Semibold, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)}}
 	if id != "" {
@@ -250,16 +246,16 @@ func (a *app) providerManagerActions(cx *core.Scope) core.Node {
 	if tab == "connection" {
 		actions = append(actions, viewkit.WrappingButton(ui.Button{Text: apptext.T("保存连接"), Variant: ui.ButtonPrimary, TestID: "provider-save", Disabled: func() bool { return h.loading.Get() || h.busy.Get() }, OnPress: a.saveProvider}))
 	}
-	if tab == "models" && h.modelAdvancedOpen.Get() {
-		actions = append(actions, viewkit.WrappingButton(ui.Button{Text: apptext.T("保存高级设置"), Variant: ui.ButtonPrimary, TestID: "provider-model-advanced-save", Disabled: h.busy.Get, OnPress: a.saveProviderModelAdvanced}))
-	}
-	if tab == "models" && h.modelForm.Get() && !h.modelAdvancedOpen.Get() {
-		actions = append(actions, viewkit.WrappingButton(ui.Button{Text: apptext.T("保存模型"), Variant: ui.ButtonPrimary, TestID: "provider-model-save", Disabled: h.busy.Get, OnPress: a.saveProviderModel}))
+	if tab == "models" && h.modelForm.Get() {
+		actions = append(actions, viewkit.WrappingButton(ui.Button{Text: apptext.T("保存模型"), Variant: ui.ButtonPrimary, TestID: "provider-model-save", Disabled: func() bool {
+			f := h.modelAdvanced
+			return h.busy.Get() || f != nil && (f.loading.Get() || !f.loaded)
+		}, OnPress: a.saveProviderModel}))
 	}
 	if tab == "usage" {
 		actions = append(actions, viewkit.WrappingButton(ui.Button{Text: apptext.T("保存用量配置"), Variant: ui.ButtonPrimary, TestID: "provider-usage-save", Disabled: func() bool { return h.loading.Get() || h.busy.Get() || h.usage == nil }, OnPress: a.saveProviderUsage}))
 	}
-	if tab == "models" && !h.modelForm.Get() && !h.modelAdvancedOpen.Get() {
+	if tab == "models" && !h.modelForm.Get() {
 		actions = append(actions, core.Dynamic(a.providerFetchedAddAction))
 	}
 	return core.View{TestID: "provider-actions", Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0), FlexShrink: core.NoShrink}, Children: actions}

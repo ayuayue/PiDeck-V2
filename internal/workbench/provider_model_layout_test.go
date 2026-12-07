@@ -57,9 +57,9 @@ func TestProviderModelCardsKeepCapabilitiesAndActionsVisible(t *testing.T) {
 					t.Errorf("card did not expose %s: text=%q maxLines=%d", field.id, node.Text, node.MaxLines)
 				}
 			}
-			screen.WaitFor("id:provider-model-advanced-"+token, 5*time.Second)
+			screen.WaitFor("id:provider-model-edit-"+token, 5*time.Second)
 			viewport := screen.Find("id:provider-scroll").WindowFrame()
-			for _, action := range []string{"advanced", "test", "favorite", "default", "more"} {
+			for _, action := range []string{"edit", "test", "favorite", "default", "more"} {
 				frame := screen.Find("id:provider-model-" + action + "-" + token).WindowFrame()
 				if frame.Origin.X < row.Origin.X || frame.Origin.X+frame.Size.Width > row.Origin.X+row.Size.Width+1 || frame.Origin.Y < row.Origin.Y || frame.Origin.Y+frame.Size.Height > row.Origin.Y+row.Size.Height+1 {
 					t.Errorf("%s is outside its model card: frame=%+v row=%+v", action, frame, row)
@@ -69,14 +69,14 @@ func TestProviderModelCardsKeepCapabilitiesAndActionsVisible(t *testing.T) {
 				}
 			}
 			shot(screen, fmt.Sprintf("providers/model-rows-%.0f", width))
-			screen.Press("id:provider-model-advanced-" + token)
+			screen.Press("id:provider-model-edit-" + token)
 			screen.WaitFor("id:provider-model-user-agent", 5*time.Second)
 			onNativeUI(t, screen, a, func() {
 				if got := a.providerManager.modelAdvanced.id; got != token {
 					t.Errorf("advanced settings opened %q; want %q", got, token)
 				}
 			})
-			screen.Press("id:provider-model-advanced-cancel")
+			screen.Press("id:provider-model-cancel")
 			screen.WaitFor("id:provider-model-"+token, 5*time.Second)
 			screen.Press("id:provider-model-" + token)
 			screen.WaitFor("id:provider-model-id", 5*time.Second)

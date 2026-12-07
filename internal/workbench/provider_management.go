@@ -205,6 +205,10 @@ func deleteProviderConfig(id string) error {
 // writeProviderModel is a single-entry mutation; a refreshed list cannot
 // overwrite another model added while the editor was open.
 func writeProviderModel(provider, editing string, m modelConfig) error {
+	return writeProviderModelWithAdvanced(provider, editing, m, nil)
+}
+
+func writeProviderModelWithAdvanced(provider, editing string, m modelConfig, advanced *modelAdvancedConfig) error {
 	if strings.TrimSpace(m.ID) == "" {
 		return errors.New(apptext.T("还差模型 ID"))
 	}
@@ -249,6 +253,9 @@ func writeProviderModel(provider, editing string, m modelConfig) error {
 					delete(overrides, editing)
 				}
 			}
+		}
+		if advanced != nil {
+			return applyModelAdvanced(p, m.ID, *advanced)
 		}
 		return nil
 	})
