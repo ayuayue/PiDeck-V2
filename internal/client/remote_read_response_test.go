@@ -54,6 +54,7 @@ func TestRemoteReadResponseMustFinish(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer client.close()
+				traceRemoteRead(t, client)
 				if mode == "client-deadline" {
 					client.http.Timeout = time.Second
 				}
@@ -76,6 +77,7 @@ func TestRemoteReadResponseMustFinish(t *testing.T) {
 					output = &out
 				}
 				err = client.get(ctx, "/api/state", output)
+				t.Logf("get result err=%v parent=%v headers=%v received=%d", err, ctx.Err(), headersSeen, received.Load())
 				if !headersSeen || received.Load() != 1 {
 					t.Fatalf("response headers=%v requests=%d, want true and 1", headersSeen, received.Load())
 				}
@@ -148,6 +150,7 @@ func TestRemoteReadResponseRetryIsBounded(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer client.close()
+			traceRemoteRead(t, client)
 			client.onToken = func(string) {
 				switch mode {
 				case "cancel":
@@ -157,6 +160,7 @@ func TestRemoteReadResponseRetryIsBounded(t *testing.T) {
 				}
 			}
 			snap, err := client.stateContext(ctx)
+			t.Logf("state result err=%v parent=%v received=%d", err, ctx.Err(), received.Load())
 			var want error
 			wantCount := int32(1)
 			wantHost := ""
