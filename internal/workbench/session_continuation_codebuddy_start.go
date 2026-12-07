@@ -166,6 +166,9 @@ func validateContinuationCodeBuddyStart(ctx context.Context, st *store, lease *c
 	if err := state.check(c.Handoff.Generation); err != nil {
 		return err
 	}
+	if err := plan.checkScope(); err != nil {
+		return err
+	}
 	return st.checkContinuationSource(ctx, source, c.Manifest)
 }
 
