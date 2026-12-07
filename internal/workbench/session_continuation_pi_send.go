@@ -90,11 +90,14 @@ func (run *continuationPiRuntime) send(ctx context.Context, token continuationSw
 		return c, err
 	}
 	if err == nil {
+		err = run.checkReceiptScope()
+	}
+	if err == nil {
 		var entryID string
 		entryID, err = continuationPiNativeReceipt(ctx, run.binding, c.Handoff)
 		if err == nil {
 			var updated continuationSwitch
-			updated, err = st.advanceContinuationSwitch(context.Background(), c.token(), continuationAccepted, entryID)
+			updated, err = st.advanceContinuationSwitchWithCheck(context.Background(), c.token(), continuationAccepted, entryID, run.checkReceiptScope)
 			if updated.Handoff.ID == c.Handoff.ID {
 				c = updated
 			}
@@ -111,6 +114,18 @@ func (run *continuationPiRuntime) send(ctx context.Context, token continuationSw
 		err = errors.Join(err, saveErr)
 	}
 	return c, err
+}
+
+// Receipt publication also calls this under the metadata lock. It must not
+// reenter store or lease; the transcript may already contain the sent request.
+func (run *continuationPiRuntime) checkReceiptScope() error {
+	if err := run.checkNotRetiring(); err != nil {
+		return err
+	}
+	if err := run.plan.checkScope(); err != nil {
+		return err
+	}
+	return run.plan.checkTranscriptPath(run.binding.NativePath)
 }
 
 // Called under the sending claim's metadata lock, so it must not reenter store.
