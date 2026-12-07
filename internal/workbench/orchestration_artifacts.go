@@ -82,7 +82,7 @@ func captureDelegationCandidate(ctx context.Context, dataDir string, task orches
 	if writer == nil {
 		return nil, errors.New("candidate requires complete contained execution exit evidence")
 	}
-	if err := writer.wait(ctx); err != nil {
+	if err := writer.completed(ctx); err != nil {
 		return nil, fmt.Errorf("candidate execution exit is unconfirmed: %w", err)
 	}
 	if err := ctx.Err(); err != nil {

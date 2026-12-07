@@ -629,9 +629,7 @@ func (c *piClient) stopContainment() {
 	if c.containment == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	if c.containment.stop(ctx) == nil {
+	if stopContainedExecution(c.containment) == nil {
 		untrack(c)
 	}
 }

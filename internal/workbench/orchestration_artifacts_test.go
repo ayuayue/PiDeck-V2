@@ -26,8 +26,9 @@ type candidateFixture struct {
 // process regression exercises that boundary with a live detached descendant.
 type candidateExitEvidence struct{ err error }
 
-func (p candidateExitEvidence) prepareStop() error             { return p.err }
-func (p candidateExitEvidence) stop(ctx context.Context) error { return p.wait(ctx) }
+func (p candidateExitEvidence) prepareStop() error                  { return p.err }
+func (p candidateExitEvidence) stop(ctx context.Context) error      { return p.wait(ctx) }
+func (p candidateExitEvidence) completed(ctx context.Context) error { return p.wait(ctx) }
 func (p candidateExitEvidence) wait(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err

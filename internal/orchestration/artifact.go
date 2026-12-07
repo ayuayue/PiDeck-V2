@@ -39,9 +39,9 @@ type Verification struct {
 
 const CandidateCheck = "git_diff_check.v1"
 
-// CandidateStopEvidence identifies the supported full-member exit receipt.
-// Legacy root-only evidence remains readable but cannot authorize new delivery.
-const CandidateStopEvidence = "windows_job_members_exit.v1"
+// CandidateStopEvidence requires complete member exit without forced termination.
+// Older stop-only evidence remains readable but cannot authorize new delivery.
+const CandidateStopEvidence = "windows_job_natural_exit.v1"
 
 func CandidateCheckHash() string {
 	sum := sha256.Sum256([]byte("git -c core.whitespace=trailing-space,space-before-tab diff --no-ext-diff --no-textconv --check inputCommit candidateCommit --"))
@@ -87,7 +87,7 @@ func ValidateArtifact(task Task, artifact *CodeArtifact) error {
 		return errors.New("missing or mismatched candidate artifact provenance")
 	}
 	if artifact.StopEvidence != CandidateStopEvidence {
-		return errors.New("candidate requires supported full-member execution exit evidence")
+		return errors.New("candidate requires supported full-member natural completion evidence")
 	}
 	for _, id := range []string{artifact.InputCommit, artifact.InputTree, artifact.Commit, artifact.OutputTree} {
 		if !GitObjectID(id) {

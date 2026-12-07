@@ -185,9 +185,10 @@ type failedPiContainment struct {
 	err error
 }
 
-func (p failedPiContainment) prepareStop() error         { return p.err }
-func (p failedPiContainment) wait(context.Context) error { return p.err }
-func (p failedPiContainment) stop(context.Context) error { return p.err }
+func (p failedPiContainment) prepareStop() error              { return p.err }
+func (p failedPiContainment) wait(context.Context) error      { return p.err }
+func (p failedPiContainment) completed(context.Context) error { return p.err }
+func (p failedPiContainment) stop(context.Context) error      { return p.err }
 
 func TestPiContainedUnknownStopRetainsOwnership(t *testing.T) {
 	cmd := containedFixture(t, "rpc-empty")

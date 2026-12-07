@@ -160,7 +160,9 @@ func TestContainedProcessWaitDoesNotBlockStop(t *testing.T) {
 	defer cancel()
 	waiting := &containmentWaitContext{Context: ctx, entered: make(chan struct{})}
 	waited := make(chan error, 1)
+	completed := make(chan error, 1)
 	go func() { waited <- process.wait(waiting) }()
+	go func() { completed <- process.completed(ctx) }()
 	<-waiting.entered
 	cleanup, stop := context.WithTimeout(context.Background(), time.Second)
 	defer stop()
@@ -174,6 +176,14 @@ func TestContainedProcessWaitDoesNotBlockStop(t *testing.T) {
 		}
 	case <-cleanup.Done():
 		t.Fatal("passive wait did not observe cancellation's stop receipt")
+	}
+	select {
+	case err := <-completed:
+		if !errors.Is(err, errContainedExecutionInterrupted) {
+			t.Fatalf("cancellation was treated as natural completion: %v", err)
+		}
+	case <-cleanup.Done():
+		t.Fatal("completion wait did not observe cancellation")
 	}
 	_ = cmd.Wait()
 }

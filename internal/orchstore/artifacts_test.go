@@ -175,45 +175,49 @@ func TestWorkflowVersionTwoUpgradePreservesReports(t *testing.T) {
 }
 
 func TestHistoricalRootExitCandidateRemainsReadableWithoutNewAuthorization(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "state.sqlite")
-	s, err := Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if s != nil {
-			_ = s.Close()
-		}
-	})
-	old := orchestration.Task{ID: strings.Repeat("1", 32), Revision: 1, Scope: testScope(), State: orchestration.Completed, Stopped: true, BaseCommit: workflowBase, Hash: "legacy-candidate", CodePaths: []string{"src"}}
-	old.Deadline = old.Scope.Deadline
-	old.Configuration.Requested.RequestID = "legacy-candidate"
-	old.Artifact = &orchestration.CodeArtifact{ID: old.ID, TaskID: old.ID, InputCommit: workflowBase, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), CandidateOnly: true, StopEvidence: "root_process_exit"}
-	if _, _, err := s.Create(ctx, old, 2, 32); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-	s, err = Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Recover(ctx); err != nil {
-		t.Fatal(err)
-	}
-	kept, err := s.Get(ctx, old.Scope.Owner, old.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before, _ := json.Marshal(old)
-	after, _ := json.Marshal(kept)
-	if string(before) != string(after) {
-		t.Fatal("reopening rewrote legacy candidate evidence or terminal state")
-	}
-	if err := orchestration.ValidateArtifact(kept, kept.Artifact); err == nil {
-		t.Fatal("legacy root-only evidence authorized a new candidate delivery")
+	for _, evidence := range []string{"root_process_exit", "windows_job_members_exit.v1"} {
+		t.Run(evidence, func(t *testing.T) {
+			ctx := context.Background()
+			path := filepath.Join(t.TempDir(), "state.sqlite")
+			s, err := Open(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if s != nil {
+					_ = s.Close()
+				}
+			})
+			old := orchestration.Task{ID: strings.Repeat("1", 32), Revision: 1, Scope: testScope(), State: orchestration.Completed, Stopped: true, BaseCommit: workflowBase, Hash: "legacy-candidate", CodePaths: []string{"src"}}
+			old.Deadline = old.Scope.Deadline
+			old.Configuration.Requested.RequestID = "legacy-candidate"
+			old.Artifact = &orchestration.CodeArtifact{ID: old.ID, TaskID: old.ID, InputCommit: workflowBase, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), CandidateOnly: true, StopEvidence: evidence}
+			if _, _, err := s.Create(ctx, old, 2, 32); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			s, err = Open(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Recover(ctx); err != nil {
+				t.Fatal(err)
+			}
+			kept, err := s.Get(ctx, old.Scope.Owner, old.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, _ := json.Marshal(old)
+			after, _ := json.Marshal(kept)
+			if string(before) != string(after) {
+				t.Fatal("reopening rewrote legacy candidate evidence or terminal state")
+			}
+			if err := orchestration.ValidateArtifact(kept, kept.Artifact); err == nil {
+				t.Fatal("legacy stop-only evidence authorized a new candidate delivery")
+			}
+		})
 	}
 }
 

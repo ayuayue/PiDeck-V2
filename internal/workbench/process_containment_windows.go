@@ -19,10 +19,11 @@ import (
 // This contains ordinary descendant processes, not work delegated to external
 // services, and does not sandbox files, network access or other host resources.
 type containedProcess struct {
-	mu      sync.Mutex
-	job     windows.Handle
-	members map[uint32]windows.Handle
-	stopped bool
+	mu          sync.Mutex
+	job         windows.Handle
+	members     map[uint32]windows.Handle
+	stopped     bool
+	interrupted bool // sticky: a stop receipt cannot turn interrupted work into success
 }
 
 // Windows does not expose this accounting record in x/sys/windows.
@@ -160,6 +161,20 @@ func (p *containedProcess) wait(ctx context.Context) error {
 	return p.finish(ctx, false)
 }
 
+// completed requires natural member exit as well as the full stop receipt.
+// Cancellation may unblock a waiter, but must not make it authorize a candidate.
+func (p *containedProcess) completed(ctx context.Context) error {
+	if err := p.wait(ctx); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.interrupted {
+		return errContainedExecutionInterrupted
+	}
+	return nil
+}
+
 // stop pins current members before requesting termination, then waits on their
 // handles. Missing lifetime members prevent a positive stop receipt.
 func (p *containedProcess) stop(ctx context.Context) error {
@@ -181,9 +196,20 @@ func (p *containedProcess) finish(ctx context.Context, terminate bool) error {
 	}
 	captureErr := p.captureMembers()
 	if terminate {
-		if err := windows.TerminateJobObject(p.job, 1); err != nil {
+		var accounting jobAccounting
+		queryErr := windows.QueryInformationJobObject(p.job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil)
+		if queryErr != nil || accounting.ActiveProcesses != 0 {
+			// Record intent before the syscall: an error is not proof that no
+			// work was interrupted. Natural teardown needs only handle waits.
+			p.interrupted = true
+			if err := windows.TerminateJobObject(p.job, 1); err != nil {
+				p.mu.Unlock()
+				return fmt.Errorf("terminate process job: %w", err)
+			}
+		}
+		if queryErr != nil {
 			p.mu.Unlock()
-			return fmt.Errorf("terminate process job: %w", err)
+			return fmt.Errorf("observe process job before termination: %w", queryErr)
 		}
 	}
 	p.mu.Unlock()

@@ -99,8 +99,14 @@ func TestProcessContainmentHelper(t *testing.T) {
 		if err := os.WriteFile(path, []byte("ready"), 0600); err != nil {
 			fail(err)
 		}
-		// Bounded fallback in case the parent test crashes before job assignment.
-		<-time.After(30 * time.Second)
+		if os.Getenv("PINICA_CONTAINMENT_CHILD_RELEASE") == "1" {
+			if err := waitContainmentMarker(path + ".child-release"); err != nil {
+				fail(err)
+			}
+		} else {
+			// Bounded fallback if the parent test crashes before job assignment.
+			<-time.After(30 * time.Second)
+		}
 		os.Exit(0)
 	}
 	if mode == "root-history" {
