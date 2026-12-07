@@ -12,7 +12,7 @@ import (
 	"example.com/pideck/internal/orchestration"
 )
 
-func TestAttemptVersionFourPreservesLegacyEvidence(t *testing.T) {
+func TestAttemptHistoryUpgradePreservesLegacyEvidence(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "state.sqlite")
 	s, err := Open(ctx, path)
@@ -38,6 +38,9 @@ func TestAttemptVersionFourPreservesLegacyEvidence(t *testing.T) {
 		}
 		bodies[task.ID] = raw
 	}
+	if _, err := s.db.Exec("DROP TABLE task_attempts"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.db.Exec("PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +52,7 @@ func TestAttemptVersionFourPreservesLegacyEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 5 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 	for id, before := range bodies {
@@ -65,6 +68,10 @@ func TestAttemptVersionFourPreservesLegacyEvidence(t *testing.T) {
 		task, err := s.Get(ctx, "parent", id)
 		if err != nil || task.Attempt != nil || (id == "queued" && (task.State != orchestration.Unknown || task.Stopped)) {
 			t.Fatalf("legacy execution identity was fabricated or replayed: %+v %v", task, err)
+		}
+		history, err := s.Attempts(ctx, "parent", id, 0, 10)
+		if err != nil || len(history) != 0 {
+			t.Fatalf("legacy task acquired a fabricated attempt: %+v %v", history, err)
 		}
 	}
 }

@@ -147,7 +147,11 @@ func TestWorkflowVersionTwoUpgradePreservesReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	completed := awaitWorkflow(t, e, run.Run.ID)
-	// Version 2 used the same report rows without candidate metadata.
+	// Version 2 used the same report rows without candidate metadata or attempt history.
+	if _, err = s.db.Exec("DROP TABLE task_attempts"); err != nil {
+		closeEngine(t, e)
+		t.Fatal(err)
+	}
 	if _, err = s.db.Exec("PRAGMA user_version=2"); err != nil {
 		closeEngine(t, e)
 		t.Fatal(err)
@@ -159,7 +163,7 @@ func TestWorkflowVersionTwoUpgradePreservesReports(t *testing.T) {
 	}
 	defer s.Close()
 	var version int
-	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
+	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 5 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 	kept, err := s.GetWorkflow(ctx, "parent", run.Run.ID)

@@ -5,6 +5,7 @@ package orchestration
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"time"
 )
 
 // AttemptIdentity binds callbacks to one admitted execution. A task revision is
@@ -34,6 +35,11 @@ func attemptIdentity(t Task) AttemptIdentity {
 func (a AttemptIdentity) Valid() bool {
 	id, err := hex.DecodeString(a.ID)
 	return a.SchemaVersion == "attempt_identity.v1" && err == nil && len(id) == 16 && a.Number > 0 && a.Fence > 0
+}
+
+type AttemptRecord struct {
+	AdmittedAt *time.Time `json:"admittedAt,omitempty"`
+	Task       Task       `json:"task"`
 }
 
 type execution struct {

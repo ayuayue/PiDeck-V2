@@ -136,6 +136,7 @@ type Executor interface {
 type Store interface {
 	Create(context.Context, Task, int, int) (Task, bool, error)
 	Get(context.Context, string, string) (Task, error)
+	Attempts(context.Context, string, string, int64, int) ([]AttemptRecord, error)
 	Save(context.Context, Task) error
 	Recover(context.Context) error
 	Close() error

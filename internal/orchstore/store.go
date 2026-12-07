@@ -44,7 +44,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fail(err)
 	}
-	if version > 4 {
+	if version > 5 {
 		return fail(fmt.Errorf("orchestration store version %d is newer than this app", version))
 	}
 	for _, statement := range []string{
@@ -140,9 +140,16 @@ func (s *Store) Save(ctx context.Context, t orchestration.Task) error {
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	// Revision cannot authorize changing execution identity or terminal history.
 	// Legacy rows without identity remain readable and cannot gain a new one here.
-	result, err := s.db.ExecContext(ctx, `UPDATE tasks SET revision=?,state=?,body=?
+	result, err := tx.ExecContext(ctx, `UPDATE tasks SET revision=?,state=?,body=?
 		WHERE id=? AND owner=? AND revision=? AND state NOT IN ('completed','failed','cancelled','blocked','outcome_unknown')
 		AND COALESCE(json_extract(body,'$.attempt.schemaVersion'),'')=? AND COALESCE(json_extract(body,'$.attempt.id'),'')=?
 		AND COALESCE(json_extract(body,'$.attempt.number'),0)=? AND COALESCE(json_extract(body,'$.attempt.fence'),0)=?`,
@@ -154,7 +161,13 @@ func (s *Store) Save(ctx context.Context, t orchestration.Task) error {
 	if err == nil && n != 1 {
 		err = orchestration.ErrConflict
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if err := saveAttempt(ctx, tx, t, raw); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 func (s *Store) Recover(ctx context.Context) error {
 	s.mu.Lock()
@@ -207,6 +220,9 @@ func (s *Store) Recover(ctx context.Context) error {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=?", t.State, t.Revision, raw, t.ID); err != nil {
+			return err
+		}
+		if err = saveAttempt(ctx, tx, t, raw); err != nil {
 			return err
 		}
 	}

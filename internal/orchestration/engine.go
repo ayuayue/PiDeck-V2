@@ -82,6 +82,9 @@ func (e *Engine) Delegate(ctx context.Context, scope Scope, request Request, pro
 func (e *Engine) Status(ctx context.Context, owner, id string) (Task, error) {
 	return e.store.Get(ctx, owner, id)
 }
+func (e *Engine) Attempts(ctx context.Context, owner, id string, afterNumber int64, limit int) ([]AttemptRecord, error) {
+	return e.store.Attempts(ctx, owner, id, afterNumber, limit)
+}
 func (e *Engine) notify() { close(e.changed); e.changed = make(chan struct{}) }
 func (e *Engine) change(ctx context.Context, t Task) error {
 	t.Revision++

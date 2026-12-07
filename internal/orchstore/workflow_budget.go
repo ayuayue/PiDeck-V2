@@ -64,5 +64,8 @@ func insertTask(ctx context.Context, tx *sql.Tx, task orchestration.Task) error 
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO tasks(id,owner,grant_id,request_id,hash,revision,state,body) VALUES(?,?,?,?,?,?,?,?)", task.ID, task.Scope.Owner, task.Scope.Grant, task.Configuration.Requested.RequestID, task.Hash, task.Revision, task.State, raw)
-	return err
+	if err != nil {
+		return err
+	}
+	return insertAttempt(ctx, tx, task, raw, task.UpdatedAt)
 }

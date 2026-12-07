@@ -116,6 +116,10 @@ func TestRecoveredTaskIgnoresLateExecutorResult(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(got, recovered) {
 				t.Fatalf("late executor overwrote recovered evidence: got=%+v want=%+v err=%v", got, recovered, err)
 			}
+			history, err := reopened.Attempts(ctx, "parent", task.ID, 0, 10)
+			if err != nil || len(history) != 1 || !reflect.DeepEqual(history[0].Task, recovered) {
+				t.Fatalf("late executor changed recovered attempt history: %+v %v", history, err)
+			}
 		})
 	}
 }

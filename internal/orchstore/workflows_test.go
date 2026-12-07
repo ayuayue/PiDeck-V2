@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -99,6 +100,10 @@ func TestWorkflowParallelReservationsAndFrozenProfiles(t *testing.T) {
 	if err != nil || pending.State != orchestration.Pending || pending.Attempt != nil {
 		t.Fatalf("summary claimed a slot before dependencies: %+v %v", pending, err)
 	}
+	ctx := context.Background()
+	if history, err := e.Attempts(ctx, "parent", pending.ID, 0, 10); err != nil || len(history) != 0 {
+		t.Fatalf("unlaunched dependency has attempt history: %+v %v", history, err)
+	}
 	profiles[0].Selection.Model = "edited"
 	again, err := e.StartWorkflow(context.Background(), testScope(), request, profiles, orchestration.Selection{}, strings.Repeat("a", 40))
 	if err != nil || again.Run.ID != status.Run.ID {
@@ -119,6 +124,10 @@ func TestWorkflowParallelReservationsAndFrozenProfiles(t *testing.T) {
 			t.Fatalf("workflow steps reused or lost execution identity: %+v", task)
 		}
 		identities[task.Attempt.ID] = true
+		history, err := e.Attempts(ctx, "parent", task.ID, 0, 10)
+		if err != nil || len(history) != 1 || !reflect.DeepEqual(history[0].Task, task) || history[0].AdmittedAt == nil {
+			t.Fatalf("workflow step lost its durable attempt snapshot: %+v %v", history, err)
+		}
 	}
 	if _, err = e.WorkflowStatus(context.Background(), "foreign", status.Run.ID); !errors.Is(err, orchestration.ErrNotFound) {
 		t.Fatalf("cross-owner workflow read: %v", err)
@@ -260,6 +269,9 @@ func TestWorkflowMigrationAndRestartNeverReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = legacy.Exec("DROP TABLE workflows"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = legacy.Exec("DROP TABLE task_attempts"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = legacy.Exec("PRAGMA user_version=1"); err != nil {
@@ -466,7 +478,7 @@ func TestWorkflowMigrationRejectsNewerDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.db.Exec("PRAGMA user_version=5"); err != nil {
+	if _, err = s.db.Exec("PRAGMA user_version=6"); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Close(); err != nil {

@@ -21,11 +21,16 @@ func migrateWorkflows(ctx context.Context, db *sql.DB) error {
 	for _, statement := range []string{
 		`CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, owner TEXT NOT NULL, grant_id TEXT NOT NULL, request_id TEXT NOT NULL, revision INTEGER NOT NULL, state TEXT NOT NULL, body BLOB NOT NULL, UNIQUE(owner,grant_id,request_id))`,
 		`CREATE INDEX IF NOT EXISTS workflows_state ON workflows(state)`,
-		"PRAGMA user_version=4",
 	} {
 		if _, err = tx.ExecContext(ctx, statement); err != nil {
 			return err
 		}
+	}
+	if err = migrateAttempts(ctx, tx); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=5"); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -167,6 +172,9 @@ func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxAc
 		err = orchestration.ErrConflict
 	}
 	if err != nil {
+		return task, err
+	}
+	if err = insertAttempt(ctx, tx, task, raw, task.UpdatedAt); err != nil {
 		return task, err
 	}
 	return task, tx.Commit()
