@@ -39,7 +39,7 @@ func TestWorkflowProjectCheckGateAndDurableEvidence(t *testing.T) {
 				}
 				result := orchestration.Result{Stopped: true, Output: "report"}
 				if task.Role == "implement" {
-					result.Artifact = &orchestration.CodeArtifact{ID: task.ID, TaskID: task.ID, InputCommit: task.InputCommit, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), Paths: []string{"src/code.go"}, CandidateOnly: true, StopEvidence: "root_process_exit"}
+					result.Artifact = &orchestration.CodeArtifact{ID: task.ID, TaskID: task.ID, InputCommit: task.InputCommit, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), Paths: []string{"src/code.go"}, CandidateOnly: true, StopEvidence: orchestration.CandidateStopEvidence}
 					return result
 				}
 				a := task.InputArtifact

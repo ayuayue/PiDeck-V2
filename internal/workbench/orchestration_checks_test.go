@@ -59,7 +59,7 @@ func TestRunProjectCheckBindsCandidateAndBoundsExecution(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := newCandidateFixture(t)
 			candidateWrite(t, f.tree, "source.txt", "updated candidate\n")
-			artifact, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base)
+			artifact, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -222,11 +223,21 @@ func TestDelegationMCPRunsConfiguredACPWorker(t *testing.T) {
 		codeRun, err = e.WorkflowStatus(ctx, parent.ID, codeRun.Run.ID)
 		return err != nil || codeRun.Run.State.Terminal()
 	})
+	if runtime.GOOS != "windows" {
+		if err != nil || codeRun.Run.State != orchestration.Failed || len(codeRun.Tasks) != 3 {
+			t.Fatalf("unsupported writer did not fail safely: %+v %v", codeRun, err)
+		}
+		writer := codeRun.Tasks[0]
+		if writer.Artifact != nil || writer.Workspace != "" || writer.SessionID != "" || !writer.Stopped || !strings.Contains(writer.Error, "full-member process exit evidence") {
+			t.Fatalf("unsupported writer started execution or published a candidate: %+v", writer)
+		}
+		return
+	}
 	if err != nil || codeRun.Run.State != orchestration.Completed || len(codeRun.Tasks) != 3 {
 		t.Fatalf("code workflow failed: %+v %v", codeRun, err)
 	}
 	artifact := codeRun.Tasks[0].Artifact
-	if artifact == nil || !artifact.CandidateOnly || artifact.InputCommit != codeRun.Run.BaseCommit {
+	if artifact == nil || !artifact.CandidateOnly || artifact.InputCommit != codeRun.Run.BaseCommit || artifact.StopEvidence != orchestration.CandidateStopEvidence {
 		t.Fatal("implementation lost candidate provenance")
 	}
 	for _, consumer := range codeRun.Tasks[1:] {

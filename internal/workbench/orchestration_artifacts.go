@@ -76,7 +76,18 @@ func (g candidateGit) inTree(ctx context.Context, args ...string) (string, error
 	return g.run(ctx, append(all, args...)...)
 }
 
-func captureDelegationCandidate(ctx context.Context, dataDir string, task orchestration.Task, workspace, base string) (*orchestration.CodeArtifact, error) {
+func captureDelegationCandidate(ctx context.Context, dataDir string, task orchestration.Task, workspace, base string, writer processContainment) (*orchestration.CodeArtifact, error) {
+	// Check at the snapshot boundary, before reading files or creating Git
+	// objects. Root exit and a caller's Stopped flag cannot certify descendants.
+	if writer == nil {
+		return nil, errors.New("candidate requires complete contained execution exit evidence")
+	}
+	if err := writer.wait(ctx); err != nil {
+		return nil, fmt.Errorf("candidate execution exit is unconfirmed: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if delegationTaskID("delegate-"+task.ID) != task.ID || !orchestration.GitObjectID(base) {
 		return nil, errors.New("invalid candidate execution identity")
 	}
@@ -194,7 +205,7 @@ func captureDelegationCandidate(ctx context.Context, dataDir string, task orches
 	if err != nil {
 		return nil, err
 	}
-	artifact := &orchestration.CodeArtifact{ID: task.ID, TaskID: task.ID, InputCommit: base, InputTree: strings.TrimSpace(inputTree), OutputTree: tree, CandidateOnly: true, StopEvidence: "root_process_exit"}
+	artifact := &orchestration.CodeArtifact{ID: task.ID, TaskID: task.ID, InputCommit: base, InputTree: strings.TrimSpace(inputTree), OutputTree: tree, CandidateOnly: true, StopEvidence: orchestration.CandidateStopEvidence}
 	for _, p := range strings.Split(changed, "\x00") {
 		if p != "" {
 			artifact.Paths = append(artifact.Paths, p)

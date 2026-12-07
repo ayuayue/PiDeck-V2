@@ -14,7 +14,7 @@ import (
 )
 
 func TestWorkflowCodeCandidateProvenanceAndVerification(t *testing.T) {
-	for _, scenario := range []string{"valid", "missing_artifact", "wrong_provenance", "wrong_check", "request_changes", "blocking", "invalid_review", "wrong_review_tree", "unknown_review", "review_execution_error"} {
+	for _, scenario := range []string{"valid", "root_only", "missing_artifact", "wrong_provenance", "wrong_check", "request_changes", "blocking", "invalid_review", "wrong_review_tree", "unknown_review", "review_execution_error"} {
 		t.Run(scenario, func(t *testing.T) {
 			s := testStore(t)
 			var calls atomic.Int32
@@ -31,7 +31,10 @@ func TestWorkflowCodeCandidateProvenanceAndVerification(t *testing.T) {
 					if scenario == "missing_artifact" {
 						return result
 					}
-					result.Artifact = &orchestration.CodeArtifact{ID: task.ID, TaskID: task.ID, InputCommit: task.InputCommit, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), Paths: []string{"src/code.go"}, CandidateOnly: true, StopEvidence: "root_process_exit"}
+					result.Artifact = &orchestration.CodeArtifact{ID: task.ID, TaskID: task.ID, InputCommit: task.InputCommit, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), Paths: []string{"src/code.go"}, CandidateOnly: true, StopEvidence: orchestration.CandidateStopEvidence}
+					if scenario == "root_only" {
+						result.Artifact.StopEvidence = "root_process_exit"
+					}
 					if scenario == "wrong_provenance" {
 						result.Artifact.TaskID = "different"
 					}
@@ -97,10 +100,10 @@ func TestWorkflowCodeCandidateProvenanceAndVerification(t *testing.T) {
 				if final.Run.State != orchestration.Failed {
 					t.Fatalf("invalid evidence accepted: %+v", final)
 				}
-				if (scenario == "missing_artifact" || scenario == "wrong_provenance") && calls.Load() != 1 {
+				if (scenario == "missing_artifact" || scenario == "wrong_provenance" || scenario == "root_only") && calls.Load() != 1 {
 					t.Fatal("consumer ran without a candidate")
 				}
-				if scenario != "missing_artifact" && scenario != "wrong_provenance" {
+				if scenario != "missing_artifact" && scenario != "wrong_provenance" && scenario != "root_only" {
 					if summary := final.Tasks[3]; summary.State != orchestration.Completed || len(summary.Reports) != 3 || summary.Reports[1].State != orchestration.Failed || summary.Reports[1].Error == "" {
 						t.Fatalf("summary lost review failure: %+v", summary)
 					}
@@ -168,6 +171,49 @@ func TestWorkflowVersionTwoUpgradePreservesReports(t *testing.T) {
 		if err != nil || kept.Output != "legacy report" || kept.Revision != old.Revision {
 			t.Fatal("migration changed old task report")
 		}
+	}
+}
+
+func TestHistoricalRootExitCandidateRemainsReadableWithoutNewAuthorization(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "state.sqlite")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if s != nil {
+			_ = s.Close()
+		}
+	})
+	old := orchestration.Task{ID: strings.Repeat("1", 32), Revision: 1, Scope: testScope(), State: orchestration.Completed, Stopped: true, BaseCommit: workflowBase, Hash: "legacy-candidate", CodePaths: []string{"src"}}
+	old.Deadline = old.Scope.Deadline
+	old.Configuration.Requested.RequestID = "legacy-candidate"
+	old.Artifact = &orchestration.CodeArtifact{ID: old.ID, TaskID: old.ID, InputCommit: workflowBase, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), CandidateOnly: true, StopEvidence: "root_process_exit"}
+	if _, _, err := s.Create(ctx, old, 2, 32); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := s.Get(ctx, old.Scope.Owner, old.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := json.Marshal(old)
+	after, _ := json.Marshal(kept)
+	if string(before) != string(after) {
+		t.Fatal("reopening rewrote legacy candidate evidence or terminal state")
+	}
+	if err := orchestration.ValidateArtifact(kept, kept.Artifact); err == nil {
+		t.Fatal("legacy root-only evidence authorized a new candidate delivery")
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -45,6 +46,10 @@ type delegationReady struct {
 func (x delegationExecutor) Execute(ctx context.Context, task orchestration.Task, checkpoint func(orchestration.Preparation) error) (result orchestration.Result) {
 	a := x.app
 	result.Stopped = true
+	if task.Role == "implement" && runtime.GOOS != "windows" {
+		result.Error = "code candidates require supported full-member process exit evidence; only Windows containment is currently available"
+		return
+	}
 	worktree, base, err := prepareDelegationWorkspace(ctx, a.dataDir, task)
 	if err != nil {
 		result.Error = err.Error()
@@ -177,7 +182,14 @@ func (x delegationExecutor) Execute(ctx context.Context, task orchestration.Task
 	defer func() {
 		result.Stopped = a.stopDelegationWorker(worker, started)
 		if task.Role == "implement" && result.Stopped && result.Error == "" && ctx.Err() == nil {
-			result.Artifact, err = captureDelegationCandidate(ctx, a.dataDir, task, worktree, base)
+			var execution processContainment
+			switch {
+			case started.pi != nil && started.acp == nil:
+				execution = started.pi.containment
+			case started.acp != nil && started.pi == nil:
+				execution = started.acp.containment
+			}
+			result.Artifact, err = captureDelegationCandidate(ctx, a.dataDir, task, worktree, base, execution)
 			if err != nil {
 				result.Error = "candidate snapshot failed: " + err.Error()
 			}

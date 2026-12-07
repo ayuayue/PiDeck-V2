@@ -18,7 +18,7 @@ func acceptanceTestStatus(t *testing.T) WorkflowStatus {
 		t.Fatal(err)
 	}
 	run.State = Completed
-	a := &CodeArtifact{ID: tasks[0].ID, TaskID: tasks[0].ID, InputCommit: run.BaseCommit, InputTree: strings.Repeat("b", 40), Commit: strings.Repeat("c", 40), OutputTree: strings.Repeat("d", 40), Paths: []string{"src/code.go"}, CandidateOnly: true, StopEvidence: "root_process_exit"}
+	a := &CodeArtifact{ID: tasks[0].ID, TaskID: tasks[0].ID, InputCommit: run.BaseCommit, InputTree: strings.Repeat("b", 40), Commit: strings.Repeat("c", 40), OutputTree: strings.Repeat("d", 40), Paths: []string{"src/code.go"}, CandidateOnly: true, StopEvidence: CandidateStopEvidence}
 	for i := range tasks {
 		task := &tasks[i]
 		task.State, task.Stopped, task.BaseCommit = Completed, true, run.BaseCommit
@@ -54,6 +54,7 @@ func TestAcceptanceRequiresCompleteCandidateBoundEvidence(t *testing.T) {
 		{"task_error", func(s *WorkflowStatus) { s.Tasks[1].Error = "provider failed" }},
 		{"base", func(s *WorkflowStatus) { s.Run.BaseCommit = strings.Repeat("e", 40) }},
 		{"missing_artifact", func(s *WorkflowStatus) { s.Tasks[0].Artifact = nil }},
+		{"root_exit_only", func(s *WorkflowStatus) { s.Tasks[0].Artifact.StopEvidence = "root_process_exit" }},
 		{"verification", func(s *WorkflowStatus) { s.Tasks[1].Verification.Tree = strings.Repeat("e", 40) }},
 		{"historical_review", func(s *WorkflowStatus) { s.Tasks[1].Review = nil }},
 		{"rejection", func(s *WorkflowStatus) { s.Tasks[1].Review.Verdict = "request_changes" }},

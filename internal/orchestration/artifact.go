@@ -10,9 +10,9 @@ import (
 	"strings"
 )
 
-// CodeArtifact is an immutable candidate, not acceptance or proof that escaped
-// descendants stopped. Commit has InputCommit as its one parent; its delta is
-// relative to InputTree, never an ambiguous cumulative patch.
+// CodeArtifact is an immutable candidate, not acceptance or proof that work in
+// external services stopped. Commit has InputCommit as its one parent; its delta
+// is relative to InputTree, never an ambiguous cumulative patch.
 type CodeArtifact struct {
 	ID            string   `json:"id"`
 	TaskID        string   `json:"taskId"`
@@ -38,6 +38,10 @@ type Verification struct {
 }
 
 const CandidateCheck = "git_diff_check.v1"
+
+// CandidateStopEvidence identifies the supported full-member exit receipt.
+// Legacy root-only evidence remains readable but cannot authorize new delivery.
+const CandidateStopEvidence = "windows_job_members_exit.v1"
 
 func CandidateCheckHash() string {
 	sum := sha256.Sum256([]byte("git -c core.whitespace=trailing-space,space-before-tab diff --no-ext-diff --no-textconv --check inputCommit candidateCommit --"))
@@ -79,8 +83,11 @@ func CodePathAllowed(name string, allowed []string) bool {
 	return false
 }
 func ValidateArtifact(task Task, artifact *CodeArtifact) error {
-	if artifact == nil || artifact.ID != task.ID || artifact.TaskID != task.ID || artifact.InputCommit != task.BaseCommit || !artifact.CandidateOnly || artifact.StopEvidence != "root_process_exit" {
+	if artifact == nil || artifact.ID != task.ID || artifact.TaskID != task.ID || artifact.InputCommit != task.BaseCommit || !artifact.CandidateOnly {
 		return errors.New("missing or mismatched candidate artifact provenance")
+	}
+	if artifact.StopEvidence != CandidateStopEvidence {
+		return errors.New("candidate requires supported full-member execution exit evidence")
 	}
 	for _, id := range []string{artifact.InputCommit, artifact.InputTree, artifact.Commit, artifact.OutputTree} {
 		if !GitObjectID(id) {

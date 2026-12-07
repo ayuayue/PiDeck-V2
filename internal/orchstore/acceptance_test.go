@@ -41,7 +41,7 @@ func TestAcceptanceIntentIsDurableUniqueAndNeverReplayed(t *testing.T) {
 		}
 		r := orchestration.Result{Stopped: true, Output: "summary"}
 		if task.Role == "implement" {
-			r.Artifact = &orchestration.CodeArtifact{ID: task.ID, TaskID: task.ID, InputCommit: task.InputCommit, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), Paths: []string{"src/code.go"}, CandidateOnly: true, StopEvidence: "root_process_exit"}
+			r.Artifact = &orchestration.CodeArtifact{ID: task.ID, TaskID: task.ID, InputCommit: task.InputCommit, InputTree: strings.Repeat("a", 40), Commit: strings.Repeat("b", 40), OutputTree: strings.Repeat("c", 40), Paths: []string{"src/code.go"}, CandidateOnly: true, StopEvidence: orchestration.CandidateStopEvidence}
 			return r
 		}
 		a := task.InputArtifact
