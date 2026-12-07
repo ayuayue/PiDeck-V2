@@ -42,6 +42,8 @@ PowerShell 对应先设置 `$env:PIDECK_V2_INSTANCE = "dev"`，再运行 `go too
 
 真实界面自动化使用 `go tool nsgo dev -automation` 配合 `go tool nsgo mcp`，启动方式、数据边界与内置工具见[贡献指南](../CONTRIBUTING.md#driving-the-real-app-optional)。
 
+启动等待页显示当前准备阶段；本地资源安装与已存记录读取并行执行，全部准备完毕后再打开工作台。若开屏等待较久，可在「设置 → 诊断 → 日志」查找「启动耗时」，区分旧版数据准备、配置读取、本地资源、本地记录和界面初始化的耗时；资源与记录并行，不能将各项直接相加。首次复制旧原生数据仍须完成后才能打开存储。
+
 ## Android 与 iOS
 
 Android / iOS 默认显示远程客户端连接页，后端仍运行在电脑上。Android 可选本机环境的构建与设备边界见 [Android 运行环境](ANDROID-RUNTIME.md)。
@@ -180,7 +182,7 @@ macOS 构建从本仓库的 Actions Secrets / Variables 读取以下配置；独
 ### 通道与自动更新
 
 - 稳定版 feed 保留 `https://github.com/ayuayue/PiDeck/releases/download/nsgo-stable/`，Dev 版保留 `https://github.com/ayuayue/PiDeck/releases/download/nsgo-dev/`；各平台读取对应基址下的 `appcast-<目标>.xml`。它们仍指向旧 Releases 供给，不改为源码仓库 `PiDeck-V2`。
-- 稳定版与 Dev 版使用独立应用 ID 和业务数据目录 `pinica` / `pinica-dev`；保留 `dev.nsgo.pideckv2`、既有 `PIDECK_V2_*`、`pideck-v2` URL scheme 及插件 / MCP / 协议标识。首次默认启动复制旧原生目录，保留来源、拒绝合并，失败不打开半份数据；显式 `PIDECK_V2_HOME` 不参与复制。框架基础状态仍可能使用兼容 ID 目录，见[目录边界](BRANDING.md#安装目录与业务数据目录)。
+- 稳定版与 Dev 版使用独立应用 ID `app.pinica` / `app.pinica.dev`，业务数据目录继续使用 `pinica` / `pinica-dev`；既有 `PIDECK_V2_*`、`pideck-v2` URL scheme 及插件 / MCP / 协议标识保留。首次默认启动仍从旧 `dev.nsgo.pideckv2` / `.dev` 原生目录复制，保留来源、拒绝合并，失败不打开半份数据；显式 `PIDECK_V2_HOME` 不参与复制。框架基础状态使用新 ID，旧安装不自动清理，且不要同时打开共享同一业务目录的两个版本，见[目录边界](BRANDING.md#安装目录与业务数据目录)。
 - 现有 Release 使用 `make_latest: false`。下载入口应明确指向上述通道，不能把仓库全局 Latest 当作应用更新源。
 - 更新公钥位于 `nsgo.yaml` 的 `updates.key`（另存 `updates.pub`）；私钥 `updates.key` 不入库。`go tool nsgo keygen updates` 仅用于首次建立更新通道；已有通道必须继续使用与现有公钥配对的私钥。
 - macOS / Windows 由 Sparkle / WinSparkle 安装更新，Linux / Android 由应用下载并验证签名后交给系统安装器。应用入口是「设置 → 关于 → 检查更新」或同名命令。

@@ -9,6 +9,8 @@ import (
 func TestProfileDir(t *testing.T) {
 	base := t.TempDir()
 	for _, tc := range []struct{ old, want string }{
+		{"app.pinica", "pinica"},
+		{"app.pinica.dev", "pinica-dev"},
 		{"dev.nsgo.pideckv2", "pinica"},
 		{"dev.nsgo.pideckv2.dev", "pinica-dev"},
 		{"explicit-profile", "explicit-profile"},
@@ -16,6 +18,21 @@ func TestProfileDir(t *testing.T) {
 	} {
 		if got := ProfileDir(filepath.Join(base, tc.old)); got != filepath.Join(base, tc.want) {
 			t.Errorf("ProfileDir(%q) = %q, want %q", tc.old, got, tc.want)
+		}
+	}
+}
+
+func TestLegacyProfileDir(t *testing.T) {
+	base := t.TempDir()
+	for _, tc := range []struct{ id, legacy string }{
+		{"app.pinica", "dev.nsgo.pideckv2"},
+		{"app.pinica.dev", "dev.nsgo.pideckv2.dev"},
+		{"dev.nsgo.pideckv2", "dev.nsgo.pideckv2"},
+		{"dev.nsgo.pideckv2.dev", "dev.nsgo.pideckv2.dev"},
+		{"explicit-profile", "explicit-profile"},
+	} {
+		if got := LegacyProfileDir(filepath.Join(base, tc.id)); got != filepath.Join(base, tc.legacy) {
+			t.Errorf("LegacyProfileDir(%q) = %q, want %q", tc.id, got, tc.legacy)
 		}
 	}
 }
@@ -35,6 +52,8 @@ func TestDefaultProfileDir(t *testing.T) {
 	}
 	for _, tc := range []struct{ id, name string }{
 		{"", "pinica"},
+		{"app.pinica", "pinica"},
+		{"app.pinica.dev", "pinica-dev"},
 		{"dev.nsgo.pideckv2", "pinica"},
 		{"dev.nsgo.pideckv2.dev", "pinica-dev"},
 	} {

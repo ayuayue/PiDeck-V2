@@ -1,5 +1,5 @@
 name: Pinica
-id: dev.nsgo.pideckv2
+id: app.pinica
 version: 1.0.0
 appearance: light
 url_schemes: [pideck-v2]

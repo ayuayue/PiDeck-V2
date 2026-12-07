@@ -37,7 +37,7 @@ import (
 
 // appID 和 activity 是 adb 启动应用要用的；id 也从 nsgo.yaml 读，这里只是兜底。
 const (
-	fallbackID      = "dev.nsgo.pideckv2"
+	fallbackID      = appinfo.ID
 	activity        = "dev.oneo.nsgo.NsgoActivity"
 	preferredAVD    = "medium_phone"
 	emulatorTimeout = 4 * time.Minute

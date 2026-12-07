@@ -17,16 +17,27 @@ import (
 // screen becomes a crash screen and a crash log instead of a dead app.
 func Root(cx *core.Scope) core.Node {
 	ready := core.NewSignal(cx, (*app)(nil))
-	loadAppStore(cx, appDataDir(cx), func(result *appStoreResult) {
-		ready.Set(newAppWithStore(cx, result))
+	stage := core.NewSignal(cx, "正在读取…")
+	started := cx.Now()
+	loadAppStoreWithProgress(cx, appDataDir(cx), stage.Set, func(result *appStoreResult) {
+		opening := cx.Now()
+		a := newAppWithStore(cx, result)
+		if a.st != nil {
+			t := result.timings
+			a.logEvent("info", "startup", "", "启动耗时：旧版数据 %s · 配置 %s · 本地资源 %s · 本地记录 %s · 界面初始化 %s · 总计 %s（资源与记录并行）",
+				t.migration, t.store, t.resources, t.records, cx.Now().Sub(opening), cx.Now().Sub(started))
+		}
+		ready.Set(a)
 	})
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		a := ready.Get()
 		if a == nil {
 			style := ui.FillRest
 			style.AlignItems, style.JustifyContent = core.AlignCenter, core.JustifyCenter
+			style.Direction, style.Gap = core.Column, 12
+			label := func() string { return apptext.T(stage.Get()) }
 			return core.View{TestID: "app-startup-loading", Style: style,
-				Children: []core.Node{ui.Spinner{Label: apptext.T("正在读取…")}}}
+				Children: []core.Node{ui.Spinner{LabelFunc: label}, core.Text{TestID: "app-startup-stage", ContentFunc: label}}}
 		}
 		return a.rootView()
 	})

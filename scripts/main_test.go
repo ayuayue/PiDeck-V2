@@ -11,8 +11,8 @@ func TestPinicaManifestIdentity(t *testing.T) {
 	if appinfo.Version != "1.0.0" {
 		t.Fatalf("app version = %q, want Pinica's first version 1.0.0", appinfo.Version)
 	}
-	if name != "Pinica" || id != "dev.nsgo.pideckv2" || version != appinfo.Version {
-		t.Fatalf("manifest identity = (%q, %q, %q); expected Pinica 1.0.0 with the existing app ID", name, id, version)
+	if name != "Pinica" || id != appinfo.ID || version != appinfo.Version {
+		t.Fatalf("manifest identity = (%q, %q, %q); expected Pinica 1.0.0 with its independent app ID", name, id, version)
 	}
 }
 

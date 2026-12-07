@@ -17,6 +17,7 @@ import (
 
 	"example.com/pideck/internal/appinfo"
 	"example.com/pideck/internal/apptext"
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
@@ -62,8 +63,8 @@ func TestTelemetryHeartbeat(t *testing.T) {
 		t.Fatalf("properties = %v", got["properties"])
 	}
 	for key, want := range map[string]any{
-		"app":            "pideck-v2",
-		"app_name":       "PiDeck",
+		"app":            "pinica",
+		"app_name":       "Pinica",
 		"app_version":    appinfo.Version,
 		"platform":       "windows",
 		"arch":           "amd64",
@@ -79,7 +80,7 @@ func TestTelemetryHeartbeat(t *testing.T) {
 	if !ok {
 		t.Fatalf("$set = %v", props["$set"])
 	}
-	if set["app"] != "pideck-v2" || set["app_version"] != appinfo.Version {
+	if set["app"] != "pinica" || set["app_name"] != "Pinica" || set["app_version"] != appinfo.Version {
 		t.Fatalf("$set = %v", set)
 	}
 }
@@ -142,13 +143,13 @@ func TestTelemetryInstallID(t *testing.T) {
 
 func TestTelemetryPayloadFixedFields(t *testing.T) {
 	payload := telemetryPayload("key", telemetryMeta{Version: appinfo.Version, Platform: "linux", Arch: "arm64"},
-		map[string]any{"app": "someone-else", "app_version": "9.9.9"}, "id")
+		map[string]any{"app": "someone-else", "app_name": "Old Name", "app_version": "9.9.9"}, "id")
 	props := payload["properties"].(map[string]any)
-	if props["app"] != "pideck-v2" || props["app_version"] != appinfo.Version {
+	if props["app"] != "pinica" || props["app_name"] != "Pinica" || props["app_version"] != appinfo.Version {
 		t.Fatalf("properties = %v", props)
 	}
 	set := props["$set"].(map[string]any)
-	if set["app"] != "pideck-v2" {
+	if set["app"] != "pinica" || set["app_name"] != "Pinica" {
 		t.Fatalf("$set = %v", set)
 	}
 }
@@ -247,7 +248,22 @@ func TestTelemetrySwitch(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("PIDECK_V2_HOME", home)
-	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800))
+	fakeProviders(t)
+	prepared := prepareAppStore(home)
+	if prepared.err != nil {
+		t.Fatal(prepared.err)
+	}
+	var built *app
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		built = newAppWithStore(cx, prepared)
+		return built.view()
+	}, nsgotest.Size(1200, 800))
+	t.Cleanup(func() {
+		built.closeDiag()
+		configWrites.Wait()
+		sessionDraftWrites.Wait()
+	})
+	app.WaitFor("label:设置", 5*time.Second)
 	app.Press("label:设置")
 	app.Press("id:settings-tab-general")
 	app.WaitFor("id:telemetry-enabled", 5*time.Second)

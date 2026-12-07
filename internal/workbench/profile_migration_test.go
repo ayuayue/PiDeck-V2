@@ -5,6 +5,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -154,6 +155,59 @@ func TestProfileStoreRejectsInterruptedMigration(t *testing.T) {
 	}
 	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("migration failure created a fresh profile: %v", err)
+	}
+}
+
+func TestProfileStoreIndependentIdentity(t *testing.T) {
+	t.Setenv("PIDECK_V2_HOME", "")
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", t.TempDir())
+	t.Setenv("PIDECK_V2_PI_CONFIG", t.TempDir())
+	for _, tc := range []struct{ id, legacy, profile string }{
+		{"app.pinica", "dev.nsgo.pideckv2", "pinica"},
+		{"app.pinica.dev", "dev.nsgo.pideckv2.dev", "pinica-dev"},
+	} {
+		for _, existing := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/existing=%t", tc.id, existing), func(t *testing.T) {
+				base := t.TempDir()
+				legacy := filepath.Join(base, tc.legacy)
+				if err := os.Mkdir(legacy, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(legacy, "config.json"), []byte(`{"theme":"dark"}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				destination := filepath.Join(base, tc.profile)
+				if existing {
+					if err := os.Mkdir(destination, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(destination, "config.json"), []byte(`{"theme":"light"}`), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				posts := make(chan func(), 1)
+				cx := core.NewRoot(core.RootOptions{DataDir: filepath.Join(base, tc.id), Post: func(fn func()) { posts <- fn }})
+				defer cx.Dispose()
+				if got := appDataDir(cx); got != destination {
+					t.Fatalf("profile = %q, want %q", got, destination)
+				}
+				var result *appStoreResult
+				loadAppStore(cx, destination, func(r *appStoreResult) { result = r })
+				select {
+				case publish := <-posts:
+					publish()
+				case <-time.After(5 * time.Second):
+					t.Fatal("independent profile did not open in 5s")
+				}
+				wantTheme := "dark"
+				if existing {
+					wantTheme = "light"
+				}
+				if result == nil || result.err != nil || result.store == nil || result.store.config().Theme != wantTheme {
+					t.Fatalf("independent startup = %+v, want theme %s", result, wantTheme)
+				}
+			})
+		}
 	}
 }
 

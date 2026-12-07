@@ -204,7 +204,7 @@ public final class MainActivity extends Activity {
             return;
         }
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(runtime.getConnectionUri())).setPackage("dev.nsgo.pideckv2"));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(runtime.getConnectionUri())).setPackage("app.pinica"));
         } catch (RuntimeException e) {
             status.setText(R.string.pideck_missing);
         }

@@ -2,16 +2,14 @@
 
 package workbench
 
-// Anonymous usage telemetry: the daily heartbeat PiDeck sends, one event
+// Anonymous usage telemetry: Pinica's daily heartbeat, one event
 // a day per install. The event carries the version, the platform, the
 // feature switches and counts of what the app holds. It never carries
 // project paths, project or session names, file names, prompts, provider
 // settings, webhooks or keys.
 //
-// The Electron and NSGo hosts report into one PostHog project so the two can be
-// compared side by side. Every event here names its app in the "app"
-// property ("pideck-v2"), which an insight filters on; PiDeck's own
-// events are the ones without the property.
+// Pinica keeps the existing PostHog project. New events identify the product
+// with app=pinica and app_name=Pinica; historical events keep their old labels.
 
 import (
 	"bytes"
@@ -32,15 +30,13 @@ import (
 )
 
 const (
-	// telemetryEvent is the daily event's name, as PiDeck sends it.
+	// Keep the heartbeat event name for the existing project's reports.
 	telemetryEvent = "app_heartbeat"
-	// telemetryApp is the value of the shared project's "app" property
-	// that marks this app's events; PiDeck's own events carry no app
-	// property, so they are the ones it filters out.
-	telemetryApp     = "pideck-v2"
-	telemetryAppName = "PiDeck"
-	// The defaults point at PiDeck's project and host; POSTHOG_PROJECT_KEY
-	// and POSTHOG_HOST point a build elsewhere.
+	// These labels identify Pinica in the retained project.
+	telemetryApp     = "pinica"
+	telemetryAppName = "Pinica"
+	// Keep the existing project and host; POSTHOG_PROJECT_KEY and
+	// POSTHOG_HOST can override them at runtime.
 	defaultTelemetryProjectKey = "phc_xgJ8gFUMgExZEEPzZ7VRa7698ENcaDRquWZVGYb2dCFK"
 	defaultTelemetryHost       = "https://us.i.posthog.com"
 )
@@ -291,7 +287,7 @@ func telemetryConfig() (key, host string) {
 }
 
 // telemetryEnabled reports the switch; a config from before it existed
-// reads as on, as PiDeck ships it.
+// reads as on, preserving the existing switch behavior.
 func telemetryEnabled(c config) bool {
 	return c.TelemetryEnabled == nil || *c.TelemetryEnabled
 }

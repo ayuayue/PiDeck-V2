@@ -12,7 +12,7 @@ def profile(text: str, version: str) -> str:
         return text
     replacements = {
         "name: Pinica\n": "name: Pinica Dev\n",
-        "id: dev.nsgo.pideckv2\n": "id: dev.nsgo.pideckv2.dev\n",
+        "id: app.pinica\n": "id: app.pinica.dev\n",
         "[pideck-v2]": "[pideck-v2-dev]",
         "/releases/download/nsgo-stable/": "/releases/download/nsgo-dev/",
     }

@@ -6,14 +6,14 @@ import (
 	"runtime"
 )
 
-// ProfileDir separates the product's files from the framework's stable app ID.
+// ProfileDir keeps the product's files in the same location across app IDs.
 // Explicit paths (including test profiles) keep their existing meaning.
 func ProfileDir(frameworkDir string) string {
 	name := ""
 	switch filepath.Base(frameworkDir) {
-	case "dev.nsgo.pideckv2":
+	case ID, "dev.nsgo.pideckv2":
 		name = "pinica"
-	case "dev.nsgo.pideckv2.dev":
+	case ID + ".dev", "dev.nsgo.pideckv2.dev":
 		name = "pinica-dev"
 	default:
 		return frameworkDir
@@ -21,10 +21,23 @@ func ProfileDir(frameworkDir string) string {
 	return filepath.Join(filepath.Dir(frameworkDir), name)
 }
 
+// LegacyProfileDir locates the original native profile for the one-time copy.
+// New framework caches are never treated as business data to migrate.
+func LegacyProfileDir(frameworkDir string) string {
+	switch filepath.Base(frameworkDir) {
+	case ID:
+		return filepath.Join(filepath.Dir(frameworkDir), "dev.nsgo.pideckv2")
+	case ID + ".dev":
+		return filepath.Join(filepath.Dir(frameworkDir), "dev.nsgo.pideckv2.dev")
+	default:
+		return frameworkDir
+	}
+}
+
 // DefaultProfileDir is also available before the desktop graph starts.
 func DefaultProfileDir(appID string) string {
 	if appID == "" {
-		appID = "dev.nsgo.pideckv2"
+		appID = ID
 	}
 	var base string
 	if runtime.GOOS == "linux" {

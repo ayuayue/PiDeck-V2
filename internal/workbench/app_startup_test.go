@@ -139,6 +139,43 @@ func TestRootBuildsAfterStorePreparation(t *testing.T) {
 	}
 }
 
+func TestAppStoreProgressPublishesOnGraph(t *testing.T) {
+	for _, disposed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "live", true: "disposed"}[disposed], func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("PIDECK_V2_HOME", dir)
+			t.Setenv("PIDECK_V2_PI_CONFIG", t.TempDir())
+			h, next := editorIOTestHost(t)
+			var stage string
+			var result *appStoreResult
+			loadAppStoreWithProgress(h.cx, dir, func(value string) { stage = value }, func(value *appStoreResult) { result = value })
+			progress := next()
+			publish := next()
+			if stage != "" || result != nil {
+				t.Fatal("startup progress changed the graph before Post")
+			}
+			if disposed {
+				h.cx.Dispose()
+			}
+			progress()
+			if disposed {
+				publish()
+				if stage != "" || result != nil {
+					t.Fatal("startup progress published into a disposed graph")
+				}
+				return
+			}
+			if stage != "正在准备本地资源与记录…" || result != nil {
+				t.Fatalf("startup stage = %q, result = %v", stage, result)
+			}
+			publish()
+			if result == nil || result.err != nil || result.extensions.localTools == "" {
+				t.Fatalf("startup did not publish fully prepared resources: %+v", result)
+			}
+		})
+	}
+}
+
 func TestAppStoreIgnoresDisposedRoot(t *testing.T) {
 	t.Setenv("PIDECK_V2_PI_CONFIG", t.TempDir())
 	h, next := editorIOTestHost(t)
