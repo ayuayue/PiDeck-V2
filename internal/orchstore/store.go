@@ -44,7 +44,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fail(err)
 	}
-	if version > 3 {
+	if version > 4 {
 		return fail(fmt.Errorf("orchestration store version %d is newer than this app", version))
 	}
 	for _, statement := range []string{
@@ -129,13 +129,24 @@ func (s *Store) Create(ctx context.Context, t orchestration.Task, maxActive, max
 	return t, err == nil, err
 }
 func (s *Store) Save(ctx context.Context, t orchestration.Task) error {
+	identity := orchestration.AttemptIdentity{}
+	if t.Attempt != nil {
+		identity = *t.Attempt
+		if !identity.Valid() {
+			return orchestration.ErrConflict
+		}
+	}
 	raw, err := json.Marshal(t)
 	if err != nil {
 		return err
 	}
-	// Revision alone cannot authorize rewriting a terminal task: a stale
-	// executor may have read the latest recovery revision before returning.
-	result, err := s.db.ExecContext(ctx, "UPDATE tasks SET revision=?,state=?,body=? WHERE id=? AND owner=? AND revision=? AND state NOT IN ('completed','failed','cancelled','blocked','outcome_unknown')", t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1)
+	// Revision cannot authorize changing execution identity or terminal history.
+	// Legacy rows without identity remain readable and cannot gain a new one here.
+	result, err := s.db.ExecContext(ctx, `UPDATE tasks SET revision=?,state=?,body=?
+		WHERE id=? AND owner=? AND revision=? AND state NOT IN ('completed','failed','cancelled','blocked','outcome_unknown')
+		AND COALESCE(json_extract(body,'$.attempt.schemaVersion'),'')=? AND COALESCE(json_extract(body,'$.attempt.id'),'')=?
+		AND COALESCE(json_extract(body,'$.attempt.number'),0)=? AND COALESCE(json_extract(body,'$.attempt.fence'),0)=?`,
+		t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1, identity.SchemaVersion, identity.ID, identity.Number, identity.Fence)
 	if err != nil {
 		return err
 	}

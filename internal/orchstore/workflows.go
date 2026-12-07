@@ -21,7 +21,7 @@ func migrateWorkflows(ctx context.Context, db *sql.DB) error {
 	for _, statement := range []string{
 		`CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, owner TEXT NOT NULL, grant_id TEXT NOT NULL, request_id TEXT NOT NULL, revision INTEGER NOT NULL, state TEXT NOT NULL, body BLOB NOT NULL, UNIQUE(owner,grant_id,request_id))`,
 		`CREATE INDEX IF NOT EXISTS workflows_state ON workflows(state)`,
-		"PRAGMA user_version=3",
+		"PRAGMA user_version=4",
 	} {
 		if _, err = tx.ExecContext(ctx, statement); err != nil {
 			return err
@@ -140,6 +140,9 @@ func (s *Store) CreateWorkflow(ctx context.Context, run orchestration.Workflow, 
 }
 
 func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxActive int) (orchestration.Task, error) {
+	if task.Attempt == nil || !task.Attempt.Valid() {
+		return task, orchestration.ErrConflict
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -155,7 +158,7 @@ func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxAc
 	if err != nil {
 		return task, err
 	}
-	result, err := tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=? AND owner=? AND state=? AND revision=?", task.State, task.Revision, raw, task.ID, task.Scope.Owner, orchestration.Pending, task.Revision-1)
+	result, err := tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=? AND owner=? AND state=? AND revision=? AND json_extract(body,'$.attempt') IS NULL", task.State, task.Revision, raw, task.ID, task.Scope.Owner, orchestration.Pending, task.Revision-1)
 	if err != nil {
 		return task, err
 	}

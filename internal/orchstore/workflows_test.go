@@ -59,6 +59,10 @@ func TestWorkflowParallelReservationsAndFrozenProfiles(t *testing.T) {
 	started := make(chan orchestration.Task, 5)
 	release := make(chan struct{})
 	e, err := orchestration.New(context.Background(), s, testExecutor(func(ctx context.Context, task orchestration.Task, checkpoint func(orchestration.Preparation) error) orchestration.Result {
+		saved, err := s.Get(ctx, task.Scope.Owner, task.ID)
+		if err != nil || task.Attempt == nil || !task.Attempt.Valid() || saved.Attempt == nil || *saved.Attempt != *task.Attempt {
+			return orchestration.Result{Error: "workflow execution identity was not durable before launch", Stopped: true}
+		}
 		if err := checkpoint(workflowPreparation(task)); err != nil {
 			return orchestration.Result{Error: err.Error(), Stopped: true}
 		}
@@ -88,11 +92,11 @@ func TestWorkflowParallelReservationsAndFrozenProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := receiveWorkflowTask(t, started), receiveWorkflowTask(t, started)
-	if a.ID == b.ID || a.InputCommit != workflowBase || b.InputCommit != workflowBase {
+	if a.ID == b.ID || a.InputCommit != workflowBase || b.InputCommit != workflowBase || a.Attempt.ID == b.Attempt.ID {
 		t.Fatal("parallel tasks lost identity or frozen base")
 	}
 	pending, err := e.Status(context.Background(), "parent", status.Run.Nodes[2].TaskID)
-	if err != nil || pending.State != orchestration.Pending {
+	if err != nil || pending.State != orchestration.Pending || pending.Attempt != nil {
 		t.Fatalf("summary claimed a slot before dependencies: %+v %v", pending, err)
 	}
 	profiles[0].Selection.Model = "edited"
@@ -108,6 +112,13 @@ func TestWorkflowParallelReservationsAndFrozenProfiles(t *testing.T) {
 	final := awaitWorkflow(t, e, status.Run.ID)
 	if final.Run.State != orchestration.Completed || len(final.Tasks) != 3 || final.Tasks[2].Configuration.Resolved.Model != "model" {
 		t.Fatalf("wrong final/frozen configuration: %+v", final)
+	}
+	identities := map[string]bool{}
+	for _, task := range final.Tasks {
+		if task.Attempt == nil || !task.Attempt.Valid() || identities[task.Attempt.ID] {
+			t.Fatalf("workflow steps reused or lost execution identity: %+v", task)
+		}
+		identities[task.Attempt.ID] = true
 	}
 	if _, err = e.WorkflowStatus(context.Background(), "foreign", status.Run.ID); !errors.Is(err, orchestration.ErrNotFound) {
 		t.Fatalf("cross-owner workflow read: %v", err)
@@ -390,6 +401,7 @@ func TestWorkflowCrashRecoveryFencesUndispatchedReservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A claimed launch may have executed; dependency reservations cannot have.
+	tasks[0].Attempt = &orchestration.AttemptIdentity{SchemaVersion: "attempt_identity.v1", ID: "0123456789abcdef0123456789abcdef", Number: 1, Fence: 1}
 	if _, err = s.ActivateTask(context.Background(), tasks[0], 4); err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +466,7 @@ func TestWorkflowMigrationRejectsNewerDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.db.Exec("PRAGMA user_version=4"); err != nil {
+	if _, err = s.db.Exec("PRAGMA user_version=5"); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Close(); err != nil {

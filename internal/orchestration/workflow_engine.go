@@ -189,8 +189,8 @@ func (e *Engine) advanceWorkflow(ctx, lifetime context.Context, owner, id string
 				if err := e.change(ctx, task); err != nil {
 					return false, false, err
 				}
-				if cancel := e.running[task.ID]; cancel != nil {
-					cancel()
+				if owned, ok := e.running[task.ID]; ok && owned.attempt == attemptIdentity(task) {
+					owned.cancel()
 				}
 				return true, false, nil
 			}
@@ -235,6 +235,9 @@ func (e *Engine) advanceWorkflow(ctx, lifetime context.Context, owner, id string
 			task.State, task.Stopped, task.Error = Blocked, true, "dependency report context exceeds 128 KiB"
 			return true, false, e.change(ctx, task)
 		}
+		if task.Attempt, err = newAttemptIdentity(); err != nil {
+			return false, false, err
+		}
 		task, err = e.store.(WorkflowStore).ActivateTask(ctx, task, 4)
 		if errors.Is(err, ErrCapacity) {
 			continue
@@ -243,9 +246,9 @@ func (e *Engine) advanceWorkflow(ctx, lifetime context.Context, owner, id string
 			return false, false, err
 		}
 		runctx, cancel := context.WithDeadline(lifetime, task.Deadline)
-		e.running[task.ID] = cancel
+		e.running[task.ID] = execution{attempt: attemptIdentity(task), cancel: cancel}
 		e.wg.Add(1)
-		go e.run(runctx, task)
+		go e.run(runctx, task, attemptIdentity(task))
 		e.notify()
 		return true, false, nil
 	}

@@ -159,7 +159,7 @@ func TestWorkflowVersionTwoUpgradePreservesReports(t *testing.T) {
 	}
 	defer s.Close()
 	var version int
-	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
+	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 	kept, err := s.GetWorkflow(ctx, "parent", run.Run.ID)
