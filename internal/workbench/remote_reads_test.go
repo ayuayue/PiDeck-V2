@@ -22,7 +22,7 @@ import (
 
 // remoteReadsFixture is an app whose UI thread is the test goroutine: a
 // handler runs on its own goroutine and serve runs its posts until it ends.
-func remoteReadsFixture(t *testing.T) (*app, func(func())) {
+func remoteReadsFixture(t testing.TB) (*app, func(func())) {
 	t.Helper()
 	posts := make(chan func(), 16)
 	cx := core.NewRoot(core.RootOptions{CheckCommits: true, Post: func(fn func()) { posts <- fn }})
