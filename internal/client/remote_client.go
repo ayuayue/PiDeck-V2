@@ -117,10 +117,6 @@ func (c *remoteClient) requestContext() context.Context {
 	return context.Background()
 }
 
-func (c *remoteClient) waitRetry() error {
-	return waitRemoteRetry(c.requestContext())
-}
-
 func waitRemoteRetry(ctx context.Context) error {
 	timer := time.NewTimer(retryDelay)
 	defer timer.Stop()
@@ -234,20 +230,20 @@ func (c *remoteClient) post(path string, in, out any) error {
 	return c.postWithin(path, in, out, 20*time.Second)
 }
 
-// postWithin is post with its own deadline: a model call or a generated
-// picture takes longer than a settings change. A request whose tunnel could
-// not be dialed at all is sent once more, since it never left the phone.
+// postWithin gives both attempts and their retry wait one deadline: a model
+// call or a generated picture takes longer than a settings change. A request
+// whose tunnel could not be dialed at all is sent once more within that budget.
 func (c *remoteClient) postWithin(path string, in, out any, limit time.Duration) error {
 	payload, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
-	send := func() (*http.Response, context.CancelFunc, error) {
-		ctx, cancel := context.WithTimeout(c.requestContext(), limit)
+	ctx, cancel := context.WithTimeout(c.requestContext(), limit)
+	defer cancel()
+	send := func() (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(payload))
 		if err != nil {
-			cancel()
-			return nil, nil, err
+			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+c.currentToken())
 		req.Header.Set("Content-Type", "application/json")
@@ -255,24 +251,18 @@ func (c *remoteClient) postWithin(path string, in, out any, limit time.Duration)
 		// a model call or a drawn picture needs the one it asked for.
 		hc := *c.http
 		hc.Timeout = limit
-		resp, err := hc.Do(req)
-		if err != nil {
-			cancel()
-			return nil, nil, err
-		}
-		return resp, cancel, nil
+		return hc.Do(req)
 	}
-	resp, cancel, err := send()
+	resp, err := send()
 	if err != nil && undialed(err) {
-		if err := c.waitRetry(); err != nil {
+		if err := waitRemoteRetry(ctx); err != nil {
 			return err
 		}
-		resp, cancel, err = send()
+		resp, err = send()
 	}
 	if err != nil {
 		return fmt.Errorf("连接失败：%w", err)
 	}
-	defer cancel()
 	defer resp.Body.Close()
 	c.rotate(resp)
 	if resp.StatusCode == http.StatusUnauthorized {
