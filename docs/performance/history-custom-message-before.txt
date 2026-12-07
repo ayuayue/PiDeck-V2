@@ -1,0 +1,153 @@
+=== RUN   TestHistoryCustomMessageProjection
+=== RUN   TestHistoryCustomMessageProjection/legacy/attached=false
+=== RUN   TestHistoryCustomMessageProjection/legacy/attached=true
+=== RUN   TestHistoryCustomMessageProjection/blocks/attached=false
+=== RUN   TestHistoryCustomMessageProjection/blocks/attached=true
+=== RUN   TestHistoryCustomMessageProjection/empty-string/attached=false
+=== RUN   TestHistoryCustomMessageProjection/empty-string/attached=true
+=== RUN   TestHistoryCustomMessageProjection/null/attached=false
+=== RUN   TestHistoryCustomMessageProjection/null/attached=true
+=== RUN   TestHistoryCustomMessageProjection/empty-array/attached=false
+=== RUN   TestHistoryCustomMessageProjection/empty-array/attached=true
+=== RUN   TestHistoryCustomMessageProjection/invalid-array/attached=false
+=== RUN   TestHistoryCustomMessageProjection/invalid-array/attached=true
+=== RUN   TestHistoryCustomMessageProjection/object/attached=false
+=== RUN   TestHistoryCustomMessageProjection/object/attached=true
+=== RUN   TestHistoryCustomMessageProjection/completion/attached=false
+=== RUN   TestHistoryCustomMessageProjection/completion/attached=true
+=== RUN   TestHistoryCustomMessageProjection/failure/attached=false
+=== RUN   TestHistoryCustomMessageProjection/failure/attached=true
+=== RUN   TestHistoryCustomMessageProjection/structured/attached=false
+=== RUN   TestHistoryCustomMessageProjection/structured/attached=true
+--- PASS: TestHistoryCustomMessageProjection (0.01s)
+    --- PASS: TestHistoryCustomMessageProjection/legacy/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/legacy/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/blocks/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/blocks/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-string/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-string/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/null/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/null/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-array/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-array/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/invalid-array/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/invalid-array/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/object/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/object/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/completion/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/completion/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/failure/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/failure/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/structured/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/structured/attached=true (0.00s)
+=== RUN   TestHistoryCustomMessageProjection
+=== RUN   TestHistoryCustomMessageProjection/legacy/attached=false
+=== RUN   TestHistoryCustomMessageProjection/legacy/attached=true
+=== RUN   TestHistoryCustomMessageProjection/blocks/attached=false
+=== RUN   TestHistoryCustomMessageProjection/blocks/attached=true
+=== RUN   TestHistoryCustomMessageProjection/empty-string/attached=false
+=== RUN   TestHistoryCustomMessageProjection/empty-string/attached=true
+=== RUN   TestHistoryCustomMessageProjection/null/attached=false
+=== RUN   TestHistoryCustomMessageProjection/null/attached=true
+=== RUN   TestHistoryCustomMessageProjection/empty-array/attached=false
+=== RUN   TestHistoryCustomMessageProjection/empty-array/attached=true
+=== RUN   TestHistoryCustomMessageProjection/invalid-array/attached=false
+=== RUN   TestHistoryCustomMessageProjection/invalid-array/attached=true
+=== RUN   TestHistoryCustomMessageProjection/object/attached=false
+=== RUN   TestHistoryCustomMessageProjection/object/attached=true
+=== RUN   TestHistoryCustomMessageProjection/completion/attached=false
+=== RUN   TestHistoryCustomMessageProjection/completion/attached=true
+=== RUN   TestHistoryCustomMessageProjection/failure/attached=false
+=== RUN   TestHistoryCustomMessageProjection/failure/attached=true
+=== RUN   TestHistoryCustomMessageProjection/structured/attached=false
+=== RUN   TestHistoryCustomMessageProjection/structured/attached=true
+--- PASS: TestHistoryCustomMessageProjection (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/legacy/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/legacy/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/blocks/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/blocks/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-string/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-string/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/null/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/null/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-array/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-array/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/invalid-array/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/invalid-array/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/object/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/object/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/completion/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/completion/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/failure/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/failure/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/structured/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/structured/attached=true (0.00s)
+=== RUN   TestHistoryCustomMessageProjection
+=== RUN   TestHistoryCustomMessageProjection/legacy/attached=false
+=== RUN   TestHistoryCustomMessageProjection/legacy/attached=true
+=== RUN   TestHistoryCustomMessageProjection/blocks/attached=false
+=== RUN   TestHistoryCustomMessageProjection/blocks/attached=true
+=== RUN   TestHistoryCustomMessageProjection/empty-string/attached=false
+=== RUN   TestHistoryCustomMessageProjection/empty-string/attached=true
+=== RUN   TestHistoryCustomMessageProjection/null/attached=false
+=== RUN   TestHistoryCustomMessageProjection/null/attached=true
+=== RUN   TestHistoryCustomMessageProjection/empty-array/attached=false
+=== RUN   TestHistoryCustomMessageProjection/empty-array/attached=true
+=== RUN   TestHistoryCustomMessageProjection/invalid-array/attached=false
+=== RUN   TestHistoryCustomMessageProjection/invalid-array/attached=true
+=== RUN   TestHistoryCustomMessageProjection/object/attached=false
+=== RUN   TestHistoryCustomMessageProjection/object/attached=true
+=== RUN   TestHistoryCustomMessageProjection/completion/attached=false
+=== RUN   TestHistoryCustomMessageProjection/completion/attached=true
+=== RUN   TestHistoryCustomMessageProjection/failure/attached=false
+=== RUN   TestHistoryCustomMessageProjection/failure/attached=true
+=== RUN   TestHistoryCustomMessageProjection/structured/attached=false
+=== RUN   TestHistoryCustomMessageProjection/structured/attached=true
+--- PASS: TestHistoryCustomMessageProjection (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/legacy/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/legacy/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/blocks/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/blocks/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-string/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-string/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/null/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/null/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-array/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/empty-array/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/invalid-array/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/invalid-array/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/object/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/object/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/completion/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/completion/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/failure/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/failure/attached=true (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/structured/attached=false (0.00s)
+    --- PASS: TestHistoryCustomMessageProjection/structured/attached=true (0.00s)
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkMessageDecodeFile
+BenchmarkMessageDecodeFile/turns=500
+    message_decode_performance_test.go:111: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkMessageDecodeFile/turns=500/project
+BenchmarkMessageDecodeFile/turns=500/project-12 	      22	   4558623 ns/op	 3109198 B/op	   26748 allocs/op
+BenchmarkMessageDecodeFile/turns=500/project-12 	      31	   4481139 ns/op	 3109550 B/op	   26749 allocs/op
+BenchmarkMessageDecodeFile/turns=500/project-12 	      30	   4400603 ns/op	 3109777 B/op	   26749 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      13	   9832431 ns/op	 7409418 B/op	   32210 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      12	   9602225 ns/op	 7408221 B/op	   32185 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      13	   9622477 ns/op	 7408697 B/op	   32212 allocs/op
+BenchmarkMessageDecodeFile/turns=1000
+    message_decode_performance_test.go:111: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkMessageDecodeFile/turns=1000/project
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      15	   9084020 ns/op	 6685132 B/op	   54257 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      13	   9069515 ns/op	 6686928 B/op	   54262 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      14	   8624864 ns/op	 6685065 B/op	   54256 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  18890033 ns/op	15036884 B/op	   65332 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  18794967 ns/op	15033456 B/op	   65319 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  19190167 ns/op	15037086 B/op	   65342 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	1.833s

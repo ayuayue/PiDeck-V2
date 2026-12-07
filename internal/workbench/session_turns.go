@@ -138,15 +138,16 @@ func turnsFromMessages(msgs []piMessage) []turn {
 				cur.Steps = append(cur.Steps, turnStep{ID: fmt.Sprintf("h%d-sum", len(turns)), Note: "上下文摘要", Text: m.Summary})
 			}
 		case "custom":
+			text := m.text()
 			note := m.CustomType
-			if _, state := delegationNotice(m.text()); state != "" {
+			if _, state := delegationNotice(text); state != "" {
 				note = apptext.T("子代理与工作流")
 			}
 			if cur == nil {
 				turns = append(turns, turn{ID: fmt.Sprintf("h%d", len(turns)), Status: chat.Completed, Start: ts, End: ts,
-					Steps: []turnStep{{ID: "custom", Note: note, Text: m.text(), Subagents: piSubagentNotices(m)}}})
+					Steps: []turnStep{{ID: "custom", Note: note, Text: text, Subagents: piSubagentNotices(m)}}})
 			} else {
-				cur.Steps = append(cur.Steps, turnStep{ID: fmt.Sprintf("h%d-custom%d", len(turns), len(cur.Steps)), Note: note, Text: m.text(), Subagents: piSubagentNotices(m)})
+				cur.Steps = append(cur.Steps, turnStep{ID: fmt.Sprintf("h%d-custom%d", len(turns), len(cur.Steps)), Note: note, Text: text, Subagents: piSubagentNotices(m)})
 			}
 		}
 		if cur != nil && ts.After(cur.End) {
