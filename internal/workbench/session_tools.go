@@ -174,22 +174,30 @@ func (a *app) updateTool(s *session, run toolRun) bool {
 			return true
 		}
 	}
-	found := false
-	s.turns.Update(func(ts []turn) []turn {
-		for i := len(ts) - 1; i >= 0 && !found; i-- {
-			for j := len(ts[i].Steps) - 1; j >= 0; j-- {
-				for k := range ts[i].Steps[j].Tools {
-					if ts[i].Steps[j].Tools[k].CallID == run.CallID {
-						ts[i].Steps[j].Tools[k] = mergeRun(ts[i].Steps[j].Tools[k], run)
-						found = true
-						return ts
-					}
+	turns := s.turns.GetUntracked()
+	for i := len(turns) - 1; i >= 0; i-- {
+		for j := len(turns[i].Steps) - 1; j >= 0; j-- {
+			for k := range turns[i].Steps[j].Tools {
+				if turns[i].Steps[j].Tools[k].CallID != run.CallID {
+					continue
 				}
+				edit := func(current *turn) {
+					current.Steps[j].Tools[k] = mergeRun(current.Steps[j].Tools[k], run)
+				}
+				if i == len(turns)-1 {
+					s.turns.UpdateTurn(turns[i].ID, edit)
+				} else {
+					// IDs can repeat: the matched historical index, rather
+					// than a later turn with the same ID, owns this call.
+					s.turns.Update(func(ts []turn) []turn { edit(&ts[i]); return ts })
+				}
+				return true
 			}
 		}
-		return ts
-	})
-	return found
+	}
+	// Preserve the original notification and invalidation on a missing call.
+	s.turns.Update(func(ts []turn) []turn { return ts })
+	return false
 }
 
 // finishPendingTools closes calls that a stopped/settled backend did not
