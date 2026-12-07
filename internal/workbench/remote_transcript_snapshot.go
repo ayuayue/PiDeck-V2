@@ -22,8 +22,14 @@ type remoteTranscriptSnapshot struct {
 
 func snapshotRemoteTranscript(turns []turn, before int) remoteTranscriptSnapshot {
 	start, end := remotePageRange(turns, before)
+	snapshot := snapshotRemoteHistory(turns)
+	snapshot.page = cloneTranscriptTurns(turns[start:end])
+	snapshot.start = start
+	return snapshot
+}
+
+func snapshotRemoteHistory(turns []turn) remoteTranscriptSnapshot {
 	snapshot := remoteTranscriptSnapshot{
-		page: cloneTranscriptTurns(turns[start:end]), start: start,
 		turnCount: len(turns), turnIndices: make(map[string]int),
 	}
 	// Keep only what delegations reads, rather than copying every ordinary

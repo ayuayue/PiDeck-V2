@@ -156,7 +156,7 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 		liveTools = append([]toolRun(nil), s.liveTools.GetUntracked()...)
 		live, liveThinking = s.streamText.GetUntracked(), s.streamThinking.GetUntracked()
 		if loaded {
-			snapshot = snapshotRemoteTranscript(s.turns.GetUntracked(), before)
+			snapshot = s.turns.remoteSnapshot(before)
 		}
 	})
 	if !ok {

@@ -59,7 +59,7 @@ func (a *app) makeSession(m sessionMeta, t target) *session {
 		title:          core.NewSignal(a.cx, m.Title),
 		status:         core.NewSignal(a.cx, statusIdle),
 		phase:          core.NewSignal(a.cx, phaseIdle),
-		turns:          core.NewSignalFunc(a.cx, []turn{}, nil),
+		turns:          newSessionTurns(a.cx, []turn{}),
 		draft:          core.NewSignal(a.cx, ""),
 		draftChange:    core.NewSignal(a.cx, (*viewkit.DraftChange)(nil)),
 		images:         core.NewSignalFunc(a.cx, []remotewire.Image(nil), nil),

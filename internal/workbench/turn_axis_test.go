@@ -87,7 +87,7 @@ func TestAxisHintSummary(t *testing.T) {
 			screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 				a := &app{cx: cx, axisHover: core.NewSignal(cx, -1), axisHintIn: core.NewSignal(cx, false),
 					reduceEffects: core.NewSignal(cx, true)}
-				s := &session{turns: core.NewSignalFunc(cx, []turn{tc.turn, {Prompt: "第二轮"}, {Prompt: "第三轮"}}, nil)}
+				s := &session{turns: newSessionTurns(cx, []turn{tc.turn, {Prompt: "第二轮"}, {Prompt: "第三轮"}})}
 				return core.View{Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)}, Children: []core.Node{a.turnAxis(s)}}
 			}, nsgotest.Size(1280, 860), nsgotest.Idiom(core.IdiomDesktop))
 			screen.Hover("id:axis-tick-0")
@@ -122,7 +122,7 @@ func turnAxisFixture(t *testing.T, count int) *nsgotest.App {
 			turns[i] = turn{ID: id, Prompt: fmt.Sprintf("Question %d", i+1)}
 			tops[id] = float64(i * 100)
 		}
-		s := &session{turns: core.NewSignalFunc(cx, turns, nil), conversation: newChatScroll(cx), tops: tops}
+		s := &session{turns: newSessionTurns(cx, turns), conversation: newChatScroll(cx), tops: tops}
 		return core.View{TestID: "axis-fixture", Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)}, Children: []core.Node{
 			core.Scroll{Ref: s.conversation.Scroll(), TestID: "axis-transcript",
 				Style:    core.Style{Width: core.Pct(100), Height: core.Pct(100)},

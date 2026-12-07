@@ -70,7 +70,7 @@ func TestInputNodeStabilitySearches(t *testing.T) {
 		screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 			a = &app{cx: cx, activeID: core.NewSignal(cx, ""), chatFindOpen: core.NewSignal(cx, true),
 				chatFindText: core.NewSignal(cx, ""), chatSearch: textview.NewSearch(cx)}
-			s = &session{turns: core.NewSignalFunc(cx, []turn{{ID: "first", Prompt: "alpha"}}, nil)}
+			s = &session{turns: newSessionTurns(cx, []turn{{ID: "first", Prompt: "alpha"}})}
 			return core.View{Style: ui.FillRest, Children: []core.Node{a.chatFindBar(s)}}
 		}, nsgotest.Size(1000, 750))
 		checkInputNodeStability(t, screen, "id:chat-find-input", "alpha", func() {

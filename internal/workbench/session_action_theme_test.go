@@ -21,7 +21,7 @@ func TestSessionActionThemeRoles(t *testing.T) {
 			status:     core.NewSignal(cx, statusIdle),
 			readySig:   core.NewSignal(cx, false),
 			runningSig: core.NewSignal(cx, false),
-			turns:      core.NewSignalFunc(cx, []turn(nil), nil),
+			turns:      newSessionTurns(cx, []turn(nil)),
 		}
 		a := &app{cx: cx}
 		return core.View{Children: a.sessionRunMenuItems(func() *session { return s })}

@@ -28,7 +28,7 @@ func acpChoicesUIFixture(t *testing.T, control string) (*nsgotest.App, *app, *se
 			activeWS:   core.NewSignal(cx, ""), activeID: core.NewSignal(cx, ""),
 			workspaces: core.NewSignalFunc[[]*workspace](cx, nil, nil)}
 		s = &session{ID: "choices", backend: "acp", acpPreset: "custom",
-			uiSeq: core.NewSignal(cx, 0), turns: core.NewSignalFunc[[]turn](cx, []turn{{ID: "turn"}}, nil),
+			uiSeq: core.NewSignal(cx, 0), turns: newSessionTurns(cx, []turn{{ID: "turn"}}),
 			backendOpen: core.NewSignal(cx, false), acpModeOpen: core.NewSignal(cx, false),
 			acpModes:   core.NewSignalFunc[[]acpMode](cx, nil, nil),
 			acpOptions: core.NewSignalFunc[[]acpConfigOption](cx, nil, nil),

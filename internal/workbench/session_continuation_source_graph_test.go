@@ -30,7 +30,7 @@ func continuationGraphFixture(t *testing.T) (*app, *session, *nsgotest.App) {
 
 func continuationGraphSession(cx *core.Scope, id string) *session {
 	return &session{ID: id, WS: "workspace", loaded: core.NewSignal(cx, true),
-		runningSig: core.NewSignal(cx, false), turns: core.NewSignalFunc(cx, []turn{}, nil),
+		runningSig: core.NewSignal(cx, false), turns: newSessionTurns(cx, []turn{}),
 		draft: core.NewSignal(cx, "preserve draft"), images: core.NewSignalFunc(cx, []remotewire.Image{{Name: "current", Data: []byte{0, 1, 2}}}, nil),
 		steering: core.NewSignalFunc(cx, []queuedMessage{}, nil), sending: core.NewSignalFunc(cx, []queuedMessage{}, nil),
 		queueBusy: core.NewSignal(cx, false), ask: core.NewSignal[*extensionAsk](cx, nil), askPending: core.NewSignal(cx, 0),

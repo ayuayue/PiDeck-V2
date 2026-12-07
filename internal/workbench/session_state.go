@@ -67,7 +67,7 @@ type session struct {
 	title       *core.Signal[string]
 	status      *core.Signal[sessionStatus]
 	phase       *core.Signal[turnPhase]
-	turns       *core.Signal[[]turn]
+	turns       *sessionTurns
 	draft       *core.Signal[string]
 	draftChange *core.Signal[*viewkit.DraftChange]
 	images      *core.Signal[[]remotewire.Image]

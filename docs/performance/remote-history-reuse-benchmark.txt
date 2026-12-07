@@ -1,0 +1,60 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/rebuild-12         	    3384	     34315 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/rebuild-12         	    3466	     32626 ns/op	   20561 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/rebuild-12         	    4108	     32020 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/unchanged-12       	   13207	      8755 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/unchanged-12       	   10000	     11813 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/unchanged-12       	   10000	     13072 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/invalidated-12     	    2820	     36323 ns/op	   20640 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/invalidated-12     	    3596	     33158 ns/op	   20641 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/snapshot/invalidated-12     	    3174	     41197 ns/op	   20640 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/rebuild-12         	     919	    136789 ns/op	  122081 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/rebuild-12         	     901	    121959 ns/op	  123060 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/rebuild-12         	    1134	    112419 ns/op	  123882 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/unchanged-12       	    1585	     86481 ns/op	  121628 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/unchanged-12       	    1527	     93996 ns/op	  121084 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/unchanged-12       	    1592	     91413 ns/op	  121856 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/invalidated-12     	    1249	    115527 ns/op	  123823 B/op	     124 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/invalidated-12     	    1105	    128516 ns/op	  123778 B/op	     124 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=500/pipeline/invalidated-12     	     944	    116174 ns/op	  123577 B/op	     124 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/rebuild-12        	     525	    280833 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/rebuild-12        	     438	    301691 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/rebuild-12        	     430	    281910 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/unchanged-12      	   22713	      4691 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/unchanged-12      	   26065	      5740 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/unchanged-12      	   26679	      6702 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/invalidated-12    	     273	    426082 ns/op	   20640 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/invalidated-12    	     384	    275821 ns/op	   20640 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/snapshot/invalidated-12    	     523	    265129 ns/op	   20640 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/rebuild-12        	     315	    432139 ns/op	  123049 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/rebuild-12        	     307	    401868 ns/op	  121736 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/rebuild-12        	     327	    393830 ns/op	  121994 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/unchanged-12      	    1296	     91820 ns/op	  119717 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/unchanged-12      	    1424	     87214 ns/op	  119699 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/unchanged-12      	    1479	    106612 ns/op	  119692 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/invalidated-12    	     327	    388535 ns/op	  123721 B/op	     124 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/invalidated-12    	     304	    398758 ns/op	  121465 B/op	     124 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=5000/pipeline/invalidated-12    	     294	    395447 ns/op	  121888 B/op	     124 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/rebuild-12       	      27	   3949356 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/rebuild-12       	      39	   4507823 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/rebuild-12       	      30	   3822840 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/unchanged-12     	   27950	      4015 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/unchanged-12     	   27914	      4003 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/unchanged-12     	   28449	      4011 ns/op	   18512 B/op	      42 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/invalidated-12   	      38	   4664334 ns/op	   20640 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/invalidated-12   	      26	   4877881 ns/op	   20640 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/snapshot/invalidated-12   	      25	   4365248 ns/op	   20640 B/op	      49 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/rebuild-12       	      28	   4744204 ns/op	  120216 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/rebuild-12       	      20	   5422310 ns/op	  139452 B/op	     126 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/rebuild-12       	      19	   5602463 ns/op	  150568 B/op	     127 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/unchanged-12     	    1164	    110943 ns/op	  118439 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/unchanged-12     	    1302	     93245 ns/op	  118516 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/unchanged-12     	    1167	     98694 ns/op	  118634 B/op	     117 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/invalidated-12   	      25	   4173344 ns/op	  151006 B/op	     128 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/invalidated-12   	      26	   4266842 ns/op	  135063 B/op	     126 allocs/op
+BenchmarkRemoteTranscriptRefresh/turns=50000/pipeline/invalidated-12   	      27	   4471937 ns/op	  148722 B/op	     128 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	9.517s
