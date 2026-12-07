@@ -94,15 +94,43 @@ func delegationNotice(text string) (string, string) {
 	return "", ""
 }
 
+func isDelegationTool(run *toolRun) bool {
+	return run.CallID != "" && (run.Action == "子代理" || run.Action == "工作流") &&
+		!(run.Name == "subagent" && run.Subagent != nil && run.Subagent.NotLaunched)
+}
+
 // delegations projects recognized tool calls. A dispatch receipt is only
 // evidence that a task was handed off. A later completion notice settles it.
 func delegations(turns []turn, live []toolRun) []delegation {
+	// Size the large tool records by distinct recognized calls, not history
+	// length or receipt count. Repeated receipts still replace the first slot.
+	byCall := map[string]int{}
+	reserve := func(run *toolRun) {
+		if isDelegationTool(run) {
+			byCall[run.CallID] = -1
+		}
+	}
+	for i := range turns {
+		for j := range turns[i].Steps {
+			tools := turns[i].Steps[j].Tools
+			for k := range tools {
+				reserve(&tools[k])
+			}
+		}
+	}
+	if len(turns) > 0 {
+		for i := range live {
+			reserve(&live[i])
+		}
+	}
 	var entries []delegation
-	byCall, byRun := map[string]int{}, map[string]int{}
+	if len(byCall) > 0 {
+		entries = make([]delegation, 0, len(byCall))
+	}
+	byRun := map[string]int{}
 	pendingNotices := map[string]string{}
 	add := func(run toolRun, turnID string) {
-		if run.CallID == "" || (run.Action != "子代理" && run.Action != "工作流") ||
-			(run.Name == "subagent" && run.Subagent != nil && run.Subagent.NotLaunched) {
+		if !isDelegationTool(&run) {
 			return
 		}
 		d := delegation{toolRun: run, turnID: turnID, sessionFile: run.subagentSession()}
@@ -124,8 +152,8 @@ func delegations(turns []turn, live []toolRun) []delegation {
 		default:
 			d.state = "已完成"
 		}
-		i, found := byCall[run.CallID]
-		if found {
+		i := byCall[run.CallID]
+		if i >= 0 {
 			// A live receipt may outlive its source turn. Keep navigation tied
 			// to the original dispatch, not the latest notification turn.
 			d.turnID = entries[i].turnID
