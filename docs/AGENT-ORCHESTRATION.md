@@ -482,6 +482,8 @@ Go ACP SDK 可作为后续减少协议维护成本的候选，但先按官方 SD
 6. 旧 writer 是否仍存在无法确定：保留其 worktree、锁和资源占用。可以准备新目录，但不能因此启动替代 attempt；必须先完成副作用核对，或由用户在明确看到重复执行风险后另行授权。未知状态不会因目录独立而解除。
 7. 所有恢复决策持久化后，Run 才离开 recovering，开始调度安全步骤。
 
+当前恢复实现仍不自动续跑未结束的工作流：Run 记为 `outcome_unknown`；尚处于 `waiting_dependencies` 的步骤从未取得派发许可，事务内记为 `cancelled` / `processStopped=true`，不占执行名额，也不重新获得执行权。已进入 `queued` 或后续执行阶段的未决步骤保守记为 `outcome_unknown` / `processStopped=false`，继续占用名额。重复启动恢复不改写这些终态回执。
+
 恢复查询只加载有索引的未决 Run / attempt / intent / release 责任及必要证据，以稳定游标分页；释放责任查询独立于 Run 是否终态，不能漏掉已结束 Run 遗留的进程。不为重启扫描全部历史 transcript。退出证据与对应 process incarnation 关联，未释放责任仍存在时不得过期删除；实时进程清单中不见某项，可能是已退出，也可能属于其他宿主，不能单凭 absence 修复为 stopped。release repair 只处理可达的未决状态，事务可回滚、重复执行无额外副作用。[R07]
 
 首版不让后端跨应用退出持续运行。正常退出先关闭派工入口，持久化停止 / 中断意图，有界停止后端与本机进程，落盘最终可确认状态，再关闭数据库；生命周期接线需在 graph / app scope 失效前启动该流程。若 `a.lifetime` 已取消，使用独立、有短 deadline 的 cleanup Context，仅允许停止与落盘，禁止派工；不能用已取消的 Context 写库后假定成功。系统睡眠或异常退出仍按上述流程恢复。

@@ -176,9 +176,17 @@ func (s *Store) Recover(ctx context.Context) error {
 		return err
 	}
 	for _, t := range pending {
-		t.State = orchestration.Unknown
-		t.Stopped = false
-		t.Error = "host restarted with an unresolved execution; prompt was not replayed"
+		if t.State == orchestration.Pending {
+			// Dependency reservations have no launch intent. Cancel them without
+			// replay so they cannot become phantom executions that hold capacity.
+			t.State = orchestration.Cancelled
+			t.Stopped = true
+			t.Error = "host restarted before dispatch; dependency reservation cancelled without execution"
+		} else {
+			t.State = orchestration.Unknown
+			t.Stopped = false
+			t.Error = "host restarted with an unresolved execution; prompt was not replayed"
+		}
 		t.Revision++
 		t.UpdatedAt = time.Now().UTC()
 		raw, err := json.Marshal(t)

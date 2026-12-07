@@ -382,11 +382,15 @@ func TestWorkflowCrashRecoveryFencesUndispatchedReservations(t *testing.T) {
 	scope := testScope()
 	run := orchestration.Workflow{ID: "interrupted", Revision: 1, Scope: scope, RequestID: "interrupted", Hash: "frozen", State: orchestration.Running, CreatedAt: now, UpdatedAt: now, Deadline: scope.Deadline}
 	var tasks []orchestration.Task
-	for _, id := range []string{"first", "summary"} {
+	for _, id := range []string{"first", "second", "third", "summary"} {
 		run.Nodes = append(run.Nodes, orchestration.WorkflowNode{ID: id, TaskID: id})
 		tasks = append(tasks, orchestration.Task{ID: id, Revision: 1, Scope: scope, WorkflowID: run.ID, State: orchestration.Pending, Deadline: scope.Deadline, Configuration: orchestration.Configuration{Requested: orchestration.Request{RequestID: id}}})
 	}
 	if _, _, err = s.CreateWorkflow(context.Background(), run, tasks, 32); err != nil {
+		t.Fatal(err)
+	}
+	// A claimed launch may have executed; dependency reservations cannot have.
+	if _, err = s.ActivateTask(context.Background(), tasks[0], 4); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Close(); err != nil {
@@ -409,9 +413,37 @@ func TestWorkflowCrashRecoveryFencesUndispatchedReservations(t *testing.T) {
 	if err != nil || status.Run.State != orchestration.Unknown || calls.Load() != 0 {
 		t.Fatalf("recovery replayed work: %+v %v", status, err)
 	}
+	for i, task := range status.Tasks {
+		if i == 0 {
+			if task.State != orchestration.Unknown || task.Stopped {
+				t.Fatalf("unresolved launch lost its fence: %+v", task)
+			}
+		} else if task.State != orchestration.Cancelled || !task.Stopped || task.Error == "" {
+			t.Fatalf("undispatched reservation was not safely cancelled: %+v", task)
+		}
+	}
+	if err = s.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	for _, task := range status.Tasks {
-		if task.State != orchestration.Unknown {
-			t.Fatalf("old reservation regained execution authority: %+v", task)
+		again, err := s.Get(context.Background(), scope.Owner, task.ID)
+		if err != nil || again.Revision != task.Revision || again.State != task.State {
+			t.Fatalf("repeated recovery changed a terminal receipt: %+v %v", again, err)
+		}
+	}
+	for i, id := range []string{"new-dispatch", "over-capacity"} {
+		config, err := orchestration.Resolve(scope, testRequest(id), nil, orchestration.Selection{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := orchestration.Task{ID: id, Revision: 1, Scope: scope, Configuration: config, State: orchestration.Queued, Deadline: scope.Deadline}
+		task.Hash = orchestration.RequestHash(scope, config)
+		_, created, err := s.Create(context.Background(), task, 4, 32)
+		if i == 0 && (err != nil || !created) {
+			t.Fatalf("undispatched reservations still consume execution slots: %v", err)
+		}
+		if i == 1 && !errors.Is(err, orchestration.ErrBudget) {
+			t.Fatalf("unresolved launch released its execution slot: %v", err)
 		}
 	}
 }
