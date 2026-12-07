@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -15,13 +16,15 @@ import (
 // A plan freezes the actual child command before its scope is persisted. It
 // never launches, creates a profile directory, or reads credentials.
 type continuationCodexPlan struct {
-	mu        sync.Mutex
-	used      bool
-	command   *exec.Cmd
-	selection continuationBackendSelection
-	home      string
-	settings  codexLaunchSettings
-	hooks     acpHooks
+	mu         sync.Mutex
+	used       bool
+	command    *exec.Cmd
+	selection  continuationBackendSelection
+	home       string
+	settings   codexLaunchSettings
+	hooks      acpHooks
+	executable string
+	args       []string
 }
 
 func planContinuationCodex(cwd, command string, args, env []string, settings codexLaunchSettings, hooks acpHooks) (*continuationCodexPlan, error) {
@@ -66,6 +69,7 @@ func planContinuationCodex(cwd, command string, args, env []string, settings cod
 	// silently launch the prepared handoff in another profile.
 	cmd.Env = append(childEnv, "CODEX_HOME="+home)
 	return &continuationCodexPlan{command: cmd, home: home, settings: settings, hooks: hooks,
+		executable: cmd.Path, args: slices.Clone(cmd.Args),
 		selection: continuationBackendSelection{Driver: codexNativeID, Profile: continuationCodexProfile(home), Cwd: cwd}}, nil
 }
 
@@ -110,6 +114,9 @@ func continuationScopePath(path string) (string, error) {
 }
 
 func (plan *continuationCodexPlan) checkScope() error {
+	if plan.command.Path != plan.executable || !slices.Equal(plan.command.Args, plan.args) {
+		return errors.New("prepared Codex command changed")
+	}
 	cwd, err := continuationScopePath(plan.command.Dir)
 	if err != nil || !samePath(cwd, plan.selection.Cwd) {
 		return errors.New("prepared Codex workspace changed")
