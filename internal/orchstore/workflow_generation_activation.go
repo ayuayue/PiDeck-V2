@@ -113,7 +113,20 @@ func activateWorkflowGeneration(ctx context.Context, tx *sql.Tx, task orchestrat
 		}
 		proposal.InputArtifact, proposal.InputCommit = writer.Artifact, writer.Artifact.Commit
 	}
-	if !reflect.DeepEqual(task, proposal) || len(orchestration.ExecutionPrompt(task)) > 128<<10 {
+	if !reflect.DeepEqual(task, proposal) {
+		return task, orchestration.ErrConflict
+	}
+	if task.Role == "implement" {
+		// Derive repair input only after rejecting caller-supplied reports.
+		// Keep staged projections compatible with records saved before this input
+		// existed, and persist it with the new attempt rather than old history.
+		report, err := workflowRepairReport(record)
+		if err != nil {
+			return task, err
+		}
+		task.Reports = []orchestration.TaskReport{report}
+	}
+	if len(orchestration.ExecutionPrompt(task)) > 128<<10 {
 		return task, orchestration.ErrConflict
 	}
 	identity := *task.Attempt

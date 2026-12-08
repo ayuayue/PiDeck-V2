@@ -104,6 +104,9 @@ func TestEngineWorkflowResumeWakesPausedSchedulerExactlyOnce(t *testing.T) {
 	}
 	callers.Wait()
 	writer := receiveWorkflowTask(t, started)
+	if len(writer.Reports) != 1 || writer.Reports[0].TaskID != old[1].ID || !strings.Contains(orchestration.ExecutionPrompt(writer), "complete failure evidence") {
+		t.Fatal("repair writer did not receive the admitted failure evidence")
+	}
 	if writer.Generation != 1 || writer.Role != "implement" || writer.Attempt.Number != 2 || writer.Attempt.Fence != 2 || writer.Attempt.ID == old[0].Attempt.ID {
 		t.Fatalf("invalid new writer: %+v", writer)
 	}
