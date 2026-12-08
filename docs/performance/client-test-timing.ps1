@@ -1,13 +1,51 @@
 #requires -Version 7.0
 param(
     [ValidateRange(1, 5)][int]$Samples = 3,
-    [Parameter(Mandatory)][string]$OutputPath
+    [Parameter(Mandatory)][string]$OutputPath,
+    [switch]$CollectResources
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $outputFile = [IO.Path]::GetFullPath($OutputPath)
 if (Test-Path -LiteralPath $outputFile) { throw "Output already exists: $outputFile" }
+if ($CollectResources) {
+    if (-not $IsWindows) { throw 'Resource collection currently requires Windows' }
+    if ($null -eq ('Pinica.ClientTimingResources' -as [type])) {
+        # Retained process handles expose lifetime peaks even after a short child exits.
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Pinica {
+    public static class ClientTimingResources {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MemoryCounters {
+            public uint Size, PageFaultCount;
+            public UIntPtr PeakWorkingSetSize, WorkingSetSize;
+            public UIntPtr QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage;
+            public UIntPtr QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage;
+            public UIntPtr PagefileUsage, PeakPagefileUsage;
+        }
+
+        [DllImport("psapi.dll", SetLastError = true)]
+        private static extern bool GetProcessMemoryInfo(
+            SafeProcessHandle process, out MemoryCounters counters, uint size);
+
+        public static ulong PeakWorkingSetBytes(SafeProcessHandle process) {
+            MemoryCounters counters;
+            if (!GetProcessMemoryInfo(process, out counters,
+                (uint)Marshal.SizeOf<MemoryCounters>()))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            return counters.PeakWorkingSetSize.ToUInt64();
+        }
+    }
+}
+'@
+    }
+}
 $go = (Get-Command go -CommandType Application).Source
 $names = @(
     'TestRemoteReadRetrySharesDeadline',
@@ -36,6 +74,7 @@ function Invoke-TimedProcess([string]$File, [string[]]$Arguments, [int]$TimeoutM
     $watch = [Diagnostics.Stopwatch]::StartNew()
     try {
         [void]$process.Start()
+        if ($CollectResources) { $ownedHandle = $process.SafeHandle }
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         $timedOut = -not $process.WaitForExit($TimeoutMs)
@@ -47,11 +86,23 @@ function Invoke-TimedProcess([string]$File, [string[]]$Arguments, [int]$TimeoutM
         $outText = $stdout.GetAwaiter().GetResult()
         $errText = $stderr.GetAwaiter().GetResult()
         $watch.Stop()
+        $resources = $null
+        if ($CollectResources) {
+            # Query only the process we started; these counters exclude descendants.
+            $resources = [ordered]@{
+                scope = 'Started process only; descendants excluded'
+                cpuMs = $process.TotalProcessorTime.TotalMilliseconds
+                userCpuMs = $process.UserProcessorTime.TotalMilliseconds
+                kernelCpuMs = $process.PrivilegedProcessorTime.TotalMilliseconds
+                peakWorkingSetBytes = [Pinica.ClientTimingResources]::PeakWorkingSetBytes($ownedHandle)
+            }
+        }
         return [pscustomobject]@{
             arguments = $Arguments
             elapsedMs = $watch.Elapsed.TotalMilliseconds
             exitCode = $process.ExitCode
             timedOut = $timedOut
+            resources = $resources
             stdout = $outText
             stderr = $errText
         }
@@ -71,6 +122,7 @@ $result = [ordered]@{
     gomaxprocs = $env:GOMAXPROCS
     gogc = $env:GOGC
     cachePolicy = 'Existing Go build cache retained; direct test binary with -test.count=1; no result cache'
+    resourcePolicy = $(if ($CollectResources) { 'Windows lifetime CPU and peak working set for each started process; descendants and companion software excluded; collection outside wall-time phases except handle retention' } else { 'Disabled' })
     testNames = $names
     testPattern = $pattern
     samples = @()
