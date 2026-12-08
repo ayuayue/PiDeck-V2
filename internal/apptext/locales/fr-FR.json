@@ -1,4 +1,10 @@
 {
+  "任务依赖图": "Dépendances des tâches",
+  "缩小": "Réduire",
+  "放大": "Agrandir",
+  "适应视图": "Ajuster la vue",
+  "查看步骤详情": "Voir les détails de l’étape",
+  "检查 %s": "Vérification %s",
   "恢复修复执行": "Reprendre la réparation",
   "恢复后将启动修复代次；项目检查仍需重新批准。": "La reprise lance la génération de réparation. Les vérifications du projet nécessitent une nouvelle approbation.",
   "修复预检": "Vérifier la réparation",

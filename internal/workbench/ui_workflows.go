@@ -138,6 +138,9 @@ func (a *app) workflowHistory(cx *core.Scope, project func() string, history *co
 						}
 						return a.workflowDetails(cx, ref, status)
 					}),
+					core.Show{When: func() bool { return current.Get().Run.ID == ref.id }, Then: func(cx *core.Scope) core.Node {
+						return a.workflowTaskGraph(cx, current.Get)
+					}},
 				}}
 			}),
 			core.Dynamic(func(*core.Scope) core.Node {
@@ -198,11 +201,6 @@ func (a *app) workflowDetails(cx *core.Scope, ref workflowRef, status orchestrat
 	}
 	if run.Error != "" {
 		rows = append(rows, workflowDetailText(run.Error, colors.Danger))
-	}
-	for i, node := range run.Nodes {
-		if i < len(status.Tasks) {
-			rows = append(rows, a.workflowStep(cx, node, status.Tasks[i]))
-		}
 	}
 	return core.View{TestID: "workflow-run-detail", Style: core.Style{Gap: 8, MinWidth: core.Pt(0)}, Children: rows}
 }
@@ -279,6 +277,9 @@ func workflowStepLabel(id string) string {
 	case "summary":
 		return apptext.T("汇总")
 	default:
+		if strings.HasPrefix(id, "verify-") {
+			return apptext.T("检查 %s", strings.TrimPrefix(id, "verify-"))
+		}
 		return apptext.T("评审 %s", strings.TrimPrefix(id, "review-"))
 	}
 }

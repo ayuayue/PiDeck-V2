@@ -1,4 +1,10 @@
 {
+  "任务依赖图": "Task dependencies",
+  "缩小": "Zoom out",
+  "放大": "Zoom in",
+  "适应视图": "Fit view",
+  "查看步骤详情": "View step details",
+  "检查 %s": "Check %s",
   "恢复修复执行": "Resume repair execution",
   "恢复后将启动修复代次；项目检查仍需重新批准。": "Resuming starts the repair generation. Project checks still require fresh approval.",
   "修复预检": "Repair preflight",
