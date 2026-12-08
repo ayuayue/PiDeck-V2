@@ -1,0 +1,158 @@
+=== RUN   TestRemoteCompactCommand
+=== RUN   TestRemoteCompactCommand/plain
+=== RUN   TestRemoteCompactCommand/instructions
+=== RUN   TestRemoteCompactCommand/unicode_whitespace
+=== RUN   TestRemoteCompactCommand/image_mode
+--- PASS: TestRemoteCompactCommand (0.03s)
+    --- PASS: TestRemoteCompactCommand/plain (0.01s)
+    --- PASS: TestRemoteCompactCommand/instructions (0.01s)
+    --- PASS: TestRemoteCompactCommand/unicode_whitespace (0.01s)
+    --- PASS: TestRemoteCompactCommand/image_mode (0.01s)
+=== RUN   TestRemoteCompactCommandRefusals
+=== RUN   TestRemoteCompactCommandRefusals/running
+=== RUN   TestRemoteCompactCommandRefusals/starting_turn
+=== RUN   TestRemoteCompactCommandRefusals/warming
+=== RUN   TestRemoteCompactCommandRefusals/compacting
+=== RUN   TestRemoteCompactCommandRefusals/stopping
+=== RUN   TestRemoteCompactCommandRefusals/loading
+=== RUN   TestRemoteCompactCommandRefusals/retrying
+=== RUN   TestRemoteCompactCommandRefusals/images
+=== RUN   TestRemoteCompactCommandRefusals/untrusted
+=== RUN   TestRemoteCompactCommandRefusals/deleting
+--- PASS: TestRemoteCompactCommandRefusals (0.08s)
+    --- PASS: TestRemoteCompactCommandRefusals/running (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/starting_turn (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/warming (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/compacting (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/stopping (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/loading (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/retrying (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/images (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/untrusted (0.01s)
+    --- PASS: TestRemoteCompactCommandRefusals/deleting (0.01s)
+=== RUN   TestRemoteOtherSlashCommandsReachPi
+=== RUN   TestRemoteOtherSlashCommandsReachPi//compactness
+=== RUN   TestRemoteOtherSlashCommandsReachPi//extension_arg
+=== RUN   TestRemoteOtherSlashCommandsReachPi//skill:review
+=== RUN   TestRemoteOtherSlashCommandsReachPi/请运行_/compact
+--- PASS: TestRemoteOtherSlashCommandsReachPi (0.04s)
+    --- PASS: TestRemoteOtherSlashCommandsReachPi//compactness (0.01s)
+    --- PASS: TestRemoteOtherSlashCommandsReachPi//extension_arg (0.01s)
+    --- PASS: TestRemoteOtherSlashCommandsReachPi//skill:review (0.01s)
+    --- PASS: TestRemoteOtherSlashCommandsReachPi/请运行_/compact (0.01s)
+=== RUN   TestRemoteBusyCommandDelivery
+=== RUN   TestRemoteBusyCommandDelivery/ACP_native_command
+=== RUN   TestRemoteBusyCommandDelivery/pi_follow-up
+=== RUN   TestRemoteBusyCommandDelivery/pi_steering
+--- PASS: TestRemoteBusyCommandDelivery (0.02s)
+    --- PASS: TestRemoteBusyCommandDelivery/ACP_native_command (0.01s)
+    --- PASS: TestRemoteBusyCommandDelivery/pi_follow-up (0.01s)
+    --- PASS: TestRemoteBusyCommandDelivery/pi_steering (0.01s)
+=== RUN   TestRemoteSessionActivityLinksAndTaskCompletion
+--- PASS: TestRemoteSessionActivityLinksAndTaskCompletion (0.01s)
+=== RUN   TestRemoteHTTPTranscriptMatchesFullHistory
+=== RUN   TestRemoteHTTPTranscriptMatchesFullHistory/running=false/before=0
+=== RUN   TestRemoteHTTPTranscriptMatchesFullHistory/running=false/before=25
+=== RUN   TestRemoteHTTPTranscriptMatchesFullHistory/running=true/before=0
+=== RUN   TestRemoteHTTPTranscriptMatchesFullHistory/running=true/before=25
+--- PASS: TestRemoteHTTPTranscriptMatchesFullHistory (0.01s)
+    --- PASS: TestRemoteHTTPTranscriptMatchesFullHistory/running=false/before=0 (0.00s)
+    --- PASS: TestRemoteHTTPTranscriptMatchesFullHistory/running=false/before=25 (0.00s)
+    --- PASS: TestRemoteHTTPTranscriptMatchesFullHistory/running=true/before=0 (0.00s)
+    --- PASS: TestRemoteHTTPTranscriptMatchesFullHistory/running=true/before=25 (0.00s)
+=== RUN   TestRemoteHTTPTranscriptRejectsUnauthorized
+--- PASS: TestRemoteHTTPTranscriptRejectsUnauthorized (0.00s)
+=== RUN   TestRemoteAgentsListFilesAndPlugins
+--- PASS: TestRemoteAgentsListFilesAndPlugins (0.00s)
+=== RUN   TestRemoteBackendReadsPresetsOffUI
+--- PASS: TestRemoteBackendReadsPresetsOffUI (0.00s)
+=== RUN   TestTargetSessionPathsAcceptNewAndLegacyRoots
+--- PASS: TestTargetSessionPathsAcceptNewAndLegacyRoots (0.00s)
+=== RUN   TestTargetSessionGuardKeepsHomeBoundary
+=== RUN   TestTargetSessionGuardKeepsHomeBoundary/.pinica/sessions/a.jsonl
+=== RUN   TestTargetSessionGuardKeepsHomeBoundary/.pideck-v2/sessions/a.jsonl
+=== RUN   TestTargetSessionGuardKeepsHomeBoundary/project/.pinica/sessions/a.jsonl
+--- PASS: TestTargetSessionGuardKeepsHomeBoundary (0.17s)
+    --- PASS: TestTargetSessionGuardKeepsHomeBoundary/.pinica/sessions/a.jsonl (0.07s)
+    --- PASS: TestTargetSessionGuardKeepsHomeBoundary/.pideck-v2/sessions/a.jsonl (0.05s)
+    --- PASS: TestTargetSessionGuardKeepsHomeBoundary/project/.pinica/sessions/a.jsonl (0.05s)
+=== RUN   TestRemoteStateRequestCancellation
+=== RUN   TestRemoteStateRequestCancellation/completed
+=== RUN   TestRemoteStateRequestCancellation/already-canceled
+=== RUN   TestRemoteStateRequestCancellation/queued-cancel
+=== RUN   TestRemoteStateRequestCancellation/queued-deadline
+--- PASS: TestRemoteStateRequestCancellation (0.10s)
+    --- PASS: TestRemoteStateRequestCancellation/completed (0.00s)
+    --- PASS: TestRemoteStateRequestCancellation/already-canceled (0.00s)
+    --- PASS: TestRemoteStateRequestCancellation/queued-cancel (0.00s)
+    --- PASS: TestRemoteStateRequestCancellation/queued-deadline (0.10s)
+=== RUN   TestTargetHistoryContextCancellation
+=== RUN   TestTargetHistoryContextCancellation/already-canceled
+=== RUN   TestTargetHistoryContextCancellation/cancel
+=== RUN   TestTargetHistoryContextCancellation/deadline
+--- PASS: TestTargetHistoryContextCancellation (2.59s)
+    --- PASS: TestTargetHistoryContextCancellation/already-canceled (0.12s)
+    --- PASS: TestTargetHistoryContextCancellation/cancel (0.34s)
+    --- PASS: TestTargetHistoryContextCancellation/deadline (2.13s)
+=== RUN   TestRemoteTargetHistoryRequestCancellation
+=== RUN   TestRemoteTargetHistoryRequestCancellation/completed
+=== RUN   TestRemoteTargetHistoryRequestCancellation/missing
+=== RUN   TestRemoteTargetHistoryRequestCancellation/failed
+=== RUN   TestRemoteTargetHistoryRequestCancellation/cancel
+=== RUN   TestRemoteTargetHistoryRequestCancellation/deadline
+--- PASS: TestRemoteTargetHistoryRequestCancellation (3.41s)
+    --- PASS: TestRemoteTargetHistoryRequestCancellation/completed (0.31s)
+    --- PASS: TestRemoteTargetHistoryRequestCancellation/missing (0.30s)
+    --- PASS: TestRemoteTargetHistoryRequestCancellation/failed (0.31s)
+    --- PASS: TestRemoteTargetHistoryRequestCancellation/cancel (0.36s)
+    --- PASS: TestRemoteTargetHistoryRequestCancellation/deadline (2.14s)
+=== RUN   TestRemoteSessionReading
+--- PASS: TestRemoteSessionReading (0.00s)
+=== RUN   TestRemoteSessionActions
+--- PASS: TestRemoteSessionActions (9.43s)
+=== RUN   TestRemoteTranscriptRequestCancellation
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=false/completed
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=false/already-canceled
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=false/queued-cancel
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=false/queued-deadline
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=true/completed
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=true/already-canceled
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=true/queued-cancel
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=true/queued-deadline
+--- PASS: TestRemoteTranscriptRequestCancellation (0.22s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=false/completed (0.00s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=false/already-canceled (0.00s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=false/queued-cancel (0.00s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=false/queued-deadline (0.10s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=true/completed (0.00s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=true/already-canceled (0.00s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=true/queued-cancel (0.00s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=true/queued-deadline (0.10s)
+=== RUN   TestRemoteTranscriptNativePublicationCancellation
+=== RUN   TestRemoteTranscriptNativePublicationCancellation/canceled=false
+=== RUN   TestRemoteTranscriptNativePublicationCancellation/canceled=true
+--- PASS: TestRemoteTranscriptNativePublicationCancellation (0.01s)
+    --- PASS: TestRemoteTranscriptNativePublicationCancellation/canceled=false (0.00s)
+    --- PASS: TestRemoteTranscriptNativePublicationCancellation/canceled=true (0.00s)
+=== RUN   TestRemoteUIContextCancellation
+=== RUN   TestRemoteUIContextCancellation/already-canceled
+=== RUN   TestRemoteUIContextCancellation/queued-cancel
+=== RUN   TestRemoteUIContextCancellation/queued-deadline
+=== RUN   TestRemoteUIContextCancellation/canceled-at-admission
+=== RUN   TestRemoteUIContextCancellation/running-cancel
+--- PASS: TestRemoteUIContextCancellation (0.20s)
+    --- PASS: TestRemoteUIContextCancellation/already-canceled (0.00s)
+    --- PASS: TestRemoteUIContextCancellation/queued-cancel (0.00s)
+    --- PASS: TestRemoteUIContextCancellation/queued-deadline (0.10s)
+    --- PASS: TestRemoteUIContextCancellation/canceled-at-admission (0.00s)
+    --- PASS: TestRemoteUIContextCancellation/running-cancel (0.10s)
+=== RUN   TestRemoteUIHandoff
+=== RUN   TestRemoteUIHandoff/completed
+=== RUN   TestRemoteUIHandoff/queued-timeout
+=== RUN   TestRemoteUIHandoff/running-past-timeout
+--- PASS: TestRemoteUIHandoff (7.00s)
+    --- PASS: TestRemoteUIHandoff/completed (0.00s)
+    --- PASS: TestRemoteUIHandoff/queued-timeout (3.00s)
+    --- PASS: TestRemoteUIHandoff/running-past-timeout (4.00s)
+PASS
+ok  	example.com/pideck/internal/workbench	23.434s

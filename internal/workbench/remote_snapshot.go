@@ -207,9 +207,11 @@ func (a *app) remoteTranscriptContext(ctx context.Context, id string, before int
 				})
 			}
 		case t.remote():
-			var msgs []piMessage
-			msgs, err = targetHistoryMessages(t, file)
-			history = turnsFromMessages(msgs)
+			var entry historyEntry
+			entry, err = targetSessionHistoryContext(ctx, t, file)
+			if err == nil {
+				history = turnsFromMessages(entry.msgs)
+			}
 		default:
 			history, err = readSessionTurns(file)
 		}

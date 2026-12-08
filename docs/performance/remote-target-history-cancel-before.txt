@@ -1,0 +1,17 @@
+=== RUN   TestRemoteTargetHistoryRequestCancellation
+=== RUN   TestRemoteTargetHistoryRequestCancellation/completed
+=== RUN   TestRemoteTargetHistoryRequestCancellation/missing
+=== RUN   TestRemoteTargetHistoryRequestCancellation/failed
+=== RUN   TestRemoteTargetHistoryRequestCancellation/cancel
+    remote_target_history_cancel_test.go:142: canceled request left target history command running
+=== RUN   TestRemoteTargetHistoryRequestCancellation/deadline
+    remote_target_history_cancel_test.go:142: canceled request left target history command running
+--- FAIL: TestRemoteTargetHistoryRequestCancellation (5.58s)
+    --- PASS: TestRemoteTargetHistoryRequestCancellation/completed (0.33s)
+    --- PASS: TestRemoteTargetHistoryRequestCancellation/missing (0.35s)
+    --- PASS: TestRemoteTargetHistoryRequestCancellation/failed (0.32s)
+    --- FAIL: TestRemoteTargetHistoryRequestCancellation/cancel (1.39s)
+    --- FAIL: TestRemoteTargetHistoryRequestCancellation/deadline (3.18s)
+FAIL
+FAIL	example.com/pideck/internal/workbench	5.665s
+FAIL

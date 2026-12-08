@@ -159,8 +159,15 @@ func targetHistoryMessages(t target, file string) ([]piMessage, error) {
 }
 
 func targetSessionHistory(t target, file string) (historyEntry, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	return targetSessionHistoryContext(context.Background(), t, file)
+}
+
+func targetSessionHistoryContext(ctx context.Context, t target, file string) (historyEntry, error) {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return historyEntry{}, err
+	}
 	if !validTargetSessionFile(file) {
 		return historyEntry{}, errFilePath
 	}
@@ -174,15 +181,26 @@ func targetSessionHistory(t target, file string) (historyEntry, error) {
 		return historyEntry{}, err
 	}
 	if err := cmd.Start(); err != nil {
+		if ctx.Err() != nil {
+			return historyEntry{}, ctx.Err()
+		}
 		return historyEntry{}, err
 	}
 	data, err := readTextFile(r, limit)
+	_ = r.Close()
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
+		if ctx.Err() != nil {
+			return historyEntry{}, ctx.Err()
+		}
 		return historyEntry{}, err
 	}
-	if err := targetFileError(cmd.Wait()); err != nil {
+	waitErr := cmd.Wait()
+	if ctx.Err() != nil {
+		return historyEntry{}, ctx.Err()
+	}
+	if err := targetFileError(waitErr); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return historyEntry{}, nil
 		}
@@ -190,7 +208,13 @@ func targetSessionHistory(t target, file string) (historyEntry, error) {
 	}
 	var entry historyEntry
 	for line := range bytes.SplitSeq(data, []byte("\n")) {
+		if err := ctx.Err(); err != nil {
+			return historyEntry{}, err
+		}
 		entry.readLine(line)
+	}
+	if err := ctx.Err(); err != nil {
+		return historyEntry{}, err
 	}
 	entry.view = entry.msgs
 	return entry, nil
