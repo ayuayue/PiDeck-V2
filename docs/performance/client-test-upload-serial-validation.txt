@@ -1,0 +1,29 @@
+=== RUN   TestRemoteWriteUploadCancellationDoesNotReplay
+=== RUN   TestRemoteWriteUploadCancellationDoesNotReplay/cancel
+    remote_write_upload_test.go:108: upload stage=cancel error=连接失败：Post "http://remote-read.test/api/sessions/dial-session/prompt": context canceled parent=context canceled dials=1 received=1 consumed=32 written=4096 output=unchanged
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=514µs start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=514µs got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.055ms wrote-request err=io: read/write on closed pipe
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.055ms round-trip-error *errors.errorString: context canceled
+=== RUN   TestRemoteWriteUploadCancellationDoesNotReplay/parent-deadline
+=== PAUSE TestRemoteWriteUploadCancellationDoesNotReplay/parent-deadline
+=== RUN   TestRemoteWriteUploadCancellationDoesNotReplay/request-deadline
+=== PAUSE TestRemoteWriteUploadCancellationDoesNotReplay/request-deadline
+=== CONT  TestRemoteWriteUploadCancellationDoesNotReplay/parent-deadline
+    remote_write_upload_test.go:108: upload stage=parent-deadline error=连接失败：Post "http://remote-read.test/api/sessions/dial-session/prompt": context deadline exceeded parent=context deadline exceeded dials=1 received=1 consumed=32 written=4096 output=unchanged
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000686s wrote-request err=io: read/write on closed pipe
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000686s round-trip-error context.deadlineExceededError: context deadline exceeded
+=== CONT  TestRemoteWriteUploadCancellationDoesNotReplay/request-deadline
+    remote_write_upload_test.go:108: upload stage=request-deadline error=连接失败：Post "http://remote-read.test/api/sessions/dial-session/prompt": context deadline exceeded (Client.Timeout exceeded while awaiting headers) parent=<nil> dials=1 received=1 consumed=32 written=4096 output=unchanged
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000935s wrote-request err=io: read/write on closed pipe
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000935s round-trip-error context.deadlineExceededError: context deadline exceeded
+--- PASS: TestRemoteWriteUploadCancellationDoesNotReplay (0.00s)
+    --- PASS: TestRemoteWriteUploadCancellationDoesNotReplay/cancel (0.00s)
+    --- PASS: TestRemoteWriteUploadCancellationDoesNotReplay/parent-deadline (1.00s)
+    --- PASS: TestRemoteWriteUploadCancellationDoesNotReplay/request-deadline (1.00s)
+PASS
+ok  	example.com/pideck/internal/client	2.064s

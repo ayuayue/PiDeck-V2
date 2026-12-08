@@ -16,8 +16,15 @@ import (
 )
 
 func TestRemoteWriteUploadCancellationDoesNotReplay(t *testing.T) {
+	slots := make(chan struct{}, 2)
 	for _, mode := range []string{"cancel", "parent-deadline", "request-deadline"} {
 		t.Run(mode, func(t *testing.T) {
+			if mode != "cancel" {
+				t.Parallel()
+				slots <- struct{}{}
+				// Release after this scenario's HTTP server and transport cleanup.
+				t.Cleanup(func() { <-slots })
+			}
 			parentLimit, requestLimit := 5*time.Second, 3*time.Second
 			if mode == "parent-deadline" {
 				parentLimit = time.Second
