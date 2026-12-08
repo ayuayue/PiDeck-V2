@@ -26,6 +26,7 @@ func (h *remoteHost) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/ping", h.handlePing)
 	mux.HandleFunc("/api/local/workflows", h.handleLocalWorkflow)
+	h.registerWorkflowReadRoutes(mux)
 	mux.HandleFunc("/api/state", h.handleState)
 	mux.HandleFunc("/api/transcript-image", h.handleTranscriptImage)
 	mux.HandleFunc("/api/session/", h.handleSession)
