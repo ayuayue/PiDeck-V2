@@ -136,6 +136,10 @@ func remoteStatus(s *session) string {
 // remoteTranscript reads one session's history, from memory when it is
 // open and from its file otherwise.
 func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, error) {
+	return a.remoteTranscriptContext(context.Background(), id, before)
+}
+
+func (a *app) remoteTranscriptContext(ctx context.Context, id string, before int) (remotewire.Transcript, error) {
 	var out remotewire.Transcript
 	var title, file string
 	var native *nativeAgentSession
@@ -146,7 +150,7 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 	var liveTools []toolRun
 	var activity remotewire.SessionActivity
 	var ask *remotewire.Ask
-	ok := a.withUI(func() {
+	ok := a.withUIContext(ctx, func() {
 		s := a.byID[id]
 		if s == nil {
 			return
@@ -163,6 +167,9 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 			snapshot = s.turns.remoteSnapshot(before)
 		}
 	})
+	if err := ctx.Err(); err != nil {
+		return out, err
+	}
 	if !ok {
 		return out, errors.New("界面正忙，请稍后再试")
 	}
@@ -181,11 +188,17 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 		switch {
 		case native != nil && native.path != "":
 			history, err = readNativeTranscript(native.source, native.path)
+			if ctx.Err() != nil {
+				return out, ctx.Err()
+			}
 			if err == nil && len(history) != 0 {
 				// Keep the disk projection for subsequent polls, provided
 				// a refresh or active conversation did not supersede it.
 				snapshot := cloneTranscriptTurns(history)
 				a.cx.Post(func() {
+					if ctx.Err() != nil {
+						return
+					}
 					s := a.byID[id]
 					if s != nil && !s.deleting && s.nativeRef == native && !s.historyLoading && len(s.turns.GetUntracked()) == 0 {
 						s.turns.Set(snapshot)
@@ -199,6 +212,9 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 			history = turnsFromMessages(msgs)
 		default:
 			history, err = readSessionTurns(file)
+		}
+		if ctx.Err() != nil {
+			return out, ctx.Err()
 		}
 		if err != nil {
 			out.Error = "读取会话失败：" + err.Error()
@@ -224,7 +240,7 @@ func (a *app) remoteTranscript(id string, before int) (remotewire.Transcript, er
 			}
 		}
 	}
-	return out, nil
+	return out, ctx.Err()
 }
 
 // readSessionTurns reads the messages of a pi session file, from the parse

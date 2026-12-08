@@ -1,0 +1,46 @@
+=== RUN   TestRemoteTranscriptRequestCancellation
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=false/completed
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=false/already-canceled
+    remote_transcript_cancel_test.go:74: already canceled transcript posted UI work
+    remote_transcript_cancel_test.go:111: canceled transcript wrote response: 200 "{\"activity\":{},\"id\":\"transcript-cancel\",\"title\":\"History\",\"running\":false,\"messages\":[{\"role\":\"user\",\"text\":\"question\"}]}\n"
+    remote_transcript_cancel_test.go:114: canceled queued transcript captured history or populated file cache
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=false/queued-cancel
+    remote_transcript_cancel_test.go:98: canceled transcript waited for UI admission
+    remote_transcript_cancel_test.go:111: canceled transcript wrote response: 200 "{\"activity\":{},\"id\":\"transcript-cancel\",\"title\":\"History\",\"running\":false,\"messages\":[{\"role\":\"user\",\"text\":\"question\"}]}\n"
+    remote_transcript_cancel_test.go:114: canceled queued transcript captured history or populated file cache
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=false/queued-deadline
+    remote_transcript_cancel_test.go:98: canceled transcript waited for UI admission
+    remote_transcript_cancel_test.go:111: canceled transcript wrote response: 200 "{\"activity\":{},\"id\":\"transcript-cancel\",\"title\":\"History\",\"running\":false,\"messages\":[{\"role\":\"user\",\"text\":\"question\"}]}\n"
+    remote_transcript_cancel_test.go:114: canceled queued transcript captured history or populated file cache
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=true/completed
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=true/already-canceled
+    remote_transcript_cancel_test.go:74: already canceled transcript posted UI work
+    remote_transcript_cancel_test.go:111: canceled transcript wrote response: 200 "{\"activity\":{},\"id\":\"transcript-cancel\",\"title\":\"History\",\"running\":false,\"messages\":[{\"role\":\"user\",\"text\":\"question\"}]}\n"
+    remote_transcript_cancel_test.go:114: canceled queued transcript captured history or populated file cache
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=true/queued-cancel
+    remote_transcript_cancel_test.go:98: canceled transcript waited for UI admission
+    remote_transcript_cancel_test.go:111: canceled transcript wrote response: 200 "{\"activity\":{},\"id\":\"transcript-cancel\",\"title\":\"History\",\"running\":false,\"messages\":[{\"role\":\"user\",\"text\":\"question\"}]}\n"
+    remote_transcript_cancel_test.go:114: canceled queued transcript captured history or populated file cache
+=== RUN   TestRemoteTranscriptRequestCancellation/loaded=true/queued-deadline
+    remote_transcript_cancel_test.go:98: canceled transcript waited for UI admission
+    remote_transcript_cancel_test.go:111: canceled transcript wrote response: 200 "{\"activity\":{},\"id\":\"transcript-cancel\",\"title\":\"History\",\"running\":false,\"messages\":[{\"role\":\"user\",\"text\":\"question\"}]}\n"
+    remote_transcript_cancel_test.go:114: canceled queued transcript captured history or populated file cache
+--- FAIL: TestRemoteTranscriptRequestCancellation (4.02s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=false/completed (0.00s)
+    --- FAIL: TestRemoteTranscriptRequestCancellation/loaded=false/already-canceled (0.00s)
+    --- FAIL: TestRemoteTranscriptRequestCancellation/loaded=false/queued-cancel (1.00s)
+    --- FAIL: TestRemoteTranscriptRequestCancellation/loaded=false/queued-deadline (1.00s)
+    --- PASS: TestRemoteTranscriptRequestCancellation/loaded=true/completed (0.00s)
+    --- FAIL: TestRemoteTranscriptRequestCancellation/loaded=true/already-canceled (0.00s)
+    --- FAIL: TestRemoteTranscriptRequestCancellation/loaded=true/queued-cancel (1.00s)
+    --- FAIL: TestRemoteTranscriptRequestCancellation/loaded=true/queued-deadline (1.00s)
+=== RUN   TestRemoteTranscriptNativePublicationCancellation
+=== RUN   TestRemoteTranscriptNativePublicationCancellation/canceled=false
+=== RUN   TestRemoteTranscriptNativePublicationCancellation/canceled=true
+    remote_transcript_cancel_test.go:165: native publication: canceled=true loaded=true turns=1
+--- FAIL: TestRemoteTranscriptNativePublicationCancellation (0.01s)
+    --- PASS: TestRemoteTranscriptNativePublicationCancellation/canceled=false (0.00s)
+    --- FAIL: TestRemoteTranscriptNativePublicationCancellation/canceled=true (0.00s)
+FAIL
+FAIL	example.com/pideck/internal/workbench	4.118s
+FAIL

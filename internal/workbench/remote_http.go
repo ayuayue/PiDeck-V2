@@ -134,7 +134,10 @@ func (h *remoteHost) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before, _ := strconv.Atoi(r.URL.Query().Get("before"))
-	transcript, err := h.app.remoteTranscript(id, before)
+	transcript, err := h.app.remoteTranscriptContext(r.Context(), id, before)
+	if r.Context().Err() != nil {
+		return
+	}
 	if err != nil {
 		writeRemoteJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
