@@ -1,0 +1,18 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkDenseDelegationProjection/turns=500/background=false-12         	     453	    324083 ns/op	  483265 B/op	     527 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=false-12         	     505	    249066 ns/op	  483274 B/op	     527 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=false-12         	     488	    267450 ns/op	  483264 B/op	     527 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=true-12          	      12	   9758842 ns/op	  553566 B/op	    1042 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=true-12          	      12	   9266358 ns/op	  555549 B/op	    1043 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=true-12          	      10	  10365070 ns/op	  555958 B/op	    1043 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=false-12        	      43	   3702549 ns/op	 8099698 B/op	    5065 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=false-12        	      64	   2566162 ns/op	 8099701 B/op	    5065 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=false-12        	      64	   2860073 ns/op	 8099698 B/op	    5065 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=true-12         	       2	  97415550 ns/op	 8708816 B/op	   10120 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=true-12         	       2	  99502500 ns/op	 8696104 B/op	   10111 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=true-12         	       1	 122186800 ns/op	 8696104 B/op	   10111 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	3.152s

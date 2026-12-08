@@ -38,43 +38,52 @@ func (a *app) updateNestedTool(s *session, parentID string, run toolRun) bool {
 			return true
 		}
 	}
-	found := false
-	s.turns.Update(func(ts []turn) []turn {
-		for i := len(ts) - 1; i >= 0 && !found; i-- {
-			for j := len(ts[i].Steps) - 1; j >= 0 && !found; j-- {
-				for k := range ts[i].Steps[j].Tools {
-					if updateNestedRun(&ts[i].Steps[j].Tools[k], parentID, run) {
-						found = true
-						return ts
-					}
+	turns := s.turns.GetUntracked()
+	for i := len(turns) - 1; i >= 0; i-- {
+		for j := len(turns[i].Steps) - 1; j >= 0; j-- {
+			for k := range turns[i].Steps[j].Tools {
+				if findNestedRun(&turns[i].Steps[j].Tools[k], parentID) == nil {
+					continue
 				}
+				edit := func(current *turn) {
+					updateNestedRun(&current.Steps[j].Tools[k], parentID, run)
+				}
+				if i == len(turns)-1 {
+					s.turns.UpdateTurn(turns[i].ID, edit)
+				} else {
+					// Repeated turn IDs must not redirect a historical match.
+					s.turns.Update(func(ts []turn) []turn { edit(&ts[i]); return ts })
+				}
+				return true
 			}
 		}
-		return ts
-	})
-	return found
+	}
+	s.turns.Update(func(ts []turn) []turn { return ts })
+	return false
 }
 
 // updateNestedRun finds parentID at any depth, so codemode can call another
 // tool that calls a third one without promoting either child to a top-level
 // process row.
 func updateNestedRun(parent *toolRun, parentID string, run toolRun) bool {
-	if parent.CallID == parentID {
-		for i := range parent.NestedRuns {
-			if parent.NestedRuns[i].CallID == run.CallID {
-				parent.NestedRuns[i] = mergeRun(parent.NestedRuns[i], run)
-				return true
-			}
-		}
-		parent.NestedRuns = append(parent.NestedRuns, run)
+	if target := findNestedRun(parent, parentID); target != nil {
+		mergeNestedRun(target, run)
 		return true
 	}
+	return false
+}
+
+// Lookup is read-only so history invalidation precedes the eventual mutation.
+func findNestedRun(parent *toolRun, callID string) *toolRun {
+	if parent.CallID == callID {
+		return parent
+	}
 	for i := range parent.NestedRuns {
-		if updateNestedRun(&parent.NestedRuns[i], parentID, run) {
-			return true
+		if found := findNestedRun(&parent.NestedRuns[i], callID); found != nil {
+			return found
 		}
 	}
-	return false
+	return nil
 }
 
 func (a *app) attachOrphanNested(s *session, parentID string) {
@@ -174,22 +183,30 @@ func (a *app) updateTool(s *session, run toolRun) bool {
 			return true
 		}
 	}
-	found := false
-	s.turns.Update(func(ts []turn) []turn {
-		for i := len(ts) - 1; i >= 0 && !found; i-- {
-			for j := len(ts[i].Steps) - 1; j >= 0; j-- {
-				for k := range ts[i].Steps[j].Tools {
-					if ts[i].Steps[j].Tools[k].CallID == run.CallID {
-						ts[i].Steps[j].Tools[k] = mergeRun(ts[i].Steps[j].Tools[k], run)
-						found = true
-						return ts
-					}
+	turns := s.turns.GetUntracked()
+	for i := len(turns) - 1; i >= 0; i-- {
+		for j := len(turns[i].Steps) - 1; j >= 0; j-- {
+			for k := range turns[i].Steps[j].Tools {
+				if turns[i].Steps[j].Tools[k].CallID != run.CallID {
+					continue
 				}
+				edit := func(current *turn) {
+					current.Steps[j].Tools[k] = mergeRun(current.Steps[j].Tools[k], run)
+				}
+				if i == len(turns)-1 {
+					s.turns.UpdateTurn(turns[i].ID, edit)
+				} else {
+					// IDs can repeat: the matched historical index, rather
+					// than a later turn with the same ID, owns this call.
+					s.turns.Update(func(ts []turn) []turn { edit(&ts[i]); return ts })
+				}
+				return true
 			}
 		}
-		return ts
-	})
-	return found
+	}
+	// Preserve the original notification and invalidation on a missing call.
+	s.turns.Update(func(ts []turn) []turn { return ts })
+	return false
 }
 
 // finishPendingTools closes calls that a stopped/settled backend did not

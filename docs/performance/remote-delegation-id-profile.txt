@@ -1,0 +1,27 @@
+File: pinica-delegation-id-profile.test.exe
+Build ID: C:\Users\14012\AppData\Local\Temp\go-build4231482121\b001\workbench.test.exe2026-12-08 02:37:00.2833673 +0800 CST
+Type: cpu
+Time: 2026-12-08 02:37:00 CST
+Duration: 1.67s, Total samples = 2.14s (127.90%)
+Showing nodes accounting for 0.92s, 42.99% of 2.14s total
+Dropped 50 nodes (cum <= 0.01s)
+Showing top 18 nodes out of 89
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      1.56s 72.90%  example.com/pideck/internal/workbench.BenchmarkStructuredDelegationProjection.func1
+         0     0%     0%      1.56s 72.90%  example.com/pideck/internal/workbench.remoteTranscriptSnapshot.delegations
+         0     0%     0%      1.56s 72.90%  testing.(*B).runN
+         0     0%     0%      1.54s 71.96%  testing.(*B).launch
+     0.15s  7.01%  7.01%      1.35s 63.08%  example.com/pideck/internal/workbench.delegations
+     0.06s  2.80%  9.81%      1.05s 49.07%  example.com/pideck/internal/workbench.delegations.func2
+         0     0%  9.81%      0.77s 35.98%  example.com/pideck/internal/workbench.toolRun.subagentID
+         0     0%  9.81%      0.77s 35.98%  regexp.(*Regexp).MatchString (inline)
+         0     0%  9.81%      0.77s 35.98%  regexp.(*Regexp).doMatch (inline)
+     0.01s  0.47% 10.28%      0.77s 35.98%  regexp.(*Regexp).find
+     0.27s 12.62% 22.90%      0.76s 35.51%  regexp.(*Regexp).doOnePass
+     0.01s  0.47% 23.36%      0.56s 26.17%  runtime.systemstack
+         0     0% 23.36%      0.50s 23.36%  runtime.gcBgMarkWorker.func2
+     0.02s  0.93% 24.30%      0.50s 23.36%  runtime.gcDrain
+         0     0% 24.30%      0.49s 22.90%  runtime.gcBgMarkWorker
+     0.12s  5.61% 29.91%      0.32s 14.95%  runtime.scanObject
+     0.28s 13.08% 42.99%      0.28s 13.08%  regexp/syntax.(*Inst).MatchRunePos
+         0     0% 42.99%      0.26s 12.15%  runtime.gcDrainMarkWorkerDedicated (inline)

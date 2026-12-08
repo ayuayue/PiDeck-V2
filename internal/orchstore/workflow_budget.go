@@ -14,7 +14,14 @@ import (
 // Reservations and ordinary dispatches share the same caller-turn budget.
 func admitGrant(ctx context.Context, tx *sql.Tx, task *orchestration.Task, add, maxTasks int) error {
 	var count int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE owner=? AND grant_id=?", task.Scope.Owner, task.Scope.Grant).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM tasks WHERE owner=? AND grant_id=?) +
+		(SELECT COUNT(*) FROM task_attempts a JOIN tasks t ON t.id=a.task_id
+		 WHERE t.owner=? AND t.grant_id=? AND a.number>1) +
+		(SELECT COALESCE(SUM(MAX(0,r.reserved-(SELECT COUNT(*) FROM task_attempts a JOIN tasks t ON t.id=a.task_id
+		 WHERE a.number>1 AND t.owner=r.owner AND json_extract(t.body,'$.workflowId')=r.run_id))),0)
+		 FROM workflow_repairs r WHERE r.owner=? AND r.grant_id=?)`,
+		task.Scope.Owner, task.Scope.Grant, task.Scope.Owner, task.Scope.Grant, task.Scope.Owner, task.Scope.Grant).Scan(&count); err != nil {
 		return err
 	}
 	if count+add > maxTasks {
@@ -64,5 +71,8 @@ func insertTask(ctx context.Context, tx *sql.Tx, task orchestration.Task) error 
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO tasks(id,owner,grant_id,request_id,hash,revision,state,body) VALUES(?,?,?,?,?,?,?,?)", task.ID, task.Scope.Owner, task.Scope.Grant, task.Configuration.Requested.RequestID, task.Hash, task.Revision, task.State, raw)
-	return err
+	if err != nil {
+		return err
+	}
+	return insertAttempt(ctx, tx, task, raw, task.UpdatedAt)
 }

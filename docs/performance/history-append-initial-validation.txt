@@ -1,0 +1,92 @@
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/settings_only
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits
+--- PASS: TestSessionHistoryAppendPreservesEditedProjection (0.02s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/settings_only (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits (0.00s)
+=== RUN   TestSessionHistoryAppendKeepsEmptyEditedView
+--- PASS: TestSessionHistoryAppendKeepsEmptyEditedView (0.00s)
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/settings_only
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits
+--- PASS: TestSessionHistoryAppendPreservesEditedProjection (0.01s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/settings_only (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits (0.00s)
+=== RUN   TestSessionHistoryAppendKeepsEmptyEditedView
+--- PASS: TestSessionHistoryAppendKeepsEmptyEditedView (0.00s)
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/settings_only
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix
+=== RUN   TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits
+--- PASS: TestSessionHistoryAppendPreservesEditedProjection (0.01s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/old_edits_also_apply_to_new_matching_IDs (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/settings_only (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/new_edits_can_restore_or_replace_the_prefix (0.00s)
+    --- PASS: TestSessionHistoryAppendPreservesEditedProjection/ordinary_append_after_new_edits (0.00s)
+=== RUN   TestSessionHistoryAppendKeepsEmptyEditedView
+--- PASS: TestSessionHistoryAppendKeepsEmptyEditedView (0.00s)
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkSessionHistoryAppend
+BenchmarkSessionHistoryAppend/turns=500/edited=false
+    session_history_append_performance_test.go:136: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_append_performance_test.go:136: history-append-v1 turns=500 edited=false prefix-bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkSessionHistoryAppend/turns=500/edited=false/history
+    session_history_append_performance_test.go:179: append projection differs from full replay
+--- FAIL: BenchmarkSessionHistoryAppend/turns=500/edited=false/history
+BenchmarkSessionHistoryAppend/turns=500/edited=false/phone
+    session_history_append_performance_test.go:179: append projection differs from full replay
+--- FAIL: BenchmarkSessionHistoryAppend/turns=500/edited=false/phone
+--- FAIL: BenchmarkSessionHistoryAppend/turns=500/edited=false
+BenchmarkSessionHistoryAppend/turns=500/edited=true
+    session_history_append_performance_test.go:136: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_append_performance_test.go:136: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+BenchmarkSessionHistoryAppend/turns=500/edited=true/history
+    session_history_append_performance_test.go:179: append projection differs from full replay
+--- FAIL: BenchmarkSessionHistoryAppend/turns=500/edited=true/history
+BenchmarkSessionHistoryAppend/turns=500/edited=true/phone
+    session_history_append_performance_test.go:179: append projection differs from full replay
+--- FAIL: BenchmarkSessionHistoryAppend/turns=500/edited=true/phone
+--- FAIL: BenchmarkSessionHistoryAppend/turns=500/edited=true
+BenchmarkSessionHistoryAppend/turns=1000/edited=false
+    session_history_append_performance_test.go:136: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_append_performance_test.go:136: history-append-v1 turns=1000 edited=false prefix-bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/history
+    session_history_append_performance_test.go:179: append projection differs from full replay
+--- FAIL: BenchmarkSessionHistoryAppend/turns=1000/edited=false/history
+BenchmarkSessionHistoryAppend/turns=1000/edited=false/phone
+    session_history_append_performance_test.go:179: append projection differs from full replay
+--- FAIL: BenchmarkSessionHistoryAppend/turns=1000/edited=false/phone
+--- FAIL: BenchmarkSessionHistoryAppend/turns=1000/edited=false
+BenchmarkSessionHistoryAppend/turns=1000/edited=true
+    session_history_append_performance_test.go:136: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+    session_history_append_performance_test.go:136: history-append-v1 turns=1000 edited=true prefix-bytes=1873514 sha256=1997aac681da3e97365c26f25c67711b4da8262417f0dbe6c42250639e5c815f
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/history
+    session_history_append_performance_test.go:179: append projection differs from full replay
+--- FAIL: BenchmarkSessionHistoryAppend/turns=1000/edited=true/history
+BenchmarkSessionHistoryAppend/turns=1000/edited=true/phone
+    session_history_append_performance_test.go:179: append projection differs from full replay
+--- FAIL: BenchmarkSessionHistoryAppend/turns=1000/edited=true/phone
+--- FAIL: BenchmarkSessionHistoryAppend/turns=1000/edited=true
+--- FAIL: BenchmarkSessionHistoryAppend
+FAIL
+exit status 1
+FAIL	example.com/pideck/internal/workbench	0.440s
+FAIL

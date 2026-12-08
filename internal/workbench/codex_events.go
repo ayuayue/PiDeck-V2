@@ -61,11 +61,20 @@ func (x *codexSession) dispatch(c *acpClient, line []byte) bool {
 		c.codexServerRequest(frame.ID, frame.Method, event.ThreadID, event.ItemID, firstNonEmpty(event.Command, event.Reason), valid)
 		return true
 	}
+	turnID := firstNonEmpty(event.TurnID, event.Turn.ID)
 	if active == nil || event.ThreadID != thread {
+		// A delegated turn may finish before an already observed tool. Accept
+		// only its correlated receipt, never content or a new late tool ID.
+		update := acpUpdate{}
+		key := turnID + "\x00" + event.Item.ID
+		if active == nil && event.ThreadID == thread && turnID != "" && frame.Method == "item/completed" && x.delegatedTools[key] {
+			update = codexToolUpdate(thread, event.Item, true)
+			update.SuppressContent = true
+		}
 		x.mu.Unlock()
+		c.emitCodexUpdate(update)
 		return true
 	}
-	turnID := firstNonEmpty(event.TurnID, event.Turn.ID)
 	if active.id == "" && frame.Method == "turn/started" {
 		active.id = turnID
 	}
@@ -90,6 +99,9 @@ func (x *codexSession) dispatch(c *acpClient, line []byte) bool {
 	case "thread/tokenUsage/updated":
 		update.Kind = "usage_update"
 		update.UsageUsed, update.UsageSize = event.Usage.Total.TotalTokens, event.Usage.ModelContextWindow
+	}
+	if x.delegatedTools != nil && update.ToolID != "" && turnID != "" && len(x.delegatedTools) < 1024 {
+		x.delegatedTools[turnID+"\x00"+update.ToolID] = true
 	}
 	// Capture under the same event order as the native turn. This performs
 	// no I/O; completion seals the snapshot before waking its sender.
@@ -150,8 +162,16 @@ func codexToolUpdate(thread string, item codexItem, completed bool) acpUpdate {
 	}
 	if completed {
 		u.Kind, u.Status = "tool_call_update", "completed"
-		if item.Status == "failed" || item.Status == "declined" {
+		switch item.Status {
+		case "failed", "declined":
 			u.Status = "failed"
+		case "cancelled", "interrupted":
+			u.Status = "cancelled"
+		case "", "completed", "success":
+		default:
+			// An item event is not a terminal receipt when its own status
+			// still describes ongoing or unknown work.
+			u.Status = item.Status
 		}
 	}
 	return u

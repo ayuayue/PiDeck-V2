@@ -21,11 +21,22 @@ func migrateWorkflows(ctx context.Context, db *sql.DB) error {
 	for _, statement := range []string{
 		`CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, owner TEXT NOT NULL, grant_id TEXT NOT NULL, request_id TEXT NOT NULL, revision INTEGER NOT NULL, state TEXT NOT NULL, body BLOB NOT NULL, UNIQUE(owner,grant_id,request_id))`,
 		`CREATE INDEX IF NOT EXISTS workflows_state ON workflows(state)`,
-		"PRAGMA user_version=3",
 	} {
 		if _, err = tx.ExecContext(ctx, statement); err != nil {
 			return err
 		}
+	}
+	if err = migrateAttempts(ctx, tx); err != nil {
+		return err
+	}
+	if err = migrateRetries(ctx, tx); err != nil {
+		return err
+	}
+	if err = migrateWorkflowGenerations(ctx, tx); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=8"); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -71,7 +82,15 @@ func (s *Store) SaveWorkflow(ctx context.Context, run orchestration.Workflow) er
 	if err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, "UPDATE workflows SET revision=?,state=?,body=? WHERE id=? AND owner=? AND revision=?", run.Revision, run.State, raw, run.ID, run.Scope.Owner, run.Revision-1)
+	result, err := s.db.ExecContext(ctx, `UPDATE workflows SET revision=?,state=?,body=? WHERE id=? AND owner=? AND revision=?
+		AND COALESCE(json_extract(body,'$.generation'),0)=? AND COALESCE(json_extract(body,'$.repairRequestId'),'')=?
+		AND COALESCE(json_extract(body,'$.resume'),'')=COALESCE(json_extract(?,'$.resume'),'')
+		AND (state!='repair_pending' OR ? IN ('repair_pending','stopping'))
+		AND (state!='stopping' OR ?!='running')
+		AND (state NOT IN ('completed','failed','cancelled','outcome_unknown') OR state=?)
+		AND (?=0 OR ? IN ('repair_pending','stopping','cancelled','outcome_unknown') OR json_extract(body,'$.resume.schemaVersion')='workflow_resume.v1')`,
+		run.Revision, run.State, raw, run.ID, run.Scope.Owner, run.Revision-1, run.Generation, run.RepairRequestID, raw,
+		run.State, run.State, run.State, run.Generation, run.State)
 	if err != nil {
 		return err
 	}
@@ -140,6 +159,9 @@ func (s *Store) CreateWorkflow(ctx context.Context, run orchestration.Workflow, 
 }
 
 func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxActive int) (orchestration.Task, error) {
+	if task.Attempt == nil || !task.Attempt.Valid() {
+		return task, orchestration.ErrConflict
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -147,6 +169,12 @@ func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxAc
 		return task, err
 	}
 	defer tx.Rollback()
+	if task.Generation != 0 {
+		task, err = activateWorkflowGeneration(ctx, tx, task)
+		if err != nil {
+			return task, err
+		}
+	}
 	if err = executionCapacity(ctx, tx, task.Scope.Project, maxActive); err != nil {
 		return task, err
 	}
@@ -155,7 +183,7 @@ func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxAc
 	if err != nil {
 		return task, err
 	}
-	result, err := tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=? AND owner=? AND state=? AND revision=?", task.State, task.Revision, raw, task.ID, task.Scope.Owner, orchestration.Pending, task.Revision-1)
+	result, err := tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=? AND owner=? AND state=? AND revision=? AND json_extract(body,'$.attempt') IS NULL AND COALESCE(json_extract(body,'$.generation'),0)=? AND COALESCE(json_extract(body,'$.workflowId'),'')=? AND (?='' OR EXISTS (SELECT 1 FROM workflows WHERE id=? AND owner=? AND state=?))", task.State, task.Revision, raw, task.ID, task.Scope.Owner, orchestration.Pending, task.Revision-1, task.Generation, task.WorkflowID, task.WorkflowID, task.WorkflowID, task.Scope.Owner, orchestration.Running)
 	if err != nil {
 		return task, err
 	}
@@ -164,6 +192,9 @@ func (s *Store) ActivateTask(ctx context.Context, task orchestration.Task, maxAc
 		err = orchestration.ErrConflict
 	}
 	if err != nil {
+		return task, err
+	}
+	if err = insertAttempt(ctx, tx, task, raw, task.UpdatedAt); err != nil {
 		return task, err
 	}
 	return task, tx.Commit()

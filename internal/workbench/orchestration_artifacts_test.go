@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,21 @@ type candidateFixture struct {
 	repo, data, tree, base string
 	task                   orchestration.Task
 	ctx                    context.Context
+	writer                 processContainment
+}
+
+// Git unit tests provide the already-stopped execution boundary; the Windows
+// process regression exercises that boundary with a live detached descendant.
+type candidateExitEvidence struct{ err error }
+
+func (p candidateExitEvidence) prepareStop() error                  { return p.err }
+func (p candidateExitEvidence) stop(ctx context.Context) error      { return p.wait(ctx) }
+func (p candidateExitEvidence) completed(ctx context.Context) error { return p.wait(ctx) }
+func (p candidateExitEvidence) wait(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return p.err
 }
 
 func candidateTestGit(t *testing.T, dir string, args ...string) string {
@@ -44,7 +60,7 @@ func newCandidateFixture(t *testing.T) candidateFixture {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git unavailable")
 	}
-	f := candidateFixture{repo: t.TempDir(), data: t.TempDir()}
+	f := candidateFixture{repo: t.TempDir(), data: t.TempDir(), writer: candidateExitEvidence{}}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	f.ctx = ctx
@@ -66,6 +82,40 @@ func newCandidateFixture(t *testing.T) candidateFixture {
 	t.Cleanup(func() { _ = exec.Command("git", "-C", f.repo, "worktree", "remove", "--force", f.tree).Run() })
 	return f
 }
+func TestDelegationCandidateRequiresContainedExitEvidence(t *testing.T) {
+	for _, mode := range []string{"root_only", "unknown", "cancelled"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCandidateFixture(t)
+			candidateWrite(t, f.tree, "source.txt", "not ready for capture\n")
+			ctx := f.ctx
+			switch mode {
+			case "root_only":
+				f.writer = nil
+			case "unknown":
+				f.writer = candidateExitEvidence{err: errors.New("missing lifetime member evidence")}
+			case "cancelled":
+				cancelled, cancel := context.WithCancel(ctx)
+				cancel()
+				ctx = cancelled
+			}
+			artifact, err := captureDelegationCandidate(ctx, f.data, f.task, f.tree, f.base, f.writer)
+			if err == nil || artifact != nil {
+				t.Fatalf("captured without exit evidence: artifact=%+v err=%v", artifact, err)
+			}
+			if mode == "unknown" && !strings.Contains(err.Error(), "missing lifetime member evidence") {
+				t.Fatalf("lost stop failure: %v", err)
+			}
+			if candidateTestGit(t, f.repo, "for-each-ref", "--format=%(objectname)", "refs/pideck/orchestration/") != "" {
+				t.Fatal("unconfirmed execution published a candidate ref")
+			}
+			entries, err := os.ReadDir(filepath.Dir(f.tree))
+			if err != nil || len(entries) != 1 || entries[0].Name() != f.task.ID {
+				t.Fatalf("rejected capture created scratch files: %v %v", entries, err)
+			}
+		})
+	}
+}
+
 func TestDelegationCandidateSnapshotAndMaterialization(t *testing.T) {
 	f := newCandidateFixture(t)
 	candidateWrite(t, f.tree, "source.txt", "staged\n")
@@ -76,7 +126,7 @@ func TestDelegationCandidateSnapshotAndMaterialization(t *testing.T) {
 	if err := os.Remove(filepath.Join(f.tree, "delete.txt")); err != nil {
 		t.Fatal(err)
 	}
-	artifact, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base)
+	artifact, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +169,7 @@ func TestDelegationCandidateSnapshotAndMaterialization(t *testing.T) {
 		t.Fatal("verification accepted a different tree")
 	}
 	// A second publication may not rewrite the create-only artifact ref.
-	if _, err = captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base); err == nil {
+	if _, err = captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer); err == nil {
 		t.Fatal("published candidate ref was overwritten")
 	}
 }
@@ -128,7 +178,7 @@ func TestDelegationCandidateRejectsScopeAndBadVerification(t *testing.T) {
 		f := newCandidateFixture(t)
 		f.task.CodePaths = []string{"source.txt"}
 		candidateWrite(t, f.tree, "outside.txt", "unauthorized\n")
-		if _, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base); err == nil {
+		if _, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer); err == nil {
 			t.Fatal("out-of-scope code was published")
 		}
 		if candidateTestGit(t, f.repo, "status", "--porcelain") != "" {
@@ -138,7 +188,7 @@ func TestDelegationCandidateRejectsScopeAndBadVerification(t *testing.T) {
 	t.Run("whitespace", func(t *testing.T) {
 		f := newCandidateFixture(t)
 		candidateWrite(t, f.tree, "source.txt", "bad whitespace \n")
-		artifact, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base)
+		artifact, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -155,7 +205,7 @@ func TestDelegationCandidateRejectsScopeAndBadVerification(t *testing.T) {
 		if err := os.Truncate(filepath.Join(f.tree, "source.txt"), (16<<20)+1); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base); err == nil || !strings.Contains(err.Error(), "16 MiB") {
+		if _, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer); err == nil || !strings.Contains(err.Error(), "16 MiB") {
 			t.Fatalf("oversized source was not rejected: %v", err)
 		}
 	})
@@ -164,7 +214,7 @@ func TestDelegationCandidateRejectsScopeAndBadVerification(t *testing.T) {
 		if err := os.Symlink(t.TempDir(), filepath.Join(f.tree, "escape")); err != nil {
 			t.Skipf("directory symlink unavailable: %v", err)
 		}
-		if _, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base); err == nil {
+		if _, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer); err == nil {
 			t.Fatal("escaping directory symlink was published")
 		}
 	})
@@ -172,7 +222,7 @@ func TestDelegationCandidateRejectsScopeAndBadVerification(t *testing.T) {
 		f := newCandidateFixture(t)
 		ctx, cancel := context.WithCancel(f.ctx)
 		cancel()
-		if _, err := captureDelegationCandidate(ctx, f.data, f.task, f.tree, f.base); err == nil {
+		if _, err := captureDelegationCandidate(ctx, f.data, f.task, f.tree, f.base, f.writer); err == nil {
 			t.Fatal("cancelled snapshot published code")
 		}
 	})

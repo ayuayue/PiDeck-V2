@@ -1,0 +1,34 @@
+Allocation profile of loaded dense-v1 HTTP latest/full-write, turns=5000
+Baseline commit: 94e752cb6
+Date: 2026-12-08; Windows amd64, Go 1.27.4, NSGo v0.5.0
+
+Command (TEMP paths abbreviated; executable/profile removed after analysis):
+go test ./internal/workbench -run '^$' -bench '^BenchmarkRemoteTranscriptHTTP$/^dense-v1$/^turns=5000$/^latest$/^full-write$' -benchtime=1s -count=1 -timeout=30s -memprofile <TEMP>/pinica-http-capture-before.mem -o <TEMP>/pinica-http-capture-profile.test.exe
+go tool pprof -top -alloc_space -nodecount=8 -flat <binary> <profile>
+go tool pprof -list=snapshotRemoteHistory -alloc_space <binary> <profile>
+
+Profile run:
+199 iterations; 6049877 ns/op; 432433 response-B; 15912547 B/op; 15307 allocs/op
+PASS; package test time 1.998s
+
+alloc_space sampled totals (includes setup, calibration, warmup and checks):
+Total: 4716.10 MB (4.61 GB); these are aggregate allocations, not retained memory.
+flat MB / flat % / cumulative MB / function
+3360.36 / 71.25% / 3360.36 / snapshotRemoteHistory
+494.55 / 10.49% / 624.75 / delegations
+187.28 / 3.97% / 187.28 / slices.Grow[[]uint8,uint8]
+130.20 / 2.76% / 130.20 / delegations.func1
+122.79 / 2.60% / 122.79 / bytes.growSlice
+90.88 / 1.93% / 137.88 / remoteDelegationMessages
+84.67 / 1.80% / 365.58 / encoding/json/v2.makeStructArshaler.func2
+70.04 / 1.49% / 93.14 / encoding/json/jsontext.(*encoderState).WriteToken
+
+snapshotRemoteHistory source attribution (baseline source lines):
+internal/workbench/remote_transcript_snapshot.go:60 kept.Tools append: 439.62 MB
+internal/workbench/remote_transcript_snapshot.go:61 turnIndices insertion: 136.82 MB
+internal/workbench/remote_transcript_snapshot.go:65 t.Steps append: 234.04 MB
+internal/workbench/remote_transcript_snapshot.go:72 snapshot.delegation append: 2.49 GB
+The compact turn slice growth is about 54% of the aggregate sampled allocation.
+
+The profile is diagnostic only, separate from before/after benchmark samples.
+It does not measure HTTP latency percentiles, network, UI load or process memory.

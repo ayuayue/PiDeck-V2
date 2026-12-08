@@ -22,7 +22,7 @@ func TestNativeDiagLogDenseScreens(t *testing.T) {
 	var detailedID string
 	onNativeUI(t, screen, built, func() {
 		s := &session{ID: "dense-fixture", model: core.NewSignal(built.cx, modelInfo{Provider: "fixture", ID: "fixture-model"}),
-			turns: core.NewSignalFunc(built.cx, []turn{}, nil)}
+			turns: newSessionTurns(built.cx, []turn{})}
 		for i := range 24 {
 			start := built.cx.Now().Add(-12500 * time.Millisecond)
 			item := turn{ID: fmt.Sprint(i), Model: "fixture/fixture-model", Start: start, End: start.Add(12 * time.Second),

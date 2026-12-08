@@ -1,0 +1,18 @@
+=== RUN   TestRemoteReadRetrySharesDeadline
+=== RUN   TestRemoteReadRetrySharesDeadline/retry_keeps_original_twelve-second_deadline
+    remote_read_deadline_test.go:75: read error=<nil> attempts=2 received=2 deadline budget=12s elapsed=300.8129ms host="desk" version=""
+    remote_read_deadline_test.go:91: retry extended deadline by 300.8129ms; want the original operation deadline
+=== RUN   TestRemoteReadRetrySharesDeadline/shorter_parent_caps_both_attempts
+    remote_read_deadline_test.go:75: read error=<nil> attempts=2 received=2 deadline budget=2s elapsed=300.8214ms host="desk" version=""
+=== RUN   TestRemoteReadRetrySharesDeadline/parent_expires_during_retry_wait
+    remote_read_deadline_test.go:75: read error=context deadline exceeded attempts=1 received=1 deadline budget=100ms elapsed=100.4835ms host="" version=""
+=== RUN   TestRemoteReadRetrySharesDeadline/parent_expires_in_second_response
+    remote_read_deadline_test.go:75: read error=连接失败：Get "http://remote-read.test/api/state": context deadline exceeded attempts=2 received=2 deadline budget=500ms elapsed=500.6278ms host="" version=""
+--- FAIL: TestRemoteReadRetrySharesDeadline (1.20s)
+    --- FAIL: TestRemoteReadRetrySharesDeadline/retry_keeps_original_twelve-second_deadline (0.30s)
+    --- PASS: TestRemoteReadRetrySharesDeadline/shorter_parent_caps_both_attempts (0.30s)
+    --- PASS: TestRemoteReadRetrySharesDeadline/parent_expires_during_retry_wait (0.10s)
+    --- PASS: TestRemoteReadRetrySharesDeadline/parent_expires_in_second_response (0.50s)
+FAIL
+FAIL	example.com/pideck/internal/client	1.264s
+FAIL

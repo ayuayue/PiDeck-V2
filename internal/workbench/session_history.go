@@ -124,7 +124,16 @@ func sessionFileHistory(path string) (historyEntry, error) {
 	if err != nil {
 		return historyEntry{}, err
 	}
+	var view []piMessage
 	if start > 0 {
+		if len(prev.edits) > 0 && len(entry.edits) == 0 {
+			// No new edit can change the prefix. Old edits still apply to
+			// appended messages, including repeated or previously unseen IDs.
+			tailView := applyContextEdits(entry.msgs, prev.edits)
+			view = make([]piMessage, len(prev.view), len(prev.view)+len(tailView))
+			copy(view, prev.view)
+			view = append(view, tailView...)
+		}
 		joined := make([]piMessage, 0, len(prev.msgs)+len(entry.msgs))
 		joined = append(joined, prev.msgs...)
 		entry.msgs = append(joined, entry.msgs...)
@@ -142,7 +151,9 @@ func sessionFileHistory(path string) (historyEntry, error) {
 		maps.Copy(merged, entry.edits)
 		entry.edits = merged
 	}
-	view := applyContextEdits(entry.msgs, entry.edits)
+	if view == nil {
+		view = applyContextEdits(entry.msgs, entry.edits)
+	}
 	entry.view = view
 	entry.phone = sync.OnceValue(func() []turn {
 		return turnsFromMessages(view[max(0, len(view)-4000):])
@@ -155,10 +166,26 @@ func sessionFileHistory(path string) (historyEntry, error) {
 // and reports where it stopped.
 func readSessionMessages(path string, start int64) (historyEntry, error) {
 	var entry historyEntry
+	var chunks [][]piMessage
+	count := 0
 	tail, err := readTail(path, start, func(line []byte) error {
+		// Keep small reads on their existing growth path. Large reads collect
+		// bounded chunks instead of repeatedly copying the entire prefix.
+		if len(entry.msgs) >= 256 && len(entry.msgs) == cap(entry.msgs) {
+			chunks = append(chunks, entry.msgs)
+			count += len(entry.msgs)
+			entry.msgs = make([]piMessage, 0, 256)
+		}
 		entry.readLine(line)
 		return nil
 	})
+	if len(chunks) > 0 {
+		msgs := make([]piMessage, 0, count+len(entry.msgs))
+		for _, chunk := range chunks {
+			msgs = append(msgs, chunk...)
+		}
+		entry.msgs = append(msgs, entry.msgs...)
+	}
 	entry.tail = tail
 	return entry, err
 }
@@ -240,22 +267,33 @@ func applyContextEdits(msgs []piMessage, edits map[string]contextEdit) []piMessa
 	return out
 }
 
+// historyMessageValue decodes without retaining a second copy of the message JSON.
+// Each occurrence replaces the previous one, including null and invalid values.
+// The last occurrence decides validity, as with the former RawMessage field.
+type historyMessageValue struct {
+	message piMessage
+	valid   bool
+}
+
+func (value *historyMessageValue) UnmarshalJSON(data []byte) error {
+	value.message = piMessage{}
+	value.valid = json.Unmarshal(data, &value.message) == nil
+	return nil
+}
+
 // historyLineMessage is one of pi's message entries, with the time the file
 // wrote on the entry itself: the message inside carries none.
 func historyLineMessage(line []byte) (piMessage, bool) {
-	var msg piMessage
-	if len(line) == 0 {
-		return msg, false
-	}
 	var entry struct {
-		Type      string          `json:"type"`
-		ID        string          `json:"id"`
-		Timestamp string          `json:"timestamp"`
-		Message   json.RawMessage `json:"message"`
+		Type      string              `json:"type"`
+		ID        string              `json:"id"`
+		Timestamp string              `json:"timestamp"`
+		Message   historyMessageValue `json:"message"`
 	}
-	if json.Unmarshal(line, &entry) != nil || entry.Type != "message" || len(entry.Message) == 0 || json.Unmarshal(entry.Message, &msg) != nil {
-		return msg, false
+	if json.Unmarshal(line, &entry) != nil || entry.Type != "message" || !entry.Message.valid {
+		return piMessage{}, false
 	}
+	msg := entry.Message.message
 	msg.EntryID = entry.ID
 	if msg.Timestamp == 0 {
 		if at, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil {

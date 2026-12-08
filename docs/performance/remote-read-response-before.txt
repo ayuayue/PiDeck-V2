@@ -1,0 +1,54 @@
+=== RUN   TestRemoteReadResponseMustFinish
+=== RUN   TestRemoteReadResponseMustFinish/complete/decode=false
+=== RUN   TestRemoteReadResponseMustFinish/complete/decode=true
+=== RUN   TestRemoteReadResponseMustFinish/truncated/decode=false
+    remote_read_response_test.go:92: response read error = <nil>, want unexpected EOF
+=== RUN   TestRemoteReadResponseMustFinish/truncated/decode=true
+    remote_read_response_test.go:92: response read error = <nil>, want unexpected EOF
+=== RUN   TestRemoteReadResponseMustFinish/cancel/decode=false
+    remote_read_response_test.go:92: response read error = <nil>, want context canceled
+=== RUN   TestRemoteReadResponseMustFinish/cancel/decode=true
+    remote_read_response_test.go:92: response read error = <nil>, want context canceled
+=== RUN   TestRemoteReadResponseMustFinish/parent-deadline/decode=false
+    remote_read_response_test.go:92: response read error = <nil>, want context deadline exceeded
+=== RUN   TestRemoteReadResponseMustFinish/parent-deadline/decode=true
+    remote_read_response_test.go:92: response read error = <nil>, want context deadline exceeded
+=== RUN   TestRemoteReadResponseMustFinish/client-deadline/decode=false
+    remote_read_response_test.go:92: response read error = <nil>, want context deadline exceeded
+=== RUN   TestRemoteReadResponseMustFinish/client-deadline/decode=true
+    remote_read_response_test.go:92: response read error = <nil>, want context deadline exceeded
+--- FAIL: TestRemoteReadResponseMustFinish (4.02s)
+    --- PASS: TestRemoteReadResponseMustFinish/complete/decode=false (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/complete/decode=true (0.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/truncated/decode=false (0.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/truncated/decode=true (0.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/cancel/decode=false (0.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/cancel/decode=true (0.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/parent-deadline/decode=false (1.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/parent-deadline/decode=true (1.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/client-deadline/decode=false (1.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/client-deadline/decode=true (1.00s)
+=== RUN   TestRemoteReadResponseRetryIsBounded
+=== RUN   TestRemoteReadResponseRetryIsBounded/recover
+    remote_read_response_test.go:179: read attempts = 1, want 2
+    remote_read_response_test.go:182: snapshot host="discarded" version="tainted", want host="desk" without fields from a failed response
+=== RUN   TestRemoteReadResponseRetryIsBounded/persistent
+    remote_read_response_test.go:176: state read error = <nil>, want unexpected EOF
+    remote_read_response_test.go:179: read attempts = 1, want 2
+    remote_read_response_test.go:182: snapshot host="discarded" version="tainted", want host="" without fields from a failed response
+=== RUN   TestRemoteReadResponseRetryIsBounded/cancel
+    remote_read_response_test.go:176: state read error = <nil>, want context canceled
+    remote_read_response_test.go:182: snapshot host="discarded" version="tainted", want host="" without fields from a failed response
+=== RUN   TestRemoteReadResponseRetryIsBounded/parent-deadline
+    remote_read_response_test.go:176: state read error = <nil>, want context deadline exceeded
+    remote_read_response_test.go:182: snapshot host="discarded" version="tainted", want host="" without fields from a failed response
+=== RUN   TestRemoteReadResponseRetryIsBounded/auth
+--- FAIL: TestRemoteReadResponseRetryIsBounded (2.32s)
+    --- FAIL: TestRemoteReadResponseRetryIsBounded/recover (0.00s)
+    --- FAIL: TestRemoteReadResponseRetryIsBounded/persistent (0.00s)
+    --- FAIL: TestRemoteReadResponseRetryIsBounded/cancel (0.00s)
+    --- FAIL: TestRemoteReadResponseRetryIsBounded/parent-deadline (1.00s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/auth (1.31s)
+FAIL
+FAIL	example.com/pideck/internal/client	6.403s
+FAIL

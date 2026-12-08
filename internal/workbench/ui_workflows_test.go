@@ -18,7 +18,6 @@ import (
 )
 
 func TestDesktopWorkflowStartsFromRailAndKeepsHistory(t *testing.T) {
-	installCodexFixture(t)
 	t.Setenv("PIDECK_FAKE_ACP", "1")
 	t.Setenv("PIDECK_FAKE_ACP_UI", "1")
 	t.Setenv("PIDECK_FAKE_ACP_PERMISSION", "1")
@@ -41,8 +40,14 @@ func TestDesktopWorkflowStartsFromRailAndKeepsHistory(t *testing.T) {
 	if err := os.MkdirAll(presets, 0700); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := json.Marshal(map[string]any{"presets": []acpPreset{{ID: "workflow-test", Name: "Workflow Test",
-		Command: os.Args[0], Args: []string{"-test.run=^TestFakeACPAgent$"}}}})
+	// Absolute test executables keep Windows registry PATH and installed CLIs
+	// out of this UI regression. One reviewer finishes; the other waits to cancel.
+	raw, err := json.Marshal(map[string]any{"presets": []acpPreset{
+		{ID: "workflow-complete", Name: "Workflow Complete", Command: os.Args[0],
+			Args: []string{"-test.run=^TestFakeACPAgent$"}, Env: map[string]string{"PIDECK_FAKE_ACP_PERMISSION": "0"}},
+		{ID: "workflow-wait", Name: "Workflow Wait", Command: os.Args[0],
+			Args: []string{"-test.run=^TestFakeACPAgent$"}},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +99,9 @@ func TestDesktopWorkflowStartsFromRailAndKeepsHistory(t *testing.T) {
 	for _, selector := range []string{"workflow-reviewer-1", "workflow-reviewer-2", "workflow-summary"} {
 		screen.ScrollIntoView("id:" + selector)
 		screen.Press("id:" + selector)
-		option := "role:option ACP · Workflow Test"
+		option := "role:option /^ACP · Workflow Wait$/"
 		if selector == "workflow-reviewer-1" {
-			option = "role:option Codex"
+			option = "role:option /^ACP · Workflow Complete$/"
 		}
 		screen.WaitFor(option, 5*time.Second)
 		screen.ScrollIntoView(option)
@@ -118,11 +123,19 @@ func TestDesktopWorkflowStartsFromRailAndKeepsHistory(t *testing.T) {
 		if err != nil || len(status.Tasks) == 0 {
 			return false
 		}
-		native := status.Tasks[0]
-		if native.State.Terminal() && (native.State != orchestration.Completed || !native.Configuration.Confirmed) {
-			t.Fatalf("native reviewer did not complete: %s %s", native.State, native.Error)
+		reviewer := status.Tasks[0]
+		if reviewer.State.Terminal() && (reviewer.State != orchestration.Completed || !reviewer.Configuration.Confirmed) {
+			t.Fatalf("fixture reviewer did not complete: %s %s", reviewer.State, reviewer.Error)
 		}
-		return native.State == orchestration.Completed
+		return reviewer.State == orchestration.Completed
+	})
+	screen.WaitUntil(15*time.Second, func() bool {
+		status, err := engine.WorkflowStatus(context.Background(), ref.owner, ref.id)
+		if err != nil || len(status.Tasks) < 2 {
+			return false
+		}
+		waiting := a.byID[status.Tasks[1].SessionID]
+		return waiting != nil && waiting.askPending.GetUntracked() > 0
 	})
 	screen.Press("id:workflow-cancel-run")
 	screen.WaitFor("text:并行评审 · 已取消", 15*time.Second)
@@ -133,5 +146,24 @@ func TestDesktopWorkflowStartsFromRailAndKeepsHistory(t *testing.T) {
 	runs, err := store.RecentWorkflows(context.Background(), repo, 50)
 	if err != nil || len(runs) != 1 || runs[0].ID != ref.id || runs[0].State != orchestration.Cancelled {
 		t.Fatalf("expected one persistent cancelled workflow, got %+v, err=%v", runs, err)
+	}
+	status, err := engine.WorkflowStatus(context.Background(), ref.owner, ref.id)
+	if err != nil || len(status.Tasks) != 3 {
+		t.Fatalf("workflow tasks after cancellation: %+v, err=%v", status.Tasks, err)
+	}
+	for i, task := range status.Tasks {
+		instance := "workflow-wait"
+		if i == 0 {
+			instance = "workflow-complete"
+		}
+		selected := task.Configuration.Requested.Selection
+		if selected.Backend != "acp" || selected.Instance != instance {
+			t.Fatalf("step %d selected a non-fixture backend: %+v", i, selected)
+		}
+	}
+	if completed, cancelled, pending := status.Tasks[0], status.Tasks[1], status.Tasks[2]; completed.State != orchestration.Completed || !completed.Stopped || !completed.Configuration.Confirmed ||
+		cancelled.State != orchestration.Cancelled || !cancelled.Stopped || !cancelled.Configuration.Confirmed ||
+		pending.State != orchestration.Cancelled || pending.SessionID != "" || pending.Attempt != nil {
+		t.Fatalf("cancellation lost completed, stopped or never-dispatched evidence: %+v", status.Tasks)
 	}
 }

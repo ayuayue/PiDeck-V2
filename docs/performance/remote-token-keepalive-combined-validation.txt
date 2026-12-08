@@ -1,0 +1,44 @@
+=== RUN   TestRemoteTokenManualRevocationOnKeepAlive
+    remote_token_keepalive_test.go:26: same connection: status=200 replacement header=false
+    remote_token_keepalive_test.go:27: same connection: status=200 replacement header=true
+    remote_token_keepalive_test.go:33: same connection: status=401 replacement header=false
+    remote_token_keepalive_test.go:34: same connection: status=401 replacement header=false
+    remote_token_keepalive_test.go:35: same connection: status=200 replacement header=false
+--- PASS: TestRemoteTokenManualRevocationOnKeepAlive (0.05s)
+=== RUN   TestRemoteTokenGraceExpiryOnKeepAlive
+    remote_token_keepalive_test.go:42: same connection: status=200 replacement header=true
+    remote_token_keepalive_test.go:44: same connection: status=200 replacement header=true
+    remote_token_keepalive_test.go:46: same connection: status=401 replacement header=false
+    remote_token_keepalive_test.go:47: same connection: status=200 replacement header=false
+    remote_token_keepalive_test.go:48: same connection: status=401 replacement header=false
+--- PASS: TestRemoteTokenGraceExpiryOnKeepAlive (0.00s)
+=== RUN   TestRemoteTokenRotationIssuesOnTime
+--- PASS: TestRemoteTokenRotationIssuesOnTime (0.07s)
+=== RUN   TestRemoteTokenRotationReachesTheClient
+--- PASS: TestRemoteTokenRotationReachesTheClient (0.09s)
+=== RUN   TestRemoteTokenManualRotationEndsTheOldOneAtOnce
+--- PASS: TestRemoteTokenManualRotationEndsTheOldOneAtOnce (0.06s)
+=== RUN   TestRemoteTokenRotationSwitchIssuesAToken
+--- PASS: TestRemoteTokenRotationSwitchIssuesAToken (0.06s)
+=== RUN   TestRemoteTokenExpiryDefaultsOff
+--- PASS: TestRemoteTokenExpiryDefaultsOff (0.00s)
+=== RUN   TestRemoteTokenAccepted
+--- PASS: TestRemoteTokenAccepted (0.00s)
+=== RUN   TestRemoteTokenRotationOffKeepsReplacedToken
+--- PASS: TestRemoteTokenRotationOffKeepsReplacedToken (0.00s)
+=== RUN   TestRemoteTokenGateHandsOutTheNewOne
+--- PASS: TestRemoteTokenGateHandsOutTheNewOne (0.00s)
+=== RUN   TestRemoteTokenRotateAtFollowsTheSwitch
+--- PASS: TestRemoteTokenRotateAtFollowsTheSwitch (0.00s)
+=== RUN   TestRemoteTokenEditor
+=== RUN   TestRemoteTokenEditor/initial
+=== RUN   TestRemoteTokenEditor/replace
+--- PASS: TestRemoteTokenEditor (0.59s)
+    --- PASS: TestRemoteTokenEditor/initial (0.32s)
+    --- PASS: TestRemoteTokenEditor/replace (0.27s)
+=== RUN   TestRemoteTokenManualSettingRevokesOldTokens
+--- PASS: TestRemoteTokenManualSettingRevokesOldTokens (0.02s)
+=== RUN   TestRemoteTokenManualSettingRejectsInvalidInput
+--- PASS: TestRemoteTokenManualSettingRejectsInvalidInput (0.01s)
+PASS
+ok  	example.com/pideck/internal/workbench	1.035s

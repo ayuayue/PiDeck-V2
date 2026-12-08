@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,6 +60,10 @@ func TestWorkflowParallelReservationsAndFrozenProfiles(t *testing.T) {
 	started := make(chan orchestration.Task, 5)
 	release := make(chan struct{})
 	e, err := orchestration.New(context.Background(), s, testExecutor(func(ctx context.Context, task orchestration.Task, checkpoint func(orchestration.Preparation) error) orchestration.Result {
+		saved, err := s.Get(ctx, task.Scope.Owner, task.ID)
+		if err != nil || task.Attempt == nil || !task.Attempt.Valid() || saved.Attempt == nil || *saved.Attempt != *task.Attempt {
+			return orchestration.Result{Error: "workflow execution identity was not durable before launch", Stopped: true}
+		}
 		if err := checkpoint(workflowPreparation(task)); err != nil {
 			return orchestration.Result{Error: err.Error(), Stopped: true}
 		}
@@ -88,12 +93,16 @@ func TestWorkflowParallelReservationsAndFrozenProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := receiveWorkflowTask(t, started), receiveWorkflowTask(t, started)
-	if a.ID == b.ID || a.InputCommit != workflowBase || b.InputCommit != workflowBase {
+	if a.ID == b.ID || a.InputCommit != workflowBase || b.InputCommit != workflowBase || a.Attempt.ID == b.Attempt.ID {
 		t.Fatal("parallel tasks lost identity or frozen base")
 	}
 	pending, err := e.Status(context.Background(), "parent", status.Run.Nodes[2].TaskID)
-	if err != nil || pending.State != orchestration.Pending {
+	if err != nil || pending.State != orchestration.Pending || pending.Attempt != nil {
 		t.Fatalf("summary claimed a slot before dependencies: %+v %v", pending, err)
+	}
+	ctx := context.Background()
+	if history, err := e.Attempts(ctx, "parent", pending.ID, 0, 10); err != nil || len(history) != 0 {
+		t.Fatalf("unlaunched dependency has attempt history: %+v %v", history, err)
 	}
 	profiles[0].Selection.Model = "edited"
 	again, err := e.StartWorkflow(context.Background(), testScope(), request, profiles, orchestration.Selection{}, strings.Repeat("a", 40))
@@ -108,6 +117,17 @@ func TestWorkflowParallelReservationsAndFrozenProfiles(t *testing.T) {
 	final := awaitWorkflow(t, e, status.Run.ID)
 	if final.Run.State != orchestration.Completed || len(final.Tasks) != 3 || final.Tasks[2].Configuration.Resolved.Model != "model" {
 		t.Fatalf("wrong final/frozen configuration: %+v", final)
+	}
+	identities := map[string]bool{}
+	for _, task := range final.Tasks {
+		if task.Attempt == nil || !task.Attempt.Valid() || identities[task.Attempt.ID] {
+			t.Fatalf("workflow steps reused or lost execution identity: %+v", task)
+		}
+		identities[task.Attempt.ID] = true
+		history, err := e.Attempts(ctx, "parent", task.ID, 0, 10)
+		if err != nil || len(history) != 1 || !reflect.DeepEqual(history[0].Task, task) || history[0].AdmittedAt == nil {
+			t.Fatalf("workflow step lost its durable attempt snapshot: %+v %v", history, err)
+		}
 	}
 	if _, err = e.WorkflowStatus(context.Background(), "foreign", status.Run.ID); !errors.Is(err, orchestration.ErrNotFound) {
 		t.Fatalf("cross-owner workflow read: %v", err)
@@ -251,6 +271,12 @@ func TestWorkflowMigrationAndRestartNeverReplay(t *testing.T) {
 	if _, err = legacy.Exec("DROP TABLE workflows"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = legacy.Exec("DROP TABLE task_attempts"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = legacy.Exec("DROP TABLE workflow_repairs"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = legacy.Exec("PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
@@ -382,11 +408,16 @@ func TestWorkflowCrashRecoveryFencesUndispatchedReservations(t *testing.T) {
 	scope := testScope()
 	run := orchestration.Workflow{ID: "interrupted", Revision: 1, Scope: scope, RequestID: "interrupted", Hash: "frozen", State: orchestration.Running, CreatedAt: now, UpdatedAt: now, Deadline: scope.Deadline}
 	var tasks []orchestration.Task
-	for _, id := range []string{"first", "summary"} {
+	for _, id := range []string{"first", "second", "third", "summary"} {
 		run.Nodes = append(run.Nodes, orchestration.WorkflowNode{ID: id, TaskID: id})
 		tasks = append(tasks, orchestration.Task{ID: id, Revision: 1, Scope: scope, WorkflowID: run.ID, State: orchestration.Pending, Deadline: scope.Deadline, Configuration: orchestration.Configuration{Requested: orchestration.Request{RequestID: id}}})
 	}
 	if _, _, err = s.CreateWorkflow(context.Background(), run, tasks, 32); err != nil {
+		t.Fatal(err)
+	}
+	// A claimed launch may have executed; dependency reservations cannot have.
+	tasks[0].Attempt = &orchestration.AttemptIdentity{SchemaVersion: "attempt_identity.v1", ID: "0123456789abcdef0123456789abcdef", Number: 1, Fence: 1}
+	if _, err = s.ActivateTask(context.Background(), tasks[0], 4); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Close(); err != nil {
@@ -409,9 +440,37 @@ func TestWorkflowCrashRecoveryFencesUndispatchedReservations(t *testing.T) {
 	if err != nil || status.Run.State != orchestration.Unknown || calls.Load() != 0 {
 		t.Fatalf("recovery replayed work: %+v %v", status, err)
 	}
+	for i, task := range status.Tasks {
+		if i == 0 {
+			if task.State != orchestration.Unknown || task.Stopped {
+				t.Fatalf("unresolved launch lost its fence: %+v", task)
+			}
+		} else if task.State != orchestration.Cancelled || !task.Stopped || task.Error == "" {
+			t.Fatalf("undispatched reservation was not safely cancelled: %+v", task)
+		}
+	}
+	if err = s.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	for _, task := range status.Tasks {
-		if task.State != orchestration.Unknown {
-			t.Fatalf("old reservation regained execution authority: %+v", task)
+		again, err := s.Get(context.Background(), scope.Owner, task.ID)
+		if err != nil || again.Revision != task.Revision || again.State != task.State {
+			t.Fatalf("repeated recovery changed a terminal receipt: %+v %v", again, err)
+		}
+	}
+	for i, id := range []string{"new-dispatch", "over-capacity"} {
+		config, err := orchestration.Resolve(scope, testRequest(id), nil, orchestration.Selection{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := orchestration.Task{ID: id, Revision: 1, Scope: scope, Configuration: config, State: orchestration.Queued, Deadline: scope.Deadline}
+		task.Hash = orchestration.RequestHash(scope, config)
+		_, created, err := s.Create(context.Background(), task, 4, 32)
+		if i == 0 && (err != nil || !created) {
+			t.Fatalf("undispatched reservations still consume execution slots: %v", err)
+		}
+		if i == 1 && !errors.Is(err, orchestration.ErrBudget) {
+			t.Fatalf("unresolved launch released its execution slot: %v", err)
 		}
 	}
 }
@@ -422,7 +481,7 @@ func TestWorkflowMigrationRejectsNewerDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.db.Exec("PRAGMA user_version=4"); err != nil {
+	if _, err = s.db.Exec("PRAGMA user_version=9"); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Close(); err != nil {

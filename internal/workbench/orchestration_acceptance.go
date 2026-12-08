@@ -32,6 +32,10 @@ func prepareAcceptance(ctx context.Context, status orchestration.WorkflowStatus)
 	if delegationTaskID("delegate-"+status.Run.ID) != status.Run.ID {
 		return proposal, "", errors.New("invalid workflow identity")
 	}
+	executionID, err := delegationExecutionID(writer)
+	if err != nil {
+		return proposal, "", err
+	}
 	artifact := writer.Artifact
 	git := candidateGit{project: status.Run.Scope.Project}
 	run := func(args ...string) (string, error) {
@@ -62,7 +66,7 @@ func prepareAcceptance(ctx context.Context, status orchestration.WorkflowStatus)
 	if dirty != "" {
 		return proposal, "", errors.New("acceptance requires a clean target checkout")
 	}
-	retained, err := run("rev-parse", "--verify", "refs/pideck/orchestration/"+writer.ID)
+	retained, err := run("rev-parse", "--verify", "refs/pideck/orchestration/"+executionID)
 	if err != nil || strings.TrimSpace(retained) != artifact.Commit {
 		return proposal, "", errors.New("retained candidate changed or is unavailable")
 	}
@@ -124,8 +128,16 @@ func publishAcceptance(ctx context.Context, status orchestration.WorkflowStatus,
 	if orchestration.AcceptanceHash(status.Run.Scope.Owner, status.Run.ID, status.Run.Scope.Project, intent.RequestID, proposal) != intent.BindingHash {
 		return errors.New("acceptance inputs changed after approval")
 	}
+	writer, err := orchestration.AcceptanceCandidate(status)
+	if err != nil {
+		return err
+	}
+	executionID, err := delegationExecutionID(writer)
+	if err != nil {
+		return err
+	}
 	git := candidateGit{project: status.Run.Scope.Project}
-	input := fmt.Sprintf("start\nverify %s %s\nverify refs/pideck/orchestration/%s %s\ncreate %s %s\nprepare\ncommit\n", proposal.HeadRef, proposal.HeadCommit, proposal.Artifact.TaskID, proposal.Artifact.Commit, proposal.TargetRef, proposal.Artifact.Commit)
+	input := fmt.Sprintf("start\nverify %s %s\nverify refs/pideck/orchestration/%s %s\ncreate %s %s\nprepare\ncommit\n", proposal.HeadRef, proposal.HeadCommit, executionID, proposal.Artifact.Commit, proposal.TargetRef, proposal.Artifact.Commit)
 	_, err = git.runInput(ctx, input, "update-ref", "--stdin")
 	return err
 }

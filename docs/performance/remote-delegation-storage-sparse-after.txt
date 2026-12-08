@@ -1,0 +1,12 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkRemoteTranscriptLoaded/turns=500/delegations-12         	    3274	     38294 ns/op	   27777 B/op	       7 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/delegations-12         	    3406	     34063 ns/op	   27776 B/op	       7 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/delegations-12         	    3998	     35795 ns/op	   27777 B/op	       7 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/delegations-12       	      12	   8428658 ns/op	 1747929 B/op	     133 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/delegations-12       	      15	   8821467 ns/op	 1747928 B/op	     133 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/delegations-12       	      13	   8032992 ns/op	 1747930 B/op	     133 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	1.002s

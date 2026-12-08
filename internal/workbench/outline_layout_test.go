@@ -32,7 +32,7 @@ func TestOutlineFitsShortWindow(t *testing.T) {
 						}
 						screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 							cx.SetTheme(viewkit.Theme())
-							s := &session{ID: "outline-layout", turns: core.NewSignalFunc(cx, turns, nil)}
+							s := &session{ID: "outline-layout", turns: newSessionTurns(cx, turns)}
 							a := &app{cx: cx, langRev: core.NewSignal(cx, 0), outlineOpen: core.NewSignal(cx, true),
 								activeID: core.NewSignal(cx, s.ID), byID: map[string]*session{s.ID: s}}
 							return core.View{Style: ui.FillRest, Children: []core.Node{a.outlineDialog()}}

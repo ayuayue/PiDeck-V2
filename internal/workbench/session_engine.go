@@ -74,9 +74,9 @@ func (a *app) ensureEngine(s *session, then func()) {
 	withBrowser := !s.Target.remote() && a.localToolsExtension != "" && a.browser.owner.GetUntracked() == s.ID
 	withOrchestration := a.orchestration != nil && s.orchestrationID == "" && !s.Target.remote() && a.localToolsExtension != ""
 	if w := s.warmPi; w != nil {
-		// A prewarmed process carries no per-session tool server; when this
-		// session needs one, boot a process that has it.
-		if !withTrajectory && !withBrowser && !withOrchestration && !w.C.isClosed() {
+		// Workers need containment from process creation, so a warm process
+		// cannot be adopted even when no per-session tool server is needed.
+		if s.orchestrationID == "" && !withTrajectory && !withBrowser && !withOrchestration && !w.C.isClosed() {
 			s.warmPi = nil
 			s.phase.Set(phaseReadingState)
 			go a.startEngineWarm(s, w.C, generation, started)
@@ -107,7 +107,7 @@ func (a *app) startEngine(s *session, generation uint64, started chan<- *piClien
 	if s.External || s.Target.remote() {
 		sessionFile = s.File
 	}
-	var local piLocalTools
+	local := piLocalTools{contained: s.orchestrationID != "" && !s.Target.remote()}
 	var listeners []func()
 	closeTools := func() {
 		for _, close := range listeners {

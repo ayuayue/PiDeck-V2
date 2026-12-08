@@ -1,0 +1,156 @@
+=== RUN   TestPiMessageBlocksShapeCompatibility
+=== RUN   TestPiMessageBlocksShapeCompatibility/""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"_\r\n\t"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"null"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"旧格式\\n中文\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[null]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"unknown\",\"extra\":42}]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"_\r\n\t[_{\"type\":\"thinking\",\"thinking\":\"reason\"}_]_\n"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"unterminated"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"["
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\"},42]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"{\"type\":\"text\"}"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"true"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"123"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[]_trailing"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\u00a0\"text\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"\\ud800\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"image\",\"data\":\"invalid\"}]"
+--- PASS: TestPiMessageBlocksShapeCompatibility (0.01s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"_\r\n\t" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"null" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"旧格式\\n中文\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[null]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"unknown\",\"extra\":42}]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"_\r\n\t[_{\"type\":\"thinking\",\"thinking\":\"reason\"}_]_\n" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"unterminated" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\"},42]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"{\"type\":\"text\"}" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"true" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"123" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[]_trailing" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\u00a0\"text\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"\\ud800\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"image\",\"data\":\"invalid\"}]" (0.00s)
+=== RUN   TestMessageDecodeFileProjection
+    message_decode_performance_test.go:100: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+--- PASS: TestMessageDecodeFileProjection (0.02s)
+=== RUN   TestPiMessageBlocksShapeCompatibility
+=== RUN   TestPiMessageBlocksShapeCompatibility/""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"_\r\n\t"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"null"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"旧格式\\n中文\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[null]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"unknown\",\"extra\":42}]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"_\r\n\t[_{\"type\":\"thinking\",\"thinking\":\"reason\"}_]_\n"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"unterminated"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"["
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\"},42]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"{\"type\":\"text\"}"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"true"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"123"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[]_trailing"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\u00a0\"text\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"\\ud800\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"image\",\"data\":\"invalid\"}]"
+--- PASS: TestPiMessageBlocksShapeCompatibility (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"_\r\n\t" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"null" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"旧格式\\n中文\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[null]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"unknown\",\"extra\":42}]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"_\r\n\t[_{\"type\":\"thinking\",\"thinking\":\"reason\"}_]_\n" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"unterminated" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\"},42]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"{\"type\":\"text\"}" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"true" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"123" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[]_trailing" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\u00a0\"text\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"\\ud800\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"image\",\"data\":\"invalid\"}]" (0.00s)
+=== RUN   TestMessageDecodeFileProjection
+    message_decode_performance_test.go:100: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+--- PASS: TestMessageDecodeFileProjection (0.02s)
+=== RUN   TestPiMessageBlocksShapeCompatibility
+=== RUN   TestPiMessageBlocksShapeCompatibility/""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"_\r\n\t"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"null"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"旧格式\\n中文\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[null]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"unknown\",\"extra\":42}]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"_\r\n\t[_{\"type\":\"thinking\",\"thinking\":\"reason\"}_]_\n"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"unterminated"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"["
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\"},42]"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"{\"type\":\"text\"}"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"true"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"123"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[]_trailing"
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\u00a0\"text\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"\"\\ud800\""
+=== RUN   TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"image\",\"data\":\"invalid\"}]"
+--- PASS: TestPiMessageBlocksShapeCompatibility (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"_\r\n\t" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"null" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"旧格式\\n中文\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[null]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"unknown\",\"extra\":42}]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"_\r\n\t[_{\"type\":\"thinking\",\"thinking\":\"reason\"}_]_\n" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"unterminated" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"text\"},42]" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"{\"type\":\"text\"}" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"true" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"123" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[]_trailing" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\u00a0\"text\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"\"\\ud800\"" (0.00s)
+    --- PASS: TestPiMessageBlocksShapeCompatibility/"[{\"type\":\"image\",\"data\":\"invalid\"}]" (0.00s)
+=== RUN   TestMessageDecodeFileProjection
+    message_decode_performance_test.go:100: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+--- PASS: TestMessageDecodeFileProjection (0.02s)
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkMessageDecodeFile
+BenchmarkMessageDecodeFile/turns=500
+    message_decode_performance_test.go:111: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkMessageDecodeFile/turns=500/project
+BenchmarkMessageDecodeFile/turns=500/project-12 	      25	   4484932 ns/op	 3108603 B/op	   26747 allocs/op
+BenchmarkMessageDecodeFile/turns=500/project-12 	      30	   4401870 ns/op	 3109202 B/op	   26748 allocs/op
+BenchmarkMessageDecodeFile/turns=500/project-12 	      30	   4270693 ns/op	 3108285 B/op	   26746 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      12	  10214133 ns/op	 8045936 B/op	   36279 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      13	   9693069 ns/op	 8046084 B/op	   36294 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      12	   9996267 ns/op	 8046922 B/op	   36299 allocs/op
+BenchmarkMessageDecodeFile/turns=1000
+    message_decode_performance_test.go:111: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkMessageDecodeFile/turns=1000/project
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      12	  10664567 ns/op	 6684883 B/op	   54256 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      12	  10705092 ns/op	 6683947 B/op	   54253 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      12	   9660292 ns/op	 6684392 B/op	   54254 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  22756983 ns/op	16312276 B/op	   73347 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  23695217 ns/op	16312481 B/op	   73351 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  21102683 ns/op	16311457 B/op	   73347 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	2.205s

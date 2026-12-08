@@ -1,0 +1,24 @@
+=== RUN   TestHistoryMessageCollectionPreservesReplay
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=0
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=1
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=255
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=256
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=257
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=511
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=512
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=513
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=1025
+=== RUN   TestHistoryMessageCollectionPreservesReplay/messages=4097
+--- PASS: TestHistoryMessageCollectionPreservesReplay (0.10s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=0 (0.00s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=1 (0.00s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=255 (0.00s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=256 (0.00s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=257 (0.01s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=511 (0.01s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=512 (0.01s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=513 (0.01s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=1025 (0.01s)
+    --- PASS: TestHistoryMessageCollectionPreservesReplay/messages=4097 (0.05s)
+PASS
+ok  	example.com/pideck/internal/workbench	0.185s

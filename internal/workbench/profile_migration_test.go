@@ -153,6 +153,9 @@ func TestProfileStoreRejectsInterruptedMigration(t *testing.T) {
 	if result == nil || result.err == nil || result.store != nil {
 		t.Fatalf("interrupted migration opened a store: %+v", result)
 	}
+	if !result.migration {
+		t.Fatal("a copy failure was reported as a plain store failure")
+	}
 	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("migration failure created a fresh profile: %v", err)
 	}

@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+type workflowExecution struct{ owner, id string }
+
 func (e *Engine) StartWorkflow(ctx context.Context, scope Scope, request WorkflowRequest, profiles []Profile, defaults Selection, baseCommit string, checks ...ProjectCheck) (WorkflowStatus, error) {
 	run, tasks, err := buildWorkflow(scope, request, profiles, defaults, baseCommit, checks...)
 	if err != nil {
@@ -31,9 +33,7 @@ func (e *Engine) StartWorkflow(ctx context.Context, scope Scope, request Workflo
 		return WorkflowStatus{}, err
 	}
 	if created {
-		runctx, cancel := context.WithDeadline(e.lifetime, run.Deadline)
-		e.wg.Add(1)
-		go func() { defer cancel(); e.runWorkflow(runctx, run.Scope.Owner, run.ID) }()
+		e.startWorkflow(run)
 		e.notify()
 	}
 	status, err := e.workflowSnapshot(ctx, scope.Owner, run.ID, true)
@@ -116,8 +116,35 @@ func (e *Engine) WaitWorkflow(ctx context.Context, owner, id string) (WorkflowSt
 		}
 	}
 }
+
+// startWorkflow is called with e.mu held. A paused run keeps its scheduler;
+// a newly granted generation wakes that scheduler rather than duplicating it.
+func (e *Engine) startWorkflow(run Workflow) {
+	key := workflowExecution{owner: run.Scope.Owner, id: run.ID}
+	if e.workflows == nil {
+		e.workflows = make(map[workflowExecution]struct{})
+	}
+	if _, ok := e.workflows[key]; ok {
+		return
+	}
+	e.workflows[key] = struct{}{}
+	runctx, cancel := context.WithDeadline(e.lifetime, run.Deadline)
+	e.wg.Add(1)
+	go func() {
+		defer cancel()
+		defer e.workflowFinished(key)
+		e.runWorkflow(runctx, run.Scope.Owner, run.ID)
+	}()
+}
+
+func (e *Engine) workflowFinished(key workflowExecution) {
+	e.mu.Lock()
+	delete(e.workflows, key)
+	e.mu.Unlock()
+	e.wg.Done()
+}
+
 func (e *Engine) runWorkflow(ctx context.Context, owner, id string) {
-	defer e.wg.Done()
 	for {
 		// A deadline cancels launches, not the final durable cancellation receipt.
 		writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -168,6 +195,12 @@ func (e *Engine) advanceWorkflow(ctx, lifetime context.Context, owner, id string
 		run.State, run.Error = Stopping, lifetime.Err().Error()
 		return true, false, e.saveWorkflow(ctx, run)
 	}
+	if run.State == RepairPending {
+		return false, false, nil
+	}
+	if paused, err := e.pauseWorkflowForRepair(ctx, status); paused || err != nil {
+		return paused, false, err
+	}
 	byNode := make(map[string]Task, len(run.Nodes))
 	for i, node := range run.Nodes {
 		byNode[node.ID] = status.Tasks[i]
@@ -189,8 +222,8 @@ func (e *Engine) advanceWorkflow(ctx, lifetime context.Context, owner, id string
 				if err := e.change(ctx, task); err != nil {
 					return false, false, err
 				}
-				if cancel := e.running[task.ID]; cancel != nil {
-					cancel()
+				if owned, ok := e.running[task.ID]; ok && owned.attempt == attemptIdentity(task) {
+					owned.cancel()
 				}
 				return true, false, nil
 			}
@@ -235,6 +268,9 @@ func (e *Engine) advanceWorkflow(ctx, lifetime context.Context, owner, id string
 			task.State, task.Stopped, task.Error = Blocked, true, "dependency report context exceeds 128 KiB"
 			return true, false, e.change(ctx, task)
 		}
+		if task.Attempt, err = newAttemptIdentity(); err != nil {
+			return false, false, err
+		}
 		task, err = e.store.(WorkflowStore).ActivateTask(ctx, task, 4)
 		if errors.Is(err, ErrCapacity) {
 			continue
@@ -243,9 +279,9 @@ func (e *Engine) advanceWorkflow(ctx, lifetime context.Context, owner, id string
 			return false, false, err
 		}
 		runctx, cancel := context.WithDeadline(lifetime, task.Deadline)
-		e.running[task.ID] = cancel
+		e.running[task.ID] = execution{attempt: attemptIdentity(task), cancel: cancel}
 		e.wg.Add(1)
-		go e.run(runctx, task)
+		go e.run(runctx, task, attemptIdentity(task))
 		e.notify()
 		return true, false, nil
 	}

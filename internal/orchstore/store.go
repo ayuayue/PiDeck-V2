@@ -44,7 +44,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fail(err)
 	}
-	if version > 3 {
+	if version > 8 {
 		return fail(fmt.Errorf("orchestration store version %d is newer than this app", version))
 	}
 	for _, statement := range []string{
@@ -129,11 +129,38 @@ func (s *Store) Create(ctx context.Context, t orchestration.Task, maxActive, max
 	return t, err == nil, err
 }
 func (s *Store) Save(ctx context.Context, t orchestration.Task) error {
+	identity := orchestration.AttemptIdentity{}
+	if t.Attempt != nil {
+		identity = *t.Attempt
+		if !identity.Valid() {
+			return orchestration.ErrConflict
+		}
+	}
 	raw, err := json.Marshal(t)
 	if err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, "UPDATE tasks SET revision=?,state=?,body=? WHERE id=? AND owner=? AND revision=?", t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Revision cannot authorize changing execution identity or terminal history.
+	// Legacy rows without identity remain readable and cannot gain a new one here.
+	result, err := tx.ExecContext(ctx, `UPDATE tasks SET revision=?,state=?,body=?
+		WHERE id=? AND owner=? AND revision=? AND state NOT IN ('completed','failed','cancelled','blocked','outcome_unknown')
+		AND COALESCE(json_extract(body,'$.attempt.schemaVersion'),'')=? AND COALESCE(json_extract(body,'$.attempt.id'),'')=?
+		AND COALESCE(json_extract(body,'$.attempt.number'),0)=? AND COALESCE(json_extract(body,'$.attempt.fence'),0)=?
+		AND COALESCE(json_extract(body,'$.retry'),'')=COALESCE(json_extract(?,'$.retry'),'')
+		AND COALESCE(json_extract(body,'$.generation'),0)=?
+		AND (?=0 OR ?='cancelled' OR ((?<>'' OR ?='blocked') AND EXISTS (
+			SELECT 1 FROM workflows w WHERE w.id=json_extract(tasks.body,'$.workflowId') AND w.owner=tasks.owner
+			AND w.state IN ('running','stopping') AND json_extract(w.body,'$.generation')=1
+			AND json_extract(w.body,'$.resume.schemaVersion')='workflow_resume.v1')))`,
+		t.Revision, t.State, raw, t.ID, t.Scope.Owner, t.Revision-1, identity.SchemaVersion, identity.ID, identity.Number, identity.Fence, raw,
+		t.Generation, t.Generation, t.State, identity.ID, t.State)
 	if err != nil {
 		return err
 	}
@@ -141,7 +168,13 @@ func (s *Store) Save(ctx context.Context, t orchestration.Task) error {
 	if err == nil && n != 1 {
 		err = orchestration.ErrConflict
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if err := saveAttempt(ctx, tx, t, raw); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 func (s *Store) Recover(ctx context.Context) error {
 	s.mu.Lock()
@@ -176,9 +209,17 @@ func (s *Store) Recover(ctx context.Context) error {
 		return err
 	}
 	for _, t := range pending {
-		t.State = orchestration.Unknown
-		t.Stopped = false
-		t.Error = "host restarted with an unresolved execution; prompt was not replayed"
+		if t.State == orchestration.Pending {
+			// Dependency reservations have no launch intent. Cancel them without
+			// replay so they cannot become phantom executions that hold capacity.
+			t.State = orchestration.Cancelled
+			t.Stopped = true
+			t.Error = "host restarted before dispatch; dependency reservation cancelled without execution"
+		} else {
+			t.State = orchestration.Unknown
+			t.Stopped = false
+			t.Error = "host restarted with an unresolved execution; prompt was not replayed"
+		}
 		t.Revision++
 		t.UpdatedAt = time.Now().UTC()
 		raw, err := json.Marshal(t)
@@ -186,6 +227,9 @@ func (s *Store) Recover(ctx context.Context) error {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE tasks SET state=?,revision=?,body=? WHERE id=?", t.State, t.Revision, raw, t.ID); err != nil {
+			return err
+		}
+		if err = saveAttempt(ctx, tx, t, raw); err != nil {
 			return err
 		}
 	}

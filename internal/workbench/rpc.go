@@ -94,15 +94,19 @@ type piMessage struct {
 
 // blocks reads the message's content blocks, whichever shape it holds.
 func (m *piMessage) blocks() []piContent {
-	if len(m.Content) == 0 {
+	content := bytes.TrimSpace(m.Content)
+	if len(content) == 0 {
 		return nil
 	}
-	var text string
-	if json.Unmarshal(m.Content, &text) == nil {
-		if text == "" {
+	if content[0] == '"' {
+		var text string
+		if json.Unmarshal(m.Content, &text) != nil || text == "" {
 			return nil
 		}
 		return []piContent{{Type: "text", Text: text}}
+	}
+	if content[0] != '[' {
+		return nil
 	}
 	var blocks []piContent
 	if json.Unmarshal(m.Content, &blocks) != nil {
@@ -272,6 +276,8 @@ type piClient struct {
 	pending map[string]chan response
 	closed  bool
 
+	containment processContainment // immutable after launch; nil for ordinary sessions
+
 	continuationSource    *continuationPiSource // guarded by mu
 	continuationPrompt    *continuationPiPrompt // guarded by mu
 	continuationAvailable bool                  // extension hint only; guarded by mu
@@ -293,6 +299,7 @@ type piLocalTools struct {
 	extension  string
 	env        []string
 	modelProbe bool
+	contained  bool
 }
 
 func startPi(t target, piPath, dir, appSessions, id, sessionFile string, onEvent func(piEvent), onUI func(uiRequest), onExit func(error), local ...piLocalTools) (*piClient, error) {
@@ -300,7 +307,8 @@ func startPi(t target, piPath, dir, appSessions, id, sessionFile string, onEvent
 	if err != nil {
 		return nil, err
 	}
-	return startPiCommand(cmd, hooks{onEvent: onEvent, onUI: onUI, onExit: onExit}, nil)
+	contained := !t.remote() && len(local) > 0 && local[0].contained
+	return launchPiCommand(cmd, hooks{onEvent: onEvent, onUI: onUI, onExit: onExit}, nil, contained)
 }
 
 // Build once so continuation startup can freeze the same command and environment
@@ -360,6 +368,10 @@ func buildPiCommand(t target, piPath, dir, appSessions, id, sessionFile string, 
 }
 
 func startPiCommand(cmd *exec.Cmd, callbacks hooks, beforeStart func()) (*piClient, error) {
+	return launchPiCommand(cmd, callbacks, beforeStart, false)
+}
+
+func launchPiCommand(cmd *exec.Cmd, callbacks hooks, beforeStart func(), contained bool) (*piClient, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -384,17 +396,30 @@ func startPiCommand(cmd *exec.Cmd, callbacks hooks, beforeStart func()) (*piClie
 	if beforeStart != nil {
 		beforeStart()
 	}
-	if err := cmd.Start(); err != nil {
+	var containment processContainment
+	if contained {
+		containment, err = startDelegatedProcess(cmd)
+	} else {
+		err = cmd.Start()
+	}
+	if err != nil {
+		// Containment may reject admission before exec.Start owns the pipes.
+		_ = stdin.Close()
+		_ = stdout.Close()
+		_ = stderr.Close()
+		_ = cmd.Stdin.(*os.File).Close()
+		_ = cmd.Stdout.(*os.File).Close()
+		_ = cmd.Stderr.(*os.File).Close()
 		return nil, fmt.Errorf("启动 pi 失败：%w", err)
 	}
 
-	c := &piClient{cmd: cmd, in: stdin, pending: map[string]chan response{},
+	c := &piClient{cmd: cmd, in: stdin, pending: map[string]chan response{}, containment: containment,
 		stderr: &ringBuffer{limit: 64 << 10}}
 	c.hooks.Store(callbacks)
 
+	track(c)
 	go c.read(stdout)
 	go func() { _, _ = io.Copy(c.stderr, stderr) }()
-	track(c)
 	return c, nil
 }
 
@@ -501,7 +526,13 @@ func (c *piClient) dispatch(line []byte) {
 // shutdown fails outstanding calls and tells the app once.
 func (c *piClient) shutdown(err error) {
 	c.exitOnce.Do(func() {
-		untrack(c)
+		if c.containment == nil {
+			untrack(c)
+		} else {
+			// EOF can precede descendant exit. Keep ownership until stop has
+			// confirmed member exits, including on an unexpected root exit.
+			go c.stop()
+		}
 		c.mu.Lock()
 		c.closed = true
 		pending := c.pending
@@ -556,6 +587,12 @@ func (c *piClient) uiResponse(id string, value map[string]any) {
 
 // stop closes stdin, gives pi time to settle, then kills it.
 func (c *piClient) stop() {
+	if c.containment != nil {
+		// Preserve member handles before a graceful shutdown removes wrappers
+		// from the job's live PID list. Failure still permits cancellation but
+		// cannot manufacture the missing exit evidence.
+		_ = c.containment.prepareStop()
+	}
 	c.mu.Lock()
 	c.closed = true
 	if c.in != nil {
@@ -576,12 +613,28 @@ func (c *piClient) stop() {
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
-		killTree(c.cmd)
+		if c.containment == nil {
+			killTree(c.cmd)
+		} else {
+			c.stopContainment()
+		}
 		// Wait for the process to be gone, so its files are free again.
 		select {
 		case <-done:
 		case <-time.After(2 * time.Second):
 		}
+	}
+	// The root may have exited before its detached descendants. Always finish
+	// the container, even when Wait returned without needing a forced root stop.
+	c.stopContainment()
+}
+
+func (c *piClient) stopContainment() {
+	if c.containment == nil {
+		return
+	}
+	if stopContainedExecution(c.containment) == nil {
+		untrack(c)
 	}
 }
 

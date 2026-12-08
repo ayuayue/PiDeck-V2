@@ -1,0 +1,17 @@
+=== RUN   TestRemoteWriteRetrySharesDeadline
+=== RUN   TestRemoteWriteRetrySharesDeadline/budget_expires_during_retry_wait
+    remote_write_deadline_test.go:71: expired write: error=<nil> attempts=2 output="applied", want deadline exceeded, 1 attempt and no output
+=== RUN   TestRemoteWriteRetrySharesDeadline/budget_expires_in_first_attempt
+=== RUN   TestRemoteWriteRetrySharesDeadline/retry_keeps_original_deadline
+    remote_write_deadline_test.go:79: retry extended deadline by 300.7405ms; want the original operation deadline
+=== RUN   TestRemoteWriteRetrySharesDeadline/parent_expires_during_retry_wait
+=== RUN   TestRemoteWriteRetrySharesDeadline/shorter_parent_caps_both_attempts
+--- FAIL: TestRemoteWriteRetrySharesDeadline (1.10s)
+    --- FAIL: TestRemoteWriteRetrySharesDeadline/budget_expires_during_retry_wait (0.30s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/budget_expires_in_first_attempt (0.10s)
+    --- FAIL: TestRemoteWriteRetrySharesDeadline/retry_keeps_original_deadline (0.30s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/parent_expires_during_retry_wait (0.10s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/shorter_parent_caps_both_attempts (0.30s)
+FAIL
+FAIL	example.com/pideck/internal/client	1.168s
+FAIL

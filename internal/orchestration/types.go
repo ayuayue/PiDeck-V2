@@ -78,32 +78,35 @@ type Configuration struct {
 	Confirmed bool       `json:"confirmed"`
 }
 type Task struct {
-	ID            string         `json:"id"`
-	Revision      int64          `json:"revision"`
-	Scope         Scope          `json:"scope"`
-	Hash          string         `json:"requestHash"`
-	State         State          `json:"state"`
-	Configuration Configuration  `json:"configuration"`
-	WorkflowID    string         `json:"workflowId,omitempty"`
-	InputCommit   string         `json:"inputCommit,omitempty"`
-	Reports       []TaskReport   `json:"reports,omitempty"`
-	Role          string         `json:"role,omitempty"`
-	CodePaths     []string       `json:"codePaths,omitempty"`
-	InputArtifact *CodeArtifact  `json:"inputArtifact,omitempty"`
-	Artifact      *CodeArtifact  `json:"artifact,omitempty"`
-	Verification  *Verification  `json:"verification,omitempty"`
-	Review        *ReviewResult  `json:"review,omitempty"`
-	Check         *ProjectCheck  `json:"check,omitempty"`
-	CheckApproval *CheckApproval `json:"checkApproval,omitempty"`
-	CheckResult   *CheckResult   `json:"checkResult,omitempty"`
-	CreatedAt     time.Time      `json:"createdAt"`
-	UpdatedAt     time.Time      `json:"updatedAt"`
-	Deadline      time.Time      `json:"deadline"`
-	SessionID     string         `json:"sessionId,omitempty"`
-	Workspace     string         `json:"workspace,omitempty"`
-	BaseCommit    string         `json:"baseCommit,omitempty"`
-	Output        string         `json:"output,omitempty"`
-	Error         string         `json:"error,omitempty"`
+	ID            string           `json:"id"`
+	Revision      int64            `json:"revision"`
+	Scope         Scope            `json:"scope"`
+	Hash          string           `json:"requestHash"`
+	State         State            `json:"state"`
+	Configuration Configuration    `json:"configuration"`
+	Attempt       *AttemptIdentity `json:"attempt,omitempty"`
+	Retry         *RetryRequest    `json:"retry,omitempty"`
+	WorkflowID    string           `json:"workflowId,omitempty"`
+	Generation    int64            `json:"generation,omitempty"`
+	InputCommit   string           `json:"inputCommit,omitempty"`
+	Reports       []TaskReport     `json:"reports,omitempty"`
+	Role          string           `json:"role,omitempty"`
+	CodePaths     []string         `json:"codePaths,omitempty"`
+	InputArtifact *CodeArtifact    `json:"inputArtifact,omitempty"`
+	Artifact      *CodeArtifact    `json:"artifact,omitempty"`
+	Verification  *Verification    `json:"verification,omitempty"`
+	Review        *ReviewResult    `json:"review,omitempty"`
+	Check         *ProjectCheck    `json:"check,omitempty"`
+	CheckApproval *CheckApproval   `json:"checkApproval,omitempty"`
+	CheckResult   *CheckResult     `json:"checkResult,omitempty"`
+	CreatedAt     time.Time        `json:"createdAt"`
+	UpdatedAt     time.Time        `json:"updatedAt"`
+	Deadline      time.Time        `json:"deadline"`
+	SessionID     string           `json:"sessionId,omitempty"`
+	Workspace     string           `json:"workspace,omitempty"`
+	BaseCommit    string           `json:"baseCommit,omitempty"`
+	Output        string           `json:"output,omitempty"`
+	Error         string           `json:"error,omitempty"`
 	// Stopped describes the owned process. It does not certify escaped
 	// descendants, a sandbox boundary, or acceptance of generated code.
 	Stopped bool `json:"processStopped"`
@@ -135,6 +138,8 @@ type Executor interface {
 type Store interface {
 	Create(context.Context, Task, int, int) (Task, bool, error)
 	Get(context.Context, string, string) (Task, error)
+	Attempts(context.Context, string, string, int64, int) ([]AttemptRecord, error)
+	RetryTask(context.Context, string, string, RetryRequest, int, int) (Task, bool, error)
 	Save(context.Context, Task) error
 	Recover(context.Context) error
 	Close() error

@@ -1,0 +1,37 @@
+Baseline: 9d92492e9; Windows amd64; Go 1.27.4; NSGo 0.5.0; i5-12400, 12 logical processors; default GC.
+Command: go test ./internal/workbench -run ^$ -bench ^BenchmarkSessionHistoryPublication$/^turns=1000$/^edited=true$/^miss-phone$ -benchmem -benchtime=1s -count=1 -timeout=30s -memprofile %TEMP%/pinica-history-first-phone.mem -o %TEMP%/pinica-history-first-phone.test.exe
+Result: 49 iterations, 23720814 ns/op, 18615695 B/op, 70340 allocs/op; PASS 1.399s.
+The alloc_space profile includes setup, calibration and prewarming, not just one operation or live memory.
+
+File: pinica-history-first-phone.test.exe
+Build ID: C:\Users\14012\AppData\Local\Temp\go-build437370227\b001\workbench.test.exe2026-12-08 03:55:36.4805976 +0800 CST
+Type: alloc_space
+Time: 2026-12-08 03:55:37 CST
+Showing nodes accounting for 958.53MB, 97.29% of 985.21MB total
+Dropped 187 nodes (cum <= 4.93MB)
+Showing top 22 nodes out of 66
+      flat  flat%   sum%        cum   cum%
+  278.59MB 28.28% 28.28%   465.66MB 47.27%  example.com/pideck/internal/workbench.(*historyEntry).readLine
+  103.54MB 10.51% 38.79%   151.56MB 15.38%  example.com/pideck/internal/workbench.historyLineMessage
+  101.54MB 10.31% 49.09%   101.54MB 10.31%  encoding/json/jsontext.(*Value).UnmarshalJSON
+   79.52MB  8.07% 57.17%   369.43MB 37.50%  example.com/pideck/internal/workbench.turnsFromMessages
+   69.21MB  7.02% 64.19%    93.72MB  9.51%  example.com/pideck/internal/workbench.applyContextEdits
+   69.02MB  7.01% 71.20%    69.02MB  7.01%  reflect.growslice
+   68.83MB  6.99% 78.18%    68.83MB  6.99%  example.com/pideck/internal/workbench.turnsFromMessages.func1 (inline)
+   57.02MB  5.79% 83.97%    57.02MB  5.79%  encoding/json/v2.makeString
+   52.62MB  5.34% 89.31%    52.62MB  5.34%  reflect.mapassign_faststr0
+   25.01MB  2.54% 91.85%    25.01MB  2.54%  slices.Grow[go.shape.[]uint8,go.shape.uint8] (inline)
+   12.71MB  1.29% 93.14%   478.37MB 48.56%  example.com/pideck/internal/workbench.readTail
+      12MB  1.22% 94.36%       12MB  1.22%  reflect.unsafe_New
+    8.86MB   0.9% 95.26%     8.86MB   0.9%  strings.(*Builder).Write
+       6MB  0.61% 95.87%        6MB  0.61%  reflect.makemap
+       4MB  0.41% 96.27%    35.52MB  3.61%  example.com/pideck/internal/workbench.historyLineContextEdit
+    2.71MB  0.28% 96.55%     7.81MB  0.79%  example.com/pideck/internal/workbench.messageDecodeFileFixture
+    2.50MB  0.25% 96.80%   149.56MB 15.18%  example.com/pideck/internal/workbench.(*piMessage).blocks
+       2MB   0.2% 97.00%    24.51MB  2.49%  example.com/pideck/internal/workbench.contextEdit.content
+    1.84MB  0.19% 97.19%    16.47MB  1.67%  example.com/pideck/internal/workbench.historyAppendFileFixture
+       1MB   0.1% 97.29%    25.50MB  2.59%  example.com/pideck/internal/workbench.toolFileArgs
+         0     0% 97.29%   322.72MB 32.76%  encoding/json.Unmarshal (inline)
+         0     0% 97.29%    25.01MB  2.54%  encoding/json/internal/jsonwire.AppendUnquote
+
+Line attribution: turnsFromMessages.func1 output append: 68.83 MB (6.99% of aggregate allocation); user cur allocation: 27.01 MB. Only output-slice growth is addressed this round.

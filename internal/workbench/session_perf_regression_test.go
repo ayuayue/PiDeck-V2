@@ -154,10 +154,10 @@ func TestHistoryReplyPaceFromReportedDuration(t *testing.T) {
 func TestSessionCountsExcludeSystemNotes(t *testing.T) {
 	var turns, tools int
 	screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		s := &session{turns: core.NewSignalFunc(cx, []turn{
+		s := &session{turns: newSessionTurns(cx, []turn{
 			{ID: "user", Prompt: "hello", Status: chat.Completed, Tools: 2},
 			{ID: "compaction", System: true, Status: chat.Completed},
-		}, nil)}
+		})}
 		turns, tools = sessionCounts(s, sessionStats{})
 		return core.View{}
 	})

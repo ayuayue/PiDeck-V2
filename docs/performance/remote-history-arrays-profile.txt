@@ -1,0 +1,25 @@
+Allocation profile before contiguous compact step/tool arrays
+Base commit: e170f80bd
+Command: go test ./internal/workbench -run '^$' -bench '^BenchmarkRemoteTranscriptHTTP$/^dense-v1$/^turns=5000$/^latest$/^full-write$' -benchtime=1s -count=1 -timeout=30s -memprofile <TEMP>/pinica-history-arrays-before.mem -o <TEMP>/pinica-history-arrays.test.exe
+Benchmark: 273 iterations, 4403644 ns/op, 432433 response-B, 8786565 B/op, 15291 allocs/op
+PASS; package time 1.814s
+
+pprof -alloc_space (includes setup, calibration, warmup and validation):
+Total sampled allocation: 3267.42 MB
+snapshotRemoteHistory: 1780.34 MB flat/cumulative (54.49%)
+  turnIndices map assignments: 167.55 MB
+  selected index slice append: 46.55 MB
+  compact turn slice make: 764.05 MB
+  kept.Tools append: 499.14 MB
+  t.Steps append: 303.05 MB
+Other top flat allocators:
+  delegations: 620.28 MB (18.98%), cumulative 772.92 MB (23.66%)
+  bytes.growSlice: 155.88 MB (4.77%)
+  delegations.func1: 152.64 MB (4.67%)
+  slices.Grow[[]uint8]: 138.23 MB (4.23%)
+  remoteDelegationMessages: 119.44 MB (3.66%), cumulative 180.44 MB (5.52%)
+
+The two compact step/tool append sites account for 802.19 MB (~24.55%) of
+this aggregate sample, not resident memory or a single request's allocation.
+The profile is separate from the before/after benchmark samples. Temporary
+profile and test binary are removed after extracting this text summary.

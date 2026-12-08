@@ -13,6 +13,7 @@ func (a *app) applyACPUpdate(s *session, u acpUpdate) {
 	if s.acpSID != "" && u.SessionID != "" && u.SessionID != s.acpSID {
 		return
 	}
+	a.observeDelegationTool(s, u)
 	if s.acpTurnID != "" {
 		s.acpProgress = a.cx.Now()
 	}

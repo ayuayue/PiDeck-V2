@@ -67,6 +67,8 @@ type codexSession struct {
 	models   []codexModel
 	active   *codexActiveTurn
 	settings codexLaunchSettings
+	// Only delegated executions retain bounded tool correlation after turn end.
+	delegatedTools map[string]bool
 }
 
 type codexActiveTurn struct {

@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -19,13 +21,42 @@ import (
 // Delegated session IDs also preserve host ownership when archives are reopened.
 func delegationTaskID(sessionID string) string {
 	id, ok := strings.CutPrefix(sessionID, "delegate-")
-	if !ok || len(id) != 32 {
+	if !ok {
 		return ""
 	}
-	if _, err := hex.DecodeString(id); err != nil {
+	id, attempt, retried := strings.Cut(id, "-")
+	if len(id) != 32 || (retried && len(attempt) != 32) {
+		return ""
+	}
+	if _, err := hex.DecodeString(id + attempt); err != nil {
 		return ""
 	}
 	return id
+}
+
+// First-generation paths remain compatible with existing archives. Retries and
+// repair generations use the durable identity, including newly reached steps.
+func delegationExecutionID(task orchestration.Task) (string, error) {
+	if task.Generation != 0 {
+		if task.Generation != 1 || task.Retry != nil || task.Attempt == nil || !task.Attempt.Valid() ||
+			(task.Attempt.Number != 1 && task.Attempt.Number != 2) || task.Attempt.Fence < task.Attempt.Number ||
+			(task.Attempt.Number == 1 && task.Attempt.Fence != 1) ||
+			!orchestration.GitObjectID(task.InputCommit) || len(task.ID) != 32 || delegationTaskID("delegate-"+task.ID) != task.ID ||
+			len(task.WorkflowID) != 32 || delegationTaskID("delegate-"+task.WorkflowID) != task.WorkflowID {
+			return "", errors.New("invalid repair execution identity or frozen input")
+		}
+		return task.ID + "-" + task.Attempt.ID, nil
+	}
+	if task.Retry == nil && (task.Attempt == nil || task.Attempt.Number == 1) {
+		return task.ID, nil
+	}
+	if task.Attempt == nil || !task.Attempt.Valid() || task.Attempt.Number != 2 ||
+		task.Retry == nil || !task.Retry.Valid() || task.Attempt.Number != task.Retry.Expected.Number+1 ||
+		task.Attempt.Fence != task.Retry.Expected.Fence+1 || !orchestration.GitObjectID(task.InputCommit) ||
+		delegationTaskID("delegate-"+task.ID) != task.ID {
+		return "", errors.New("invalid retry execution identity or frozen input")
+	}
+	return task.ID + "-" + task.Attempt.ID, nil
 }
 
 type delegationExecutor struct{ app *app }
@@ -45,12 +76,21 @@ type delegationReady struct {
 func (x delegationExecutor) Execute(ctx context.Context, task orchestration.Task, checkpoint func(orchestration.Preparation) error) (result orchestration.Result) {
 	a := x.app
 	result.Stopped = true
+	if task.Role == "implement" && runtime.GOOS != "windows" {
+		result.Error = "code candidates require supported full-member process exit evidence; only Windows containment is currently available"
+		return
+	}
+	executionID, err := delegationExecutionID(task)
+	if err != nil {
+		result.Error = err.Error()
+		return
+	}
 	worktree, base, err := prepareDelegationWorkspace(ctx, a.dataDir, task)
 	if err != nil {
 		result.Error = err.Error()
 		return
 	}
-	prepared := orchestration.Preparation{SessionID: "delegate-" + task.ID, Workspace: worktree, BaseCommit: base}
+	prepared := orchestration.Preparation{SessionID: "delegate-" + executionID, Workspace: worktree, BaseCommit: base}
 	if err = checkpoint(prepared); err != nil {
 		result.Error = err.Error()
 		return
@@ -174,10 +214,18 @@ func (x delegationExecutor) Execute(ctx context.Context, task orchestration.Task
 		return
 	}
 	result.Stopped = false
+	var backgroundPending atomic.Bool
 	defer func() {
-		result.Stopped = a.stopDelegationWorker(worker, started)
+		result.Stopped = a.stopDelegationWorker(worker, started) && !backgroundPending.Load()
 		if task.Role == "implement" && result.Stopped && result.Error == "" && ctx.Err() == nil {
-			result.Artifact, err = captureDelegationCandidate(ctx, a.dataDir, task, worktree, base)
+			var execution processContainment
+			switch {
+			case started.pi != nil && started.acp == nil:
+				execution = started.pi.containment
+			case started.acp != nil && started.pi == nil:
+				execution = started.acp.containment
+			}
+			result.Artifact, err = captureDelegationCandidate(ctx, a.dataDir, task, worktree, base, execution)
 			if err != nil {
 				result.Error = "candidate snapshot failed: " + err.Error()
 			}
@@ -236,26 +284,7 @@ func (x delegationExecutor) Execute(ctx context.Context, task orchestration.Task
 			finished <- orchestration.Result{Error: "worker prompt could not be submitted"}
 			return
 		}
-		a.cx.Batch(func() {
-			stopWatching = a.cx.Effect(func() {
-				status, why := taskTurnOutcome(worker, turnID)
-				if status == "" {
-					return
-				}
-				stopWatching()
-				output := ""
-				for _, t := range worker.turns.GetUntracked() {
-					if t.ID == turnID {
-						output = delegationTurnOutput(t)
-						break
-					}
-				}
-				if status != taskOK && why == "" {
-					why = "worker did not finish normally"
-				}
-				finished <- orchestration.Result{Output: output, Error: why}
-			})
-		})
+		stopWatching = a.watchDelegationCompletion(ctx, worker, turnID, finished, &backgroundPending)
 	})
 	defer a.cx.Post(func() {
 		if stopWatching != nil {
@@ -309,6 +338,10 @@ func delegationGit(ctx context.Context, project string, args ...string) (string,
 }
 
 func prepareDelegationWorkspace(ctx context.Context, dataDir string, task orchestration.Task) (string, string, error) {
+	executionID, err := delegationExecutionID(task)
+	if err != nil {
+		return "", "", err
+	}
 	project := task.Scope.Project
 	if err := checkDelegationCheckout(ctx, project); err != nil {
 		return "", "", err
@@ -327,7 +360,7 @@ func prepareDelegationWorkspace(ctx context.Context, dataDir string, task orches
 	if err != nil {
 		return "", "", err
 	}
-	path := filepath.Join(dataDir, "orchestration", "worktrees", task.ID)
+	path := filepath.Join(dataDir, "orchestration", "worktrees", executionID)
 	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return "", "", err
 	}
@@ -375,8 +408,8 @@ type delegationStop struct {
 	pendingACP <-chan *acpClient
 }
 
-// Root-process exit is observable; detached descendants are not certified by
-// this receipt. No workspace is deleted or automatically accepted on its basis.
+// Contained workers also require complete member exit evidence. Uncontained
+// adapters still report root exit only; this is not a workspace release receipt.
 func (a *app) stopDelegationWorker(s *session, known delegationStop) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
 	defer cancel()
@@ -444,12 +477,20 @@ func (a *app) stopDelegationWorker(s *session, known delegationStop) bool {
 				stopped <- false
 				return
 			}
+			if stop.pi.containment != nil && stop.pi.containment.wait(ctx) != nil {
+				stopped <- false
+				return
+			}
 		}
 		if stop.acp != nil {
 			stop.acp.stop()
 			select {
 			case <-stop.acp.exited:
 			default:
+				stopped <- false
+				return
+			}
+			if stop.acp.containment != nil && stop.acp.containment.wait(ctx) != nil {
 				stopped <- false
 				return
 			}

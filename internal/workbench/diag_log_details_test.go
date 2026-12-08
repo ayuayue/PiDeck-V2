@@ -22,9 +22,9 @@ func TestDiagSessionDetailsDescribeOutcomeWithoutConversation(t *testing.T) {
 		start := cx.Now().Add(-12500 * time.Millisecond)
 		s = &session{ID: "private-session-id", backend: "acp",
 			model: core.NewSignal(cx, modelInfo{Provider: "provider", ID: "model"}),
-			turns: core.NewSignalFunc(cx, []turn{{Start: start, End: start.Add(12 * time.Second), Status: chat.Failed,
+			turns: newSessionTurns(cx, []turn{{Start: start, End: start.Add(12 * time.Second), Status: chat.Failed,
 				Model: "actual-model", Tools: 3, Usage: usageInfo{Input: 1200, Output: 340, CacheRead: 800},
-				Prompt: private, Final: private, Err: private}}, nil)}
+				Prompt: private, Final: private, Err: private}})}
 		return core.View{}
 	}
 	screen := nsgotest.Start(t, root)

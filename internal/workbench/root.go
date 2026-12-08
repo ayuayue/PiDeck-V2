@@ -6,6 +6,8 @@ package workbench
 // when the target is iOS, Android or a preview (PIDECK_V2_MOBILE=1).
 
 import (
+	"errors"
+
 	"example.com/pideck/internal/apptext"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -18,18 +20,51 @@ import (
 func Root(cx *core.Scope) core.Node {
 	ready := core.NewSignal(cx, (*app)(nil))
 	stage := core.NewSignal(cx, "正在读取…")
+	failure := core.NewSignal(cx, (*appStoreResult)(nil))
 	started := cx.Now()
-	loadAppStoreWithProgress(cx, appDataDir(cx), stage.Set, func(result *appStoreResult) {
-		opening := cx.Now()
-		a := newAppWithStore(cx, result)
-		if a.st != nil {
-			t := result.timings
-			a.logEvent("info", "startup", "", "启动耗时：旧版数据 %s · 配置 %s · 本地资源 %s · 本地记录 %s · 界面初始化 %s · 总计 %s（资源与记录并行）",
-				t.migration, t.store, t.resources, t.records, cx.Now().Sub(opening), cx.Now().Sub(started))
-		}
-		ready.Set(a)
-	})
+	attempt := 0
+	load := func() {
+		attempt++
+		mine := attempt
+		loadAppStoreWithProgress(cx, appDataDir(cx), stage.Set, func(result *appStoreResult) {
+			if mine != attempt {
+				// A retry replaced this attempt while it was loading.
+				return
+			}
+			if result.err != nil {
+				// No window can be built from a store that did not open: the
+				// screens below read state only the store prepares. Say why
+				// instead of publishing a half-built app.
+				failure.Set(result)
+				return
+			}
+			opening := cx.Now()
+			a := newAppWithStore(cx, result)
+			if a.st != nil {
+				t := result.timings
+				a.logEvent("info", "startup", "", "启动耗时：旧版数据 %s · 配置 %s · 本地资源 %s · 本地记录 %s · 界面初始化 %s · 总计 %s（资源与记录并行）",
+					t.migration, t.store, t.resources, t.records, cx.Now().Sub(opening), cx.Now().Sub(started))
+			}
+			ready.Set(a)
+		})
+	}
+	load()
+	restart := func() {
+		failure.Set(nil)
+		ready.Set(nil)
+		stage.Set("正在读取…")
+		load()
+	}
 	return core.Dynamic(func(cx *core.Scope) core.Node {
+		if f := failure.Get(); f != nil {
+			return startupFailureScreen(cx, f, restart, func() {
+				if err := discardInterruptedProfile(f.dir); err != nil {
+					failure.Set(&appStoreResult{dir: f.dir, migration: f.migration, err: errors.Join(f.err, err)})
+					return
+				}
+				restart()
+			})
+		}
 		a := ready.Get()
 		if a == nil {
 			style := ui.FillRest

@@ -106,6 +106,32 @@ func migrateProfile(ctx context.Context, source, destination string) error {
 	return os.Remove(lock)
 }
 
+// discardInterruptedProfile drops what a stopped migration left behind: the
+// unfinished copy and its reservation. The legacy source is never touched,
+// so the next attempt copies it again from the start. It refuses to delete
+// a profile that was not left in the incomplete state.
+func discardInterruptedProfile(destination string) error {
+	lock := destination + ".migration-v1.lock"
+	marker, err := os.Lstat(filepath.Join(destination, profileMigrationIncomplete))
+	switch {
+	case err == nil:
+		if !marker.Mode().IsRegular() {
+			return fmt.Errorf("incomplete migration marker is not a regular file: %s", destination)
+		}
+		if err := os.RemoveAll(destination); err != nil {
+			return err
+		}
+	case errors.Is(err, os.ErrNotExist):
+		// The copy never published anything; only the reservation is stale.
+	default:
+		return err
+	}
+	if err := os.Remove(lock); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 func copyProfileFile(ctx context.Context, src, dst *os.Root, name string) error {
 	in, err := src.Open(name)
 	if err != nil {

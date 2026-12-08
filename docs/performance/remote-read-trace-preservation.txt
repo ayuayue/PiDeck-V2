@@ -1,0 +1,15 @@
+=== RUN   TestRemoteReadTracePreservesTransport
+=== RUN   TestRemoteReadTracePreservesTransport/body-error
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-read-end err=trace-test-error
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s body-close err=trace-test-error
+=== RUN   TestRemoteReadTracePreservesTransport/transport-error
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s round-trip-error *errors.errorString: trace-test-error
+--- PASS: TestRemoteReadTracePreservesTransport (0.00s)
+    --- PASS: TestRemoteReadTracePreservesTransport/body-error (0.00s)
+    --- PASS: TestRemoteReadTracePreservesTransport/transport-error (0.00s)
+PASS
+ok  	example.com/pideck/internal/client	0.052s

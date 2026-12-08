@@ -1,0 +1,8 @@
+=== RUN   TestRemoteWriteDialRetryIsBounded
+=== RUN   TestRemoteWriteDialRetryIsBounded/recover=true
+=== RUN   TestRemoteWriteDialRetryIsBounded/recover=false
+--- PASS: TestRemoteWriteDialRetryIsBounded (0.61s)
+    --- PASS: TestRemoteWriteDialRetryIsBounded/recover=true (0.31s)
+    --- PASS: TestRemoteWriteDialRetryIsBounded/recover=false (0.30s)
+PASS
+ok  	example.com/pideck/internal/client	0.662s

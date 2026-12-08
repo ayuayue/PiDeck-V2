@@ -1,0 +1,143 @@
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable/exhaust
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable/disconnect
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable/target
+=== RUN   TestMobileTailcatRetriesAreBoundedAndCancelable/local
+--- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable (0.58s)
+    --- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable/exhaust (0.49s)
+    --- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable/disconnect (0.03s)
+    --- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable/target (0.03s)
+    --- PASS: TestMobileTailcatRetriesAreBoundedAndCancelable/local (0.03s)
+=== RUN   TestMobileTailcatAuthFailureDoesNotRetry
+--- PASS: TestMobileTailcatAuthFailureDoesNotRetry (0.45s)
+=== RUN   TestDialRelayPinsCertificate
+--- PASS: TestDialRelayPinsCertificate (0.01s)
+=== RUN   TestDialRelayRefusesAnotherCertificate
+--- PASS: TestDialRelayRefusesAnotherCertificate (0.01s)
+=== RUN   TestNewRelayClientKeepsTheLink
+--- PASS: TestNewRelayClientKeepsTheLink (0.00s)
+=== RUN   TestNewRemoteClientTokenLinkFallback
+=== RUN   TestNewRemoteClientTokenLinkFallback/link_fills_empty_token
+=== RUN   TestNewRemoteClientTokenLinkFallback/entered_token_overrides_link
+--- PASS: TestNewRemoteClientTokenLinkFallback (0.00s)
+    --- PASS: TestNewRemoteClientTokenLinkFallback/link_fills_empty_token (0.00s)
+    --- PASS: TestNewRemoteClientTokenLinkFallback/entered_token_overrides_link (0.00s)
+=== RUN   TestRemoteReadResponseMustFinish
+=== RUN   TestRemoteReadResponseMustFinish/complete/decode=false
+=== RUN   TestRemoteReadResponseMustFinish/complete/decode=true
+=== RUN   TestRemoteReadResponseMustFinish/truncated/decode=false
+=== RUN   TestRemoteReadResponseMustFinish/truncated/decode=true
+=== RUN   TestRemoteReadResponseMustFinish/cancel/decode=false
+=== RUN   TestRemoteReadResponseMustFinish/cancel/decode=true
+=== RUN   TestRemoteReadResponseMustFinish/parent-deadline/decode=false
+=== RUN   TestRemoteReadResponseMustFinish/parent-deadline/decode=true
+=== RUN   TestRemoteReadResponseMustFinish/client-deadline/decode=false
+    remote_read_response_test.go:80: response headers=false requests=0, want true and 1
+=== RUN   TestRemoteReadResponseMustFinish/client-deadline/decode=true
+--- FAIL: TestRemoteReadResponseMustFinish (4.03s)
+    --- PASS: TestRemoteReadResponseMustFinish/complete/decode=false (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/complete/decode=true (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/truncated/decode=false (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/truncated/decode=true (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/cancel/decode=false (0.01s)
+    --- PASS: TestRemoteReadResponseMustFinish/cancel/decode=true (0.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/parent-deadline/decode=false (1.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/parent-deadline/decode=true (1.00s)
+    --- FAIL: TestRemoteReadResponseMustFinish/client-deadline/decode=false (1.00s)
+    --- PASS: TestRemoteReadResponseMustFinish/client-deadline/decode=true (1.00s)
+=== RUN   TestRemoteReadResponseRetryIsBounded
+=== RUN   TestRemoteReadResponseRetryIsBounded/recover
+=== RUN   TestRemoteReadResponseRetryIsBounded/persistent
+    remote_read_response_test.go:179: read attempts = 1, want 2
+=== RUN   TestRemoteReadResponseRetryIsBounded/cancel
+=== RUN   TestRemoteReadResponseRetryIsBounded/parent-deadline
+=== RUN   TestRemoteReadResponseRetryIsBounded/auth
+--- FAIL: TestRemoteReadResponseRetryIsBounded (2.63s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/recover (0.30s)
+    --- FAIL: TestRemoteReadResponseRetryIsBounded/persistent (1.32s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/cancel (0.00s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/parent-deadline (1.00s)
+    --- PASS: TestRemoteReadResponseRetryIsBounded/auth (0.00s)
+=== RUN   TestRemoteClientTakesRotatedToken
+--- PASS: TestRemoteClientTakesRotatedToken (0.00s)
+=== RUN   TestRemoteClientKeepsTokenWithoutHeader
+--- PASS: TestRemoteClientKeepsTokenWithoutHeader (0.00s)
+=== RUN   TestRemoteWriteRetrySharesDeadline
+=== RUN   TestRemoteWriteRetrySharesDeadline/budget_expires_during_retry_wait
+=== RUN   TestRemoteWriteRetrySharesDeadline/budget_expires_in_first_attempt
+=== RUN   TestRemoteWriteRetrySharesDeadline/retry_keeps_original_deadline
+=== RUN   TestRemoteWriteRetrySharesDeadline/parent_expires_during_retry_wait
+=== RUN   TestRemoteWriteRetrySharesDeadline/shorter_parent_caps_both_attempts
+--- PASS: TestRemoteWriteRetrySharesDeadline (0.90s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/budget_expires_during_retry_wait (0.10s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/budget_expires_in_first_attempt (0.10s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/retry_keeps_original_deadline (0.30s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/parent_expires_during_retry_wait (0.10s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/shorter_parent_caps_both_attempts (0.30s)
+=== RUN   TestRemoteWriteResponseMustFinish
+=== RUN   TestRemoteWriteResponseMustFinish/complete/decode=false
+=== RUN   TestRemoteWriteResponseMustFinish/complete/decode=true
+=== RUN   TestRemoteWriteResponseMustFinish/truncated/decode=false
+=== RUN   TestRemoteWriteResponseMustFinish/truncated/decode=true
+=== RUN   TestRemoteWriteResponseMustFinish/cancel/decode=false
+=== RUN   TestRemoteWriteResponseMustFinish/cancel/decode=true
+=== RUN   TestRemoteWriteResponseMustFinish/parent-deadline/decode=false
+=== RUN   TestRemoteWriteResponseMustFinish/parent-deadline/decode=true
+=== RUN   TestRemoteWriteResponseMustFinish/request-deadline/decode=false
+=== RUN   TestRemoteWriteResponseMustFinish/request-deadline/decode=true
+--- PASS: TestRemoteWriteResponseMustFinish (4.02s)
+    --- PASS: TestRemoteWriteResponseMustFinish/complete/decode=false (0.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/complete/decode=true (0.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/truncated/decode=false (0.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/truncated/decode=true (0.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/cancel/decode=false (0.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/cancel/decode=true (0.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/parent-deadline/decode=false (1.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/parent-deadline/decode=true (1.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/request-deadline/decode=false (1.00s)
+    --- PASS: TestRemoteWriteResponseMustFinish/request-deadline/decode=true (1.00s)
+=== RUN   TestRemoteWriteRetryRequiresDialFailure
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/nil
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/auth
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/eof
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/dial_text_only
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/url_contains_dial
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/host_contains_dial
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/read_error_contains_dial
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/write_error_contains_dial
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/dial_refused
+=== RUN   TestRemoteWriteRetryRequiresDialFailure/wrapped_dial_refused
+--- PASS: TestRemoteWriteRetryRequiresDialFailure (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/nil (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/auth (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/eof (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/dial_text_only (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/url_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/host_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/read_error_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/write_error_contains_dial (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/dial_refused (0.00s)
+    --- PASS: TestRemoteWriteRetryRequiresDialFailure/wrapped_dial_refused (0.00s)
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed/session-a
+=== RUN   TestRemoteWriteLostResponseIsNotReplayed/dial-session
+--- PASS: TestRemoteWriteLostResponseIsNotReplayed (0.01s)
+    --- PASS: TestRemoteWriteLostResponseIsNotReplayed/session-a (0.00s)
+    --- PASS: TestRemoteWriteLostResponseIsNotReplayed/dial-session (0.00s)
+=== RUN   TestRemoteWriteDialRetryIsBounded
+=== RUN   TestRemoteWriteDialRetryIsBounded/recover=true
+=== RUN   TestRemoteWriteDialRetryIsBounded/recover=false
+--- PASS: TestRemoteWriteDialRetryIsBounded (0.60s)
+    --- PASS: TestRemoteWriteDialRetryIsBounded/recover=true (0.30s)
+    --- PASS: TestRemoteWriteDialRetryIsBounded/recover=false (0.30s)
+=== RUN   TestRemoteWriteRejectionIsNotReplayed
+=== RUN   TestRemoteWriteRejectionIsNotReplayed/401
+=== RUN   TestRemoteWriteRejectionIsNotReplayed/503
+--- PASS: TestRemoteWriteRejectionIsNotReplayed (1.01s)
+    --- PASS: TestRemoteWriteRejectionIsNotReplayed/401 (0.00s)
+    --- PASS: TestRemoteWriteRejectionIsNotReplayed/503 (1.00s)
+=== RUN   TestRemoteWriteRetryStopsOnCancellation
+--- PASS: TestRemoteWriteRetryStopsOnCancellation (0.00s)
+FAIL
+FAIL	example.com/pideck/internal/client	14.311s
+FAIL

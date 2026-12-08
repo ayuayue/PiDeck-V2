@@ -1,0 +1,171 @@
+=== RUN   TestHistoryLineMessageDecodeCompatibility
+=== RUN   TestHistoryLineMessageDecodeCompatibility/#00
+=== RUN   TestHistoryLineMessageDecodeCompatibility/null
+=== RUN   TestHistoryLineMessageDecodeCompatibility/[]
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message"}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"old"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","id":"u","timestamp":"2026-01-01T00:00:00.123Z","message":{"role":"user","content":[{"type":"text","text":"new"}]}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","timestamp":"invalid","message":{"timestamp":123,"unknown":true}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":{"content":"second"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":null}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null,"message":{"role":"assistant","content":[]}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42,"message":{"role":"user","content":"valid_last"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"},"message":{"role":"user"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"},"message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"model_change","modelId":"new","message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"context_edit","targetId":"u","replacement":{"content":"edit"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","MESSAGE":{"role":"user","content":"case"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}}_trailing
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}
+--- PASS: TestHistoryLineMessageDecodeCompatibility (0.01s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/#00 (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/null (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/[] (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message"} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"old"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","id":"u","timestamp":"2026-01-01T00:00:00.123Z","message":{"role":"user","content":[{"type":"text","text":"new"}]}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","timestamp":"invalid","message":{"timestamp":123,"unknown":true}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":{"content":"second"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":null} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null,"message":{"role":"assistant","content":[]}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42,"message":{"role":"user","content":"valid_last"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"},"message":{"role":"user"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"},"message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"model_change","modelId":"new","message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"context_edit","targetId":"u","replacement":{"content":"edit"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","MESSAGE":{"role":"user","content":"case"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}}_trailing (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"} (0.00s)
+=== RUN   TestHistoryLineMessageOwnsReadBuffer
+--- PASS: TestHistoryLineMessageOwnsReadBuffer (0.00s)
+=== RUN   TestHistoryLineMessageDecodeCompatibility
+=== RUN   TestHistoryLineMessageDecodeCompatibility/#00
+=== RUN   TestHistoryLineMessageDecodeCompatibility/null
+=== RUN   TestHistoryLineMessageDecodeCompatibility/[]
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message"}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"old"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","id":"u","timestamp":"2026-01-01T00:00:00.123Z","message":{"role":"user","content":[{"type":"text","text":"new"}]}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","timestamp":"invalid","message":{"timestamp":123,"unknown":true}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":{"content":"second"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":null}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null,"message":{"role":"assistant","content":[]}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42,"message":{"role":"user","content":"valid_last"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"},"message":{"role":"user"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"},"message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"model_change","modelId":"new","message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"context_edit","targetId":"u","replacement":{"content":"edit"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","MESSAGE":{"role":"user","content":"case"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}}_trailing
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}
+--- PASS: TestHistoryLineMessageDecodeCompatibility (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/#00 (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/null (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/[] (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message"} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"old"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","id":"u","timestamp":"2026-01-01T00:00:00.123Z","message":{"role":"user","content":[{"type":"text","text":"new"}]}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","timestamp":"invalid","message":{"timestamp":123,"unknown":true}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":{"content":"second"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":null} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null,"message":{"role":"assistant","content":[]}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42,"message":{"role":"user","content":"valid_last"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"},"message":{"role":"user"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"},"message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"model_change","modelId":"new","message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"context_edit","targetId":"u","replacement":{"content":"edit"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","MESSAGE":{"role":"user","content":"case"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}}_trailing (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"} (0.00s)
+=== RUN   TestHistoryLineMessageOwnsReadBuffer
+--- PASS: TestHistoryLineMessageOwnsReadBuffer (0.00s)
+=== RUN   TestHistoryLineMessageDecodeCompatibility
+=== RUN   TestHistoryLineMessageDecodeCompatibility/#00
+=== RUN   TestHistoryLineMessageDecodeCompatibility/null
+=== RUN   TestHistoryLineMessageDecodeCompatibility/[]
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message"}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"old"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","id":"u","timestamp":"2026-01-01T00:00:00.123Z","message":{"role":"user","content":[{"type":"text","text":"new"}]}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","timestamp":"invalid","message":{"timestamp":123,"unknown":true}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":{"content":"second"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":null}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null,"message":{"role":"assistant","content":[]}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42,"message":{"role":"user","content":"valid_last"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"},"message":{"role":"user"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"},"message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"model_change","modelId":"new","message":42}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"context_edit","targetId":"u","replacement":{"content":"edit"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","MESSAGE":{"role":"user","content":"case"}}
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}}_trailing
+=== RUN   TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}
+--- PASS: TestHistoryLineMessageDecodeCompatibility (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/#00 (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/null (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/[] (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message"} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"old"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","id":"u","timestamp":"2026-01-01T00:00:00.123Z","message":{"role":"user","content":[{"type":"text","text":"new"}]}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","timestamp":"invalid","message":{"timestamp":123,"unknown":true}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":{"content":"second"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user","content":"first"},"message":null} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":null,"message":{"role":"assistant","content":[]}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":42,"message":{"role":"user","content":"valid_last"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"},"message":{"role":"user"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"},"message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"timestamp":"invalid"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"model_change","modelId":"new","message":42} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"context_edit","targetId":"u","replacement":{"content":"edit"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","MESSAGE":{"role":"user","content":"case"}} (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"}}_trailing (0.00s)
+    --- PASS: TestHistoryLineMessageDecodeCompatibility/{"type":"message","message":{"role":"user"} (0.00s)
+=== RUN   TestHistoryLineMessageOwnsReadBuffer
+--- PASS: TestHistoryLineMessageOwnsReadBuffer (0.00s)
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkMessageDecodeFile
+BenchmarkMessageDecodeFile/turns=500
+    message_decode_performance_test.go:111: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+BenchmarkMessageDecodeFile/turns=500/project
+BenchmarkMessageDecodeFile/turns=500/project-12 	      31	   4659455 ns/op	 3109306 B/op	   26749 allocs/op
+BenchmarkMessageDecodeFile/turns=500/project-12 	      30	   4385560 ns/op	 3109258 B/op	   26749 allocs/op
+BenchmarkMessageDecodeFile/turns=500/project-12 	      26	   4521269 ns/op	 3108591 B/op	   26747 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      14	   9319350 ns/op	 7410951 B/op	   32242 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      13	   9791385 ns/op	 7410341 B/op	   32224 allocs/op
+BenchmarkMessageDecodeFile/turns=500/read-project-12         	      12	   9658025 ns/op	 7409657 B/op	   32210 allocs/op
+BenchmarkMessageDecodeFile/turns=1000
+    message_decode_performance_test.go:111: decode-file-v1 turns=1000 bytes=1297624 sha256=6034c29ab791e788818da9f6cfb113463c4ff0919c6d3771c13ee78fce3cc533
+BenchmarkMessageDecodeFile/turns=1000/project
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      12	   9985342 ns/op	 6685216 B/op	   54258 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      14	   9143693 ns/op	 6683921 B/op	   54253 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/project-12             	      14	   8759607 ns/op	 6685187 B/op	   54257 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  20018267 ns/op	15035892 B/op	   65330 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  21350400 ns/op	15035838 B/op	   65325 allocs/op
+BenchmarkMessageDecodeFile/turns=1000/read-project-12        	       6	  19076617 ns/op	15037660 B/op	   65335 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	2.102s

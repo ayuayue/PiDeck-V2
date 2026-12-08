@@ -17,7 +17,29 @@ import (
 
 // turnsFromMessages rebuilds the transcript pi reports.
 func turnsFromMessages(msgs []piMessage) []turn {
+	// Standalone notes do not open a current turn; once one is open, later
+	// notes attach to it. Count those same boundaries before allocating.
+	count, current := 0, false
+	for i := range msgs {
+		switch msgs[i].Role {
+		case "user":
+			count++
+			current = true
+		case "assistant", "bashExecution":
+			if !current {
+				count++
+				current = true
+			}
+		case "custom", "compactionSummary", "branchSummary":
+			if !current {
+				count++
+			}
+		}
+	}
 	var turns []turn
+	if count > 0 {
+		turns = make([]turn, 0, count)
+	}
 	var cur *turn
 	flush := func() {
 		if cur != nil {
@@ -138,15 +160,16 @@ func turnsFromMessages(msgs []piMessage) []turn {
 				cur.Steps = append(cur.Steps, turnStep{ID: fmt.Sprintf("h%d-sum", len(turns)), Note: "上下文摘要", Text: m.Summary})
 			}
 		case "custom":
+			text := m.text()
 			note := m.CustomType
-			if _, state := delegationNotice(m.text()); state != "" {
+			if _, state := delegationNotice(text); state != "" {
 				note = apptext.T("子代理与工作流")
 			}
 			if cur == nil {
 				turns = append(turns, turn{ID: fmt.Sprintf("h%d", len(turns)), Status: chat.Completed, Start: ts, End: ts,
-					Steps: []turnStep{{ID: "custom", Note: note, Text: m.text(), Subagents: piSubagentNotices(m)}}})
+					Steps: []turnStep{{ID: "custom", Note: note, Text: text, Subagents: piSubagentNotices(m)}}})
 			} else {
-				cur.Steps = append(cur.Steps, turnStep{ID: fmt.Sprintf("h%d-custom%d", len(turns), len(cur.Steps)), Note: note, Text: m.text(), Subagents: piSubagentNotices(m)})
+				cur.Steps = append(cur.Steps, turnStep{ID: fmt.Sprintf("h%d-custom%d", len(turns), len(cur.Steps)), Note: note, Text: text, Subagents: piSubagentNotices(m)})
 			}
 		}
 		if cur != nil && ts.After(cur.End) {

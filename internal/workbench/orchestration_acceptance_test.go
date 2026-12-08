@@ -17,7 +17,7 @@ func acceptanceGitFixture(t *testing.T) (candidateFixture, orchestration.Workflo
 	t.Helper()
 	f := newCandidateFixture(t)
 	candidateWrite(t, f.tree, "source.txt", "reviewed candidate\n")
-	a, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base)
+	a, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestAcceptanceCreatesOnlyNewBranchAndRechecksInputs(t *testing.T) {
 			case "diff_limit":
 				candidateTestGit(t, f.repo, "update-ref", "-d", "refs/pideck/orchestration/"+f.task.ID)
 				candidateWrite(t, f.tree, "source.txt", strings.Repeat("large review line\n", 5000))
-				a, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base)
+				a, err := captureDelegationCandidate(f.ctx, f.data, f.task, f.tree, f.base, f.writer)
 				if err != nil {
 					t.Fatal(err)
 				}

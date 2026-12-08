@@ -117,10 +117,6 @@ func (c *remoteClient) requestContext() context.Context {
 	return context.Background()
 }
 
-func (c *remoteClient) waitRetry() error {
-	return waitRemoteRetry(c.requestContext())
-}
-
 func waitRemoteRetry(ctx context.Context) error {
 	timer := time.NewTimer(retryDelay)
 	defer timer.Stop()
@@ -132,14 +128,17 @@ func waitRemoteRetry(ctx context.Context) error {
 	}
 }
 
-// do reads a path, once more when the first try never reached the desktop:
-// a phone that changed networks or came back from the background fails the
-// first read, and the next one dials the relay again.
+// do retries a transient read failure once, including a lost response, so
+// a phone that changed networks or came back from the background can dial
+// the relay again.
 func (c *remoteClient) do(path string, out any) error {
 	return c.doContext(c.requestContext(), path, out)
 }
 
 func (c *remoteClient) doContext(ctx context.Context, path string, out any) error {
+	// Both reads and their retry wait share the original operation budget.
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
 	err := c.get(ctx, path, out)
 	if err != nil && transient(err) {
 		if err := waitRemoteRetry(ctx); err != nil {
@@ -167,7 +166,10 @@ func (c *remoteClient) get(parent context.Context, path string, out any) error {
 	if resp.StatusCode == http.StatusUnauthorized {
 		return errRemoteAuth
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("连接失败：%w", err)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var problem struct {
 			Error string `json:"error"`
@@ -231,20 +233,20 @@ func (c *remoteClient) post(path string, in, out any) error {
 	return c.postWithin(path, in, out, 20*time.Second)
 }
 
-// postWithin is post with its own deadline: a model call or a generated
-// picture takes longer than a settings change. A request whose tunnel could
-// not be dialed at all is sent once more, since it never left the phone.
+// postWithin gives both attempts and their retry wait one deadline: a model
+// call or a generated picture takes longer than a settings change. A request
+// whose tunnel could not be dialed at all is sent once more within that budget.
 func (c *remoteClient) postWithin(path string, in, out any, limit time.Duration) error {
 	payload, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
-	send := func() (*http.Response, context.CancelFunc, error) {
-		ctx, cancel := context.WithTimeout(c.requestContext(), limit)
+	ctx, cancel := context.WithTimeout(c.requestContext(), limit)
+	defer cancel()
+	send := func() (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(payload))
 		if err != nil {
-			cancel()
-			return nil, nil, err
+			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+c.currentToken())
 		req.Header.Set("Content-Type", "application/json")
@@ -252,30 +254,27 @@ func (c *remoteClient) postWithin(path string, in, out any, limit time.Duration)
 		// a model call or a drawn picture needs the one it asked for.
 		hc := *c.http
 		hc.Timeout = limit
-		resp, err := hc.Do(req)
-		if err != nil {
-			cancel()
-			return nil, nil, err
-		}
-		return resp, cancel, nil
+		return hc.Do(req)
 	}
-	resp, cancel, err := send()
+	resp, err := send()
 	if err != nil && undialed(err) {
-		if err := c.waitRetry(); err != nil {
+		if err := waitRemoteRetry(ctx); err != nil {
 			return err
 		}
-		resp, cancel, err = send()
+		resp, err = send()
 	}
 	if err != nil {
 		return fmt.Errorf("连接失败：%w", err)
 	}
-	defer cancel()
 	defer resp.Body.Close()
 	c.rotate(resp)
 	if resp.StatusCode == http.StatusUnauthorized {
 		return errRemoteAuth
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("连接失败：%w", err)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var problem struct {
 			Error string `json:"error"`
@@ -610,8 +609,9 @@ func transient(err error) bool {
 		errors.Is(err, syscall.ECONNABORTED)
 }
 
-// undialed says the request never left the phone, so sending it again
-// cannot repeat a prompt: the tunnel could not be opened at all.
+// undialed requires a typed dial failure before replaying a write. Error
+// text includes the request URL, whose host or session ID may contain dial.
 func undialed(err error) bool {
-	return transient(err) && strings.Contains(err.Error(), "dial")
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }

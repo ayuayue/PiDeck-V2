@@ -16,6 +16,7 @@ type appStoreResult struct {
 	dir           string
 	store         *store
 	err           error
+	migration     bool // err came from the legacy profile copy
 	favorites     []favoriteEntry
 	tasks         *tasksFile
 	announcements *announceCache
@@ -112,7 +113,7 @@ func loadAppStoreWithProgress(cx *core.Scope, dir string, progress func(string),
 			report("正在准备旧版数据…")
 			started := time.Now()
 			if err := migrateProfile(ctx, legacyDir, dir); err != nil {
-				result = &appStoreResult{dir: dir, err: err}
+				result = &appStoreResult{dir: dir, migration: true, err: err}
 			}
 			migration = time.Since(started)
 		}

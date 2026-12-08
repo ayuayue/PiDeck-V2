@@ -128,9 +128,7 @@ func (a *app) ensureTurn(s *session) {
 	if len(ts) > 0 && !ts[len(ts)-1].System && ts[len(ts)-1].running() {
 		return
 	}
-	s.turns.Update(func(ts []turn) []turn {
-		return append(ts, turn{ID: fmt.Sprintf("t%d-%d", a.cx.Now().UnixNano(), len(ts)), Status: chat.Running, Start: a.cx.Now()})
-	})
+	s.turns.Append(turn{ID: fmt.Sprintf("t%d-%d", a.cx.Now().UnixNano(), len(ts)), Status: chat.Running, Start: a.cx.Now()})
 }
 
 // resumePiTurn restores the run reported by get_state after a file/RPC
@@ -201,16 +199,15 @@ func (a *app) recordPiInput(s *session, msg piMessage) {
 		return
 	}
 	a.ensureTurn(s)
-	s.turns.Update(func(ts []turn) []turn {
-		i := len(ts) - 1
-		if ts[i].Prompt == "" {
-			ts[i].Prompt, ts[i].sourcePrompt = text, text
-			ts[i].Images = piBlockImages(msg.blocks())
-		} else if _, state := delegationNotice(text); state != "" && ts[i].Prompt != text {
-			ts[i].Steps = append(ts[i].Steps, turnStep{ID: fmt.Sprintf("%s-notice-%d", ts[i].ID, len(ts[i].Steps)),
+	turns := s.turns.GetUntracked()
+	s.turns.UpdateTurn(turns[len(turns)-1].ID, func(current *turn) {
+		if current.Prompt == "" {
+			current.Prompt, current.sourcePrompt = text, text
+			current.Images = piBlockImages(msg.blocks())
+		} else if _, state := delegationNotice(text); state != "" && current.Prompt != text {
+			current.Steps = append(current.Steps, turnStep{ID: fmt.Sprintf("%s-notice-%d", current.ID, len(current.Steps)),
 				Note: apptext.T("子代理与工作流"), Text: text})
 		}
-		return ts
 	})
 }
 
@@ -278,12 +275,12 @@ func (a *app) commitAssistant(s *session, msg piMessage) {
 			CacheWrite: msg.Usage.CacheWrite, Total: msg.Usage.Total, Cost: msg.Usage.Cost.Total}
 	}
 
-	s.turns.Update(func(ts []turn) []turn {
-		if len(ts) == 0 {
-			return ts
-		}
-		i := len(ts) - 1
-		t := &ts[i]
+	turns := s.turns.GetUntracked()
+	turnID := ""
+	if len(turns) > 0 {
+		turnID = turns[len(turns)-1].ID
+	}
+	s.turns.UpdateTurn(turnID, func(t *turn) {
 		if msg.Model != "" {
 			t.Model = msg.Model
 		}
@@ -317,7 +314,6 @@ func (a *app) commitAssistant(s *session, msg piMessage) {
 			t.Err = msg.ErrorMsg
 			t.Status = chat.Failed
 		}
-		return ts
 	})
 	if usage.Total > 0 || usage.Cost > 0 {
 		s.usage.Update(func(u usageInfo) usageInfo { return u.add(usage) })

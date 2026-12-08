@@ -1,0 +1,51 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkRemoteTranscriptLoaded/turns=500/snapshot-12         	    3669	     34440 ns/op	   20561 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/snapshot-12         	    4620	     32299 ns/op	   20561 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/snapshot-12         	    4694	     35216 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/page-12      	    6686	     38305 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/page-12      	    7509	     30190 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/page-12      	    7674	     30969 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/pipeline-12  	     997	    125632 ns/op	  123825 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/pipeline-12  	     920	    135814 ns/op	  123542 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/latest/pipeline-12  	     804	    620891 ns/op	  121360 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/page-12       	    4000	     44901 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/page-12       	    4784	     37883 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/page-12       	    7633	     29145 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/pipeline-12   	    1089	    118135 ns/op	  123436 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/pipeline-12   	     980	    126057 ns/op	  122554 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=500/older/pipeline-12   	     867	    140530 ns/op	  124420 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/snapshot-12        	     409	    351189 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/snapshot-12        	     332	    365573 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/snapshot-12        	     387	    341664 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/page-12     	    4422	     28443 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/page-12     	    4624	     26183 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/page-12     	    5379	     26301 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/pipeline-12 	     290	    445082 ns/op	  123561 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/pipeline-12 	     284	    483104 ns/op	  122684 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/latest/pipeline-12 	     254	    468938 ns/op	  124648 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/page-12      	    6850	     27988 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/page-12      	    3830	     29992 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/page-12      	    4440	     28252 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/pipeline-12  	     249	    453337 ns/op	  124133 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/pipeline-12  	     261	    415605 ns/op	  121870 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=5000/older/pipeline-12  	     304	    418481 ns/op	  122525 B/op	     123 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/snapshot-12       	      25	   4580736 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/snapshot-12       	      22	   5302868 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/snapshot-12       	      22	   6007555 ns/op	   20560 B/op	      48 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/page-12    	    3542	     36399 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/page-12    	    4585	     29225 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/page-12    	    4342	     26131 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/pipeline-12         	      26	   5202423 ns/op	  149747 B/op	     127 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/pipeline-12         	      21	   5185371 ns/op	  147665 B/op	     127 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/latest/pipeline-12         	      26	   5169762 ns/op	  149740 B/op	     127 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/page-12              	    4896	     28353 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/page-12              	    4467	     26733 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/page-12              	    4464	     30569 ns/op	   57912 B/op	      69 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/pipeline-12          	      31	   4896810 ns/op	  138769 B/op	     125 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/pipeline-12          	      25	   5106940 ns/op	  150926 B/op	     127 allocs/op
+BenchmarkRemoteTranscriptLoaded/turns=50000/older/pipeline-12          	      22	   6276282 ns/op	  146412 B/op	     127 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	8.671s

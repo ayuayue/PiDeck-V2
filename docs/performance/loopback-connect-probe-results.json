@@ -1,0 +1,691 @@
+{
+  "runtime": ".NET 10.0.15",
+  "timeoutMs": 700,
+  "samplesPerFamily": 32,
+  "summary": [
+    {
+      "family": "IPv4",
+      "samples": 32,
+      "failures": 4
+    },
+    {
+      "family": "IPv6",
+      "samples": 32,
+      "failures": 0
+    }
+  ],
+  "results": [
+    {
+      "sample": 1,
+      "family": "IPv4",
+      "port": 51684,
+      "connected": false,
+      "elapsedMs": 719,
+      "listenerPending": false,
+      "localEndpoint": "0.0.0.0:51685",
+      "tcpState": [
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51685,
+          "RemoteAddress": "127.0.0.1",
+          "RemotePort": 51684,
+          "State": 5
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51684,
+          "RemoteAddress": "127.0.0.1",
+          "RemotePort": 51685,
+          "State": 5
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51684,
+          "RemoteAddress": "0.0.0.0",
+          "RemotePort": 0,
+          "State": 2
+        }
+      ],
+      "sameListenerRetryConnected": true
+    },
+    {
+      "sample": 1,
+      "family": "IPv6",
+      "port": 51712,
+      "connected": true,
+      "elapsedMs": 5,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51713"
+    },
+    {
+      "sample": 2,
+      "family": "IPv4",
+      "port": 51714,
+      "connected": false,
+      "elapsedMs": 706,
+      "listenerPending": false,
+      "localEndpoint": "0.0.0.0:51715",
+      "tcpState": [
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51715,
+          "RemoteAddress": "127.0.0.1",
+          "RemotePort": 51714,
+          "State": 3
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51714,
+          "RemoteAddress": "127.0.0.1",
+          "RemotePort": 51715,
+          "State": 4
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51714,
+          "RemoteAddress": "0.0.0.0",
+          "RemotePort": 0,
+          "State": 2
+        }
+      ],
+      "sameListenerRetryConnected": true
+    },
+    {
+      "sample": 2,
+      "family": "IPv6",
+      "port": 51735,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51736"
+    },
+    {
+      "sample": 3,
+      "family": "IPv4",
+      "port": 51737,
+      "connected": true,
+      "elapsedMs": 3,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:51738"
+    },
+    {
+      "sample": 3,
+      "family": "IPv6",
+      "port": 51740,
+      "connected": true,
+      "elapsedMs": 3,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51741"
+    },
+    {
+      "sample": 4,
+      "family": "IPv4",
+      "port": 51743,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:51744"
+    },
+    {
+      "sample": 4,
+      "family": "IPv6",
+      "port": 51745,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51746"
+    },
+    {
+      "sample": 5,
+      "family": "IPv4",
+      "port": 51747,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:51748"
+    },
+    {
+      "sample": 5,
+      "family": "IPv6",
+      "port": 51749,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51750"
+    },
+    {
+      "sample": 6,
+      "family": "IPv4",
+      "port": 51751,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": false,
+      "localEndpoint": "127.0.0.1:51752"
+    },
+    {
+      "sample": 6,
+      "family": "IPv6",
+      "port": 51754,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51756"
+    },
+    {
+      "sample": 7,
+      "family": "IPv4",
+      "port": 51757,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:51758"
+    },
+    {
+      "sample": 7,
+      "family": "IPv6",
+      "port": 51759,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51760"
+    },
+    {
+      "sample": 8,
+      "family": "IPv4",
+      "port": 51761,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:51762"
+    },
+    {
+      "sample": 8,
+      "family": "IPv6",
+      "port": 51763,
+      "connected": true,
+      "elapsedMs": 3,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51764"
+    },
+    {
+      "sample": 9,
+      "family": "IPv4",
+      "port": 51765,
+      "connected": true,
+      "elapsedMs": 3,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:51766"
+    },
+    {
+      "sample": 9,
+      "family": "IPv6",
+      "port": 51767,
+      "connected": true,
+      "elapsedMs": 3,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51768"
+    },
+    {
+      "sample": 10,
+      "family": "IPv4",
+      "port": 51769,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:51770"
+    },
+    {
+      "sample": 10,
+      "family": "IPv6",
+      "port": 51771,
+      "connected": true,
+      "elapsedMs": 3,
+      "listenerPending": false,
+      "localEndpoint": "[::1]:51772"
+    },
+    {
+      "sample": 11,
+      "family": "IPv4",
+      "port": 51774,
+      "connected": false,
+      "elapsedMs": 708,
+      "listenerPending": false,
+      "localEndpoint": "0.0.0.0:51775",
+      "tcpState": [
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51775,
+          "RemoteAddress": "127.0.0.1",
+          "RemotePort": 51774,
+          "State": 3
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51774,
+          "RemoteAddress": "127.0.0.1",
+          "RemotePort": 51775,
+          "State": 4
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51774,
+          "RemoteAddress": "0.0.0.0",
+          "RemotePort": 0,
+          "State": 2
+        }
+      ],
+      "sameListenerRetryConnected": true
+    },
+    {
+      "sample": 11,
+      "family": "IPv6",
+      "port": 51797,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51798"
+    },
+    {
+      "sample": 12,
+      "family": "IPv4",
+      "port": 51799,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": false,
+      "localEndpoint": "127.0.0.1:51800"
+    },
+    {
+      "sample": 12,
+      "family": "IPv6",
+      "port": 51801,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:51802"
+    },
+    {
+      "sample": 13,
+      "family": "IPv4",
+      "port": 51803,
+      "connected": false,
+      "elapsedMs": 707,
+      "listenerPending": false,
+      "localEndpoint": "0.0.0.0:51804",
+      "tcpState": [
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51804,
+          "RemoteAddress": "127.0.0.1",
+          "RemotePort": 51803,
+          "State": 3
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51803,
+          "RemoteAddress": "127.0.0.1",
+          "RemotePort": 51804,
+          "State": 4
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 51803,
+          "RemoteAddress": "0.0.0.0",
+          "RemotePort": 0,
+          "State": 2
+        }
+      ],
+      "sameListenerRetryConnected": true
+    },
+    {
+      "sample": 13,
+      "family": "IPv6",
+      "port": 9693,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9694"
+    },
+    {
+      "sample": 14,
+      "family": "IPv4",
+      "port": 9695,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9696"
+    },
+    {
+      "sample": 14,
+      "family": "IPv6",
+      "port": 9697,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9698"
+    },
+    {
+      "sample": 15,
+      "family": "IPv4",
+      "port": 9699,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9700"
+    },
+    {
+      "sample": 15,
+      "family": "IPv6",
+      "port": 9701,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9702"
+    },
+    {
+      "sample": 16,
+      "family": "IPv4",
+      "port": 9703,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9704"
+    },
+    {
+      "sample": 16,
+      "family": "IPv6",
+      "port": 9705,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9706"
+    },
+    {
+      "sample": 17,
+      "family": "IPv4",
+      "port": 9707,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9708"
+    },
+    {
+      "sample": 17,
+      "family": "IPv6",
+      "port": 9709,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9710"
+    },
+    {
+      "sample": 18,
+      "family": "IPv4",
+      "port": 9711,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9712"
+    },
+    {
+      "sample": 18,
+      "family": "IPv6",
+      "port": 9713,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9714"
+    },
+    {
+      "sample": 19,
+      "family": "IPv4",
+      "port": 9715,
+      "connected": true,
+      "elapsedMs": 0,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9716"
+    },
+    {
+      "sample": 19,
+      "family": "IPv6",
+      "port": 9717,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9718"
+    },
+    {
+      "sample": 20,
+      "family": "IPv4",
+      "port": 9719,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9720"
+    },
+    {
+      "sample": 20,
+      "family": "IPv6",
+      "port": 9721,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9722"
+    },
+    {
+      "sample": 21,
+      "family": "IPv4",
+      "port": 9723,
+      "connected": true,
+      "elapsedMs": 0,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9724"
+    },
+    {
+      "sample": 21,
+      "family": "IPv6",
+      "port": 9725,
+      "connected": true,
+      "elapsedMs": 0,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9726"
+    },
+    {
+      "sample": 22,
+      "family": "IPv4",
+      "port": 9727,
+      "connected": true,
+      "elapsedMs": 0,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9728"
+    },
+    {
+      "sample": 22,
+      "family": "IPv6",
+      "port": 9729,
+      "connected": true,
+      "elapsedMs": 0,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9730"
+    },
+    {
+      "sample": 23,
+      "family": "IPv4",
+      "port": 9731,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9732"
+    },
+    {
+      "sample": 23,
+      "family": "IPv6",
+      "port": 9733,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9734"
+    },
+    {
+      "sample": 24,
+      "family": "IPv4",
+      "port": 9735,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9736"
+    },
+    {
+      "sample": 24,
+      "family": "IPv6",
+      "port": 9737,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9738"
+    },
+    {
+      "sample": 25,
+      "family": "IPv4",
+      "port": 9739,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9740"
+    },
+    {
+      "sample": 25,
+      "family": "IPv6",
+      "port": 9741,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9742"
+    },
+    {
+      "sample": 26,
+      "family": "IPv4",
+      "port": 9743,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9744"
+    },
+    {
+      "sample": 26,
+      "family": "IPv6",
+      "port": 9745,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9746"
+    },
+    {
+      "sample": 27,
+      "family": "IPv4",
+      "port": 9747,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9748"
+    },
+    {
+      "sample": 27,
+      "family": "IPv6",
+      "port": 9749,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": false,
+      "localEndpoint": "[::1]:9750"
+    },
+    {
+      "sample": 28,
+      "family": "IPv4",
+      "port": 9751,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": false,
+      "localEndpoint": "127.0.0.1:9752"
+    },
+    {
+      "sample": 28,
+      "family": "IPv6",
+      "port": 9753,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9754"
+    },
+    {
+      "sample": 29,
+      "family": "IPv4",
+      "port": 9755,
+      "connected": true,
+      "elapsedMs": 2,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9756"
+    },
+    {
+      "sample": 29,
+      "family": "IPv6",
+      "port": 9757,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9758"
+    },
+    {
+      "sample": 30,
+      "family": "IPv4",
+      "port": 9759,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9760"
+    },
+    {
+      "sample": 30,
+      "family": "IPv6",
+      "port": 9761,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9762"
+    },
+    {
+      "sample": 31,
+      "family": "IPv4",
+      "port": 9763,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9764"
+    },
+    {
+      "sample": 31,
+      "family": "IPv6",
+      "port": 9765,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9766"
+    },
+    {
+      "sample": 32,
+      "family": "IPv4",
+      "port": 9767,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "127.0.0.1:9768"
+    },
+    {
+      "sample": 32,
+      "family": "IPv6",
+      "port": 9769,
+      "connected": true,
+      "elapsedMs": 1,
+      "listenerPending": true,
+      "localEndpoint": "[::1]:9770"
+    }
+  ]
+}

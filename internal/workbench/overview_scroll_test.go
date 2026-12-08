@@ -26,7 +26,7 @@ func TestOverviewChangePathsShrinkInsideScrollbarGutter(t *testing.T) {
 			screen := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 				cx.SetTheme(viewkit.Theme())
 				a := &app{cx: cx}
-				s := &session{turns: core.NewSignalFunc(cx, []turn{{ID: "changes", Steps: []turnStep{{Tools: tools}}}}, nil)}
+				s := &session{turns: newSessionTurns(cx, []turn{{ID: "changes", Steps: []turnStep{{Tools: tools}}}})}
 				return core.Scroll{TestID: "changes-scroll", Style: ui.FillRest, Children: []core.Node{
 					core.View{TestID: "changes-content", Style: core.Style{Padding: core.Edges{Right: viewkit.PanelInset, Left: 2}},
 						Children: []core.Node{a.overviewChanges(s)}},

@@ -16,16 +16,17 @@ import (
 // Engine serializes durable transitions; executors run outside its lock.
 // There is no automatic replay of a prompt after host restart.
 type Engine struct {
-	mu       sync.Mutex
-	store    Store
-	executor Executor
-	lifetime context.Context
-	cancel   context.CancelFunc
-	running  map[string]context.CancelFunc
-	changed  chan struct{}
-	wg       sync.WaitGroup
-	closed   bool
-	fault    error
+	mu        sync.Mutex
+	store     Store
+	executor  Executor
+	lifetime  context.Context
+	cancel    context.CancelFunc
+	running   map[string]execution
+	workflows map[workflowExecution]struct{}
+	changed   chan struct{}
+	wg        sync.WaitGroup
+	closed    bool
+	fault     error
 }
 
 func New(ctx context.Context, store Store, executor Executor) (*Engine, error) {
@@ -33,7 +34,7 @@ func New(ctx context.Context, store Store, executor Executor) (*Engine, error) {
 		return nil, err
 	}
 	life, cancel := context.WithCancel(ctx)
-	return &Engine{store: store, executor: executor, lifetime: life, cancel: cancel, running: map[string]context.CancelFunc{}, changed: make(chan struct{})}, nil
+	return &Engine{store: store, executor: executor, lifetime: life, cancel: cancel, running: map[string]execution{}, changed: make(chan struct{})}, nil
 }
 func (e *Engine) Delegate(ctx context.Context, scope Scope, request Request, profiles []Profile, defaults Selection) (Task, error) {
 	c, err := Resolve(scope, request, profiles, defaults)
@@ -57,6 +58,9 @@ func (e *Engine) Delegate(ctx context.Context, scope Scope, request Request, pro
 		return Task{}, err
 	}
 	task := Task{ID: hex.EncodeToString(id[:]), Revision: 1, Scope: scope, Hash: RequestHash(scope, c), State: Queued, Configuration: c, CreatedAt: now, UpdatedAt: now, Deadline: deadline}
+	if task.Attempt, err = newAttemptIdentity(); err != nil {
+		return Task{}, err
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.fault != nil {
@@ -70,14 +74,17 @@ func (e *Engine) Delegate(ctx context.Context, scope Scope, request Request, pro
 		return task, err
 	}
 	runctx, cancel := context.WithDeadline(e.lifetime, task.Deadline)
-	e.running[task.ID] = cancel
+	e.running[task.ID] = execution{attempt: attemptIdentity(task), cancel: cancel}
 	e.wg.Add(1)
-	go e.run(runctx, task)
+	go e.run(runctx, task, attemptIdentity(task))
 	e.notify()
 	return task, nil
 }
 func (e *Engine) Status(ctx context.Context, owner, id string) (Task, error) {
 	return e.store.Get(ctx, owner, id)
+}
+func (e *Engine) Attempts(ctx context.Context, owner, id string, afterNumber int64, limit int) ([]AttemptRecord, error) {
+	return e.store.Attempts(ctx, owner, id, afterNumber, limit)
 }
 func (e *Engine) notify() { close(e.changed); e.changed = make(chan struct{}) }
 func (e *Engine) change(ctx context.Context, t Task) error {
@@ -89,11 +96,14 @@ func (e *Engine) change(ctx context.Context, t Task) error {
 	e.notify()
 	return nil
 }
-func (e *Engine) run(ctx context.Context, task Task) {
+func (e *Engine) run(ctx context.Context, task Task, identity AttemptIdentity) {
 	defer e.wg.Done()
 	var result Result
 	e.mu.Lock()
 	current, err := e.store.Get(ctx, task.Scope.Owner, task.ID)
+	if err == nil && (!identity.Valid() || attemptIdentity(current) != identity) {
+		err = ErrConflict
+	}
 	if err == nil && current.State == Queued && ctx.Err() == nil {
 		current.State = Configuring
 		err = e.change(ctx, current)
@@ -110,7 +120,7 @@ func (e *Engine) run(ctx context.Context, task Task) {
 			if err != nil {
 				return err
 			}
-			if latest.State != Configuring {
+			if latest.State != Configuring || attemptIdentity(latest) != identity {
 				return ErrConflict
 			}
 			if latest.InputCommit != "" && p.BaseCommit != latest.InputCommit {
@@ -156,7 +166,9 @@ func (e *Engine) run(ctx context.Context, task Task) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	latest, getErr := e.store.Get(finishCtx, task.Scope.Owner, task.ID)
-	if getErr == nil {
+	// Recovery or another durable terminal decision invalidates this executor's
+	// result. Cleanup still runs, but cannot replace history or release its slot.
+	if getErr == nil && !latest.State.Terminal() && attemptIdentity(latest) == identity {
 		latest.Output = bounded(result.Output, 64<<10)
 		latest.Stopped = result.Stopped
 		if result.Error == "" && result.Stopped && ctx.Err() == nil && latest.State == Running {
@@ -213,10 +225,10 @@ func (e *Engine) run(ctx context.Context, task Task) {
 		e.fault = fmt.Errorf("delegation persistence failed; no new dispatch is allowed: %w", getErr)
 		e.cancel()
 	}
-	if cancel := e.running[task.ID]; cancel != nil {
-		cancel()
+	if owned, ok := e.running[task.ID]; ok && owned.attempt == identity {
+		owned.cancel()
+		delete(e.running, task.ID)
 	}
-	delete(e.running, task.ID)
 	e.notify()
 }
 func (e *Engine) Cancel(ctx context.Context, owner, id string) (Task, error) {
@@ -240,8 +252,8 @@ func (e *Engine) Cancel(ctx context.Context, owner, id string) (Task, error) {
 	if err = e.change(ctx, task); err != nil {
 		return Task{}, err
 	}
-	if cancel := e.running[id]; cancel != nil {
-		cancel()
+	if owned, ok := e.running[id]; ok && owned.attempt == attemptIdentity(task) {
+		owned.cancel()
 	}
 	return e.store.Get(ctx, owner, id)
 }

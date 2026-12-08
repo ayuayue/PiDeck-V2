@@ -1,0 +1,89 @@
+=== RUN   TestDenseDelegationFixture
+=== RUN   TestDenseDelegationFixture/background=false
+    delegation_dense_performance_test.go:35: fixture=dense-v1 background=false turns=500 sha256=c0b8148b3d38f409eec1b1520bdcd57b8282baedfddd821373f1eca927e49a18
+=== RUN   TestDenseDelegationFixture/background=true
+    delegation_dense_performance_test.go:35: fixture=dense-v1 background=true turns=500 sha256=b17cb01f12d99bdb3593c96e9934b30bc13dd6bcd595c801922eb501de433448
+--- PASS: TestDenseDelegationFixture (0.04s)
+    --- PASS: TestDenseDelegationFixture/background=false (0.02s)
+    --- PASS: TestDenseDelegationFixture/background=true (0.02s)
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/completed
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/running
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/waiting
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/failed
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/cancelled
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/error
+--- PASS: TestDelegationOutputIDsPreserveNonBackgroundState (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/completed (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/running (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/waiting (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/failed (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/cancelled (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/error (0.00s)
+=== RUN   TestDenseDelegationFixture
+=== RUN   TestDenseDelegationFixture/background=false
+    delegation_dense_performance_test.go:35: fixture=dense-v1 background=false turns=500 sha256=c0b8148b3d38f409eec1b1520bdcd57b8282baedfddd821373f1eca927e49a18
+=== RUN   TestDenseDelegationFixture/background=true
+    delegation_dense_performance_test.go:35: fixture=dense-v1 background=true turns=500 sha256=b17cb01f12d99bdb3593c96e9934b30bc13dd6bcd595c801922eb501de433448
+--- PASS: TestDenseDelegationFixture (0.03s)
+    --- PASS: TestDenseDelegationFixture/background=false (0.02s)
+    --- PASS: TestDenseDelegationFixture/background=true (0.02s)
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/completed
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/running
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/waiting
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/failed
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/cancelled
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/error
+--- PASS: TestDelegationOutputIDsPreserveNonBackgroundState (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/completed (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/running (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/waiting (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/failed (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/cancelled (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/error (0.00s)
+=== RUN   TestDenseDelegationFixture
+=== RUN   TestDenseDelegationFixture/background=false
+    delegation_dense_performance_test.go:35: fixture=dense-v1 background=false turns=500 sha256=c0b8148b3d38f409eec1b1520bdcd57b8282baedfddd821373f1eca927e49a18
+=== RUN   TestDenseDelegationFixture/background=true
+    delegation_dense_performance_test.go:35: fixture=dense-v1 background=true turns=500 sha256=b17cb01f12d99bdb3593c96e9934b30bc13dd6bcd595c801922eb501de433448
+--- PASS: TestDenseDelegationFixture (0.03s)
+    --- PASS: TestDenseDelegationFixture/background=false (0.01s)
+    --- PASS: TestDenseDelegationFixture/background=true (0.01s)
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/completed
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/running
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/waiting
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/failed
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/cancelled
+=== RUN   TestDelegationOutputIDsPreserveNonBackgroundState/error
+--- PASS: TestDelegationOutputIDsPreserveNonBackgroundState (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/completed (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/running (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/waiting (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/failed (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/cancelled (0.00s)
+    --- PASS: TestDelegationOutputIDsPreserveNonBackgroundState/error (0.00s)
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkDenseDelegationProjection
+BenchmarkDenseDelegationProjection/turns=500/background=false
+BenchmarkDenseDelegationProjection/turns=500/background=false-12         	      10	  13326300 ns/op	  501809 B/op	    1029 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=false-12         	      13	  10232392 ns/op	  501220 B/op	    1028 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=false-12         	      12	  11365533 ns/op	  501382 B/op	    1028 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=true
+BenchmarkDenseDelegationProjection/turns=500/background=true-12          	      10	  12333190 ns/op	  553596 B/op	    1042 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=true-12          	       9	  14030856 ns/op	  553416 B/op	    1042 allocs/op
+BenchmarkDenseDelegationProjection/turns=500/background=true-12          	       9	  11376122 ns/op	  553416 B/op	    1042 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=false
+BenchmarkDenseDelegationProjection/turns=5000/background=false-12        	       1	 105095800 ns/op	 8259696 B/op	   10065 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=false-12        	       1	 109041700 ns/op	 8259696 B/op	   10065 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=false-12        	       1	 110749500 ns/op	 8259696 B/op	   10065 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=true
+BenchmarkDenseDelegationProjection/turns=5000/background=true-12         	       1	 111134100 ns/op	 8721528 B/op	   10130 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=true-12         	       1	 103088400 ns/op	 8721528 B/op	   10130 allocs/op
+BenchmarkDenseDelegationProjection/turns=5000/background=true-12         	       1	 117836200 ns/op	 8697904 B/op	   10113 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	3.105s

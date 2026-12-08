@@ -1,0 +1,54 @@
+goos: windows
+goarch: amd64
+pkg: example.com/pideck/internal/workbench
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-history-12         	      19	   5692958 ns/op	 4298541 B/op	    5425 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-history-12         	      26	   5407058 ns/op	 4298380 B/op	    5410 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-history-12         	      25	   5180936 ns/op	 4299170 B/op	    5433 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12           	      12	   9870942 ns/op	 7326251 B/op	   31218 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12           	      12	  11437075 ns/op	 7324872 B/op	   31206 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/miss-phone-12           	      12	  10383958 ns/op	 7323875 B/op	   31180 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-history-12          	    7588	     16312 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-history-12          	    7599	     15863 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-history-12          	    7482	     17604 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-phone-12            	    7250	     16991 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-phone-12            	    7782	     16443 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=false/hit-phone-12            	    7342	     17609 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-history-12          	      15	   7330693 ns/op	 5933925 B/op	    8385 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-history-12          	      15	   7614300 ns/op	 5934634 B/op	    8409 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-history-12          	      13	   8463969 ns/op	 5931745 B/op	    8347 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12            	       8	  14322050 ns/op	 9198648 B/op	   34642 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12            	       9	  12773978 ns/op	 9199159 B/op	   34653 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/miss-phone-12            	       7	  15053357 ns/op	 9199411 B/op	   34647 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-history-12           	    5005	     20955 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-history-12           	    6765	     20208 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-history-12           	    7563	     22146 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-phone-12             	    6672	     21823 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-phone-12             	    5313	     20730 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=500/edited=true/hit-phone-12             	    6961	     21427 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-history-12        	       9	  13057833 ns/op	 8350704 B/op	   11063 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-history-12        	      10	  13057980 ns/op	 8349613 B/op	   11062 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-history-12        	      12	  11609992 ns/op	 8349169 B/op	   11054 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12          	       5	  22841020 ns/op	14864998 B/op	   63315 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12          	       6	  23965683 ns/op	14868896 B/op	   63329 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/miss-phone-12          	       5	  21660980 ns/op	14868096 B/op	   63331 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-history-12         	    6358	     18372 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-history-12         	    5955	     20692 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-history-12         	    7346	     17430 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-phone-12           	    7729	     22042 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-phone-12           	    7470	     16033 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=false/hit-phone-12           	    8022	     18434 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-history-12         	       7	  16510271 ns/op	11618752 B/op	   17077 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-history-12         	       7	  14900014 ns/op	11619540 B/op	   17082 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-history-12         	       6	  16759950 ns/op	11619278 B/op	   17086 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12           	       4	  25438600 ns/op	18616488 B/op	   70347 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12           	       4	  27455550 ns/op	18621758 B/op	   70356 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/miss-phone-12           	       4	  30911325 ns/op	18618754 B/op	   70340 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-history-12          	    7778	     19778 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-history-12          	    5402	     19547 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-history-12          	    6522	     19728 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-phone-12            	    7030	     17560 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-phone-12            	    5679	     18532 ns/op	     376 B/op	       3 allocs/op
+BenchmarkSessionHistoryPublication/turns=1000/edited=true/hit-phone-12            	    5256	     19387 ns/op	     376 B/op	       3 allocs/op
+PASS
+ok  	example.com/pideck/internal/workbench	11.824s

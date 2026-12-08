@@ -77,31 +77,76 @@ func delegationNotice(text string) (string, string) {
 		}
 		return "", ""
 	}
-	id := delegateID(text)
-	if id == "" {
-		return "", ""
-	}
+	// Most history entries are ordinary prompts. Reject those before the
+	// unanchored ID patterns scan their full text on every projection.
+	var state string
 	switch {
 	case strings.HasPrefix(text, "[acp_delegate completed]"):
-		return id, "已完成"
+		state = "已完成"
 	case strings.HasPrefix(text, "[acp_delegate FAILED"):
-		return id, "失败"
+		state = "失败"
+	default:
+		return "", ""
+	}
+	if id := delegateID(text); id != "" {
+		return id, state
 	}
 	return "", ""
+}
+
+func isDelegationTool(run *toolRun) bool {
+	return run.CallID != "" && (run.Action == "子代理" || run.Action == "工作流") &&
+		!(run.Name == "subagent" && run.Subagent != nil && run.Subagent.NotLaunched)
 }
 
 // delegations projects recognized tool calls. A dispatch receipt is only
 // evidence that a task was handed off. A later completion notice settles it.
 func delegations(turns []turn, live []toolRun) []delegation {
+	// Size the large tool records by distinct recognized calls, not history
+	// length or receipt count. Repeated receipts still replace the first slot.
+	byCall := map[string]int{}
+	reserve := func(run *toolRun) {
+		if isDelegationTool(run) {
+			byCall[run.CallID] = -1
+		}
+	}
+	hasStructuredNotices := false
+	for i := range turns {
+		for j := range turns[i].Steps {
+			step := &turns[i].Steps[j]
+			hasStructuredNotices = hasStructuredNotices || len(step.Subagents) > 0
+			tools := step.Tools
+			for k := range tools {
+				reserve(&tools[k])
+			}
+		}
+	}
+	if len(turns) > 0 {
+		for i := range live {
+			reserve(&live[i])
+		}
+	}
 	var entries []delegation
-	byCall, byRun := map[string]int{}, map[string]int{}
+	if len(byCall) > 0 {
+		entries = make([]delegation, 0, len(byCall))
+	}
+	byRun := map[string]int{}
 	pendingNotices := map[string]string{}
 	add := func(run toolRun, turnID string) {
-		if run.CallID == "" || (run.Action != "子代理" && run.Action != "工作流") ||
-			(run.Name == "subagent" && run.Subagent != nil && run.Subagent.NotLaunched) {
+		if !isDelegationTool(&run) {
 			return
 		}
 		d := delegation{toolRun: run, turnID: turnID, sessionFile: run.subagentSession()}
+		// Classification and notice correlation need the same ID. Resolve it
+		// once per receipt; another receipt may replace the same call's ID.
+		var runID string
+		idRead := false
+		readRunID := func() string {
+			if !idRead {
+				runID, idRead = run.subagentID(), true
+			}
+			return runID
+		}
 		switch {
 		case run.IsError || run.Status == chat.Failed:
 			d.state = "失败"
@@ -111,8 +156,8 @@ func delegations(turns []turn, live []toolRun) []delegation {
 			d.state = "运行中"
 		case run.Status == chat.Waiting:
 			d.state = "等待中"
-		case (run.Name == "acp_delegate" && delegateID(run.Output) != "") ||
-			(run.Name == "subagent" && (run.subagentID() != "" || strings.Contains(run.Output, "The async run is detached"))) ||
+		case (run.Name == "acp_delegate" && readRunID() != "") ||
+			(run.Name == "subagent" && (readRunID() != "" || strings.Contains(run.Output, "The async run is detached"))) ||
 			((run.Name == "Agent" || run.Name == "agent") && strings.HasPrefix(run.Output, "Agent started in background.")):
 			d.state = "已转入后台"
 		case run.Output == "":
@@ -120,8 +165,8 @@ func delegations(turns []turn, live []toolRun) []delegation {
 		default:
 			d.state = "已完成"
 		}
-		i, found := byCall[run.CallID]
-		if found {
+		i := byCall[run.CallID]
+		if i >= 0 {
 			// A live receipt may outlive its source turn. Keep navigation tied
 			// to the original dispatch, not the latest notification turn.
 			d.turnID = entries[i].turnID
@@ -136,8 +181,10 @@ func delegations(turns []turn, live []toolRun) []delegation {
 			entries = append(entries, d)
 			byCall[run.CallID] = i
 		}
-		if id := run.subagentID(); id != "" && d.state == "已转入后台" {
-			byRun[id] = i
+		if d.state == "已转入后台" {
+			if id := readRunID(); id != "" {
+				byRun[id] = i
+			}
 		}
 	}
 	settle := func(text string) {
@@ -173,6 +220,11 @@ func delegations(turns []turn, live []toolRun) []delegation {
 				entries[i].state = state
 			}
 		}
+	}
+	// The reservation pass already checked for structured notices. Without
+	// them, tool/text projection needs no additional history walk.
+	if !hasStructuredNotices {
+		return entries
 	}
 	// Structured pi-subagents notices survive replay and can batch several
 	// jobs. Apply them after live receipts, which may still contain dispatch
