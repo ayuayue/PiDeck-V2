@@ -123,7 +123,7 @@ func TestWorkflowResumeVersionSevenMigrationKeepsPausedEvidence(t *testing.T) {
 	}
 	defer s.Close()
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 9 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 10 {
 		t.Fatalf("compatibility version=%d: %v", version, err)
 	}
 	if !reflect.DeepEqual(before, repairBodies(t, s, allRepairBodies)) {

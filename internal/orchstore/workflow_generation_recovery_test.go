@@ -138,7 +138,7 @@ func TestWorkflowGenerationMigrationPreservesVersionSixEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var version, records int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 9 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 10 {
 		t.Fatalf("generation compatibility gate: %d %v", version, err)
 	}
 	if err := s.db.QueryRow("SELECT COUNT(*) FROM workflow_repairs").Scan(&records); err != nil || records != 0 {

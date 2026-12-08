@@ -38,7 +38,10 @@ func migrateWorkflows(ctx context.Context, db *sql.DB) error {
 	if err = migrateWorkflowEvents(ctx, tx); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=9"); err != nil {
+	if err = migrateWorkflowHistory(ctx, tx); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=10"); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -23,6 +23,7 @@ func removeWorkflowEventFixture(t *testing.T, s *Store) {
 		}
 	}
 	execResumeFixtureSQL(t, s, "DROP TABLE run_events")
+	execResumeFixtureSQL(t, s, "DROP TABLE workflow_history")
 }
 
 func TestWorkflowEventsVersionEightMigrationKeepsOriginalEvidence(t *testing.T) {
@@ -61,7 +62,7 @@ func TestWorkflowEventsVersionEightMigrationKeepsOriginalEvidence(t *testing.T) 
 		t.Fatal(err)
 	}
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 9 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 10 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 	if !reflect.DeepEqual(before, repairBodies(t, s, allRepairBodies)) {

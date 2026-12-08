@@ -4,8 +4,10 @@ package orchstore
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"example.com/pideck/internal/orchestration"
 )
@@ -28,15 +30,26 @@ type WorkflowEventPage struct {
 // WorkflowEvents is an internal storage read. The numeric position is not a
 // remote cursor: transport history identity and authorization are still required.
 func (s *Store) WorkflowEvents(ctx context.Context, owner, project, id string, after int64, limit int) (WorkflowEventPage, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return WorkflowEventPage{}, err
+	}
+	defer tx.Rollback()
+	page, err := workflowEvents(ctx, tx, owner, project, id, after, limit, 256<<10)
+	if err != nil {
+		return WorkflowEventPage{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return WorkflowEventPage{}, err
+	}
+	return page, nil
+}
+
+func workflowEvents(ctx context.Context, tx *sql.Tx, owner, project, id string, after int64, limit, byteLimit int) (WorkflowEventPage, error) {
 	page := WorkflowEventPage{RunID: id, Next: after, Events: []WorkflowEvent{}}
 	if after < 0 || limit < 1 || limit > 200 {
 		return page, orchestration.ErrConflict
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return page, err
-	}
-	defer tx.Rollback()
 	var found int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM workflows WHERE id=? AND owner=? AND json_extract(body,'$.scope.project')=?`, id, owner, project).Scan(&found); err != nil {
 		return page, err
@@ -63,7 +76,7 @@ func (s *Store) WorkflowEvents(ctx context.Context, owner, project, id string, a
 		}
 		event.Data = json.RawMessage(raw)
 		if event.Seq != page.Next+1 || len(event.Data) > 16<<10 || !json.Valid(event.Data) {
-			return WorkflowEventPage{}, errors.New("invalid or discontinuous workflow event history")
+			return WorkflowEventPage{}, fmt.Errorf("%w: invalid or discontinuous workflow event history", ErrWorkflowSnapshotRequired)
 		}
 		page.Events = append(page.Events, event)
 		previous := page.Next
@@ -73,7 +86,7 @@ func (s *Store) WorkflowEvents(ctx context.Context, owner, project, id string, a
 		if err != nil {
 			return WorkflowEventPage{}, err
 		}
-		if len(encoded) > 256<<10 {
+		if len(encoded) > byteLimit {
 			page.Events = page.Events[:len(page.Events)-1]
 			page.Next = previous
 			page.HasMore = true
@@ -84,21 +97,18 @@ func (s *Store) WorkflowEvents(ctx context.Context, owner, project, id string, a
 		return WorkflowEventPage{}, err
 	}
 	if len(page.Events) == 0 && page.Next < page.Head {
-		return WorkflowEventPage{}, errors.New("missing workflow event history")
+		return WorkflowEventPage{}, fmt.Errorf("%w: missing workflow event history", ErrWorkflowSnapshotRequired)
 	}
 	encoded, err := json.Marshal(page)
 	if err != nil {
 		return WorkflowEventPage{}, err
 	}
-	if len(encoded) > 256<<10 {
+	if len(encoded) > byteLimit {
 		return WorkflowEventPage{}, errors.New("workflow event page exceeds encoded byte limit")
 	}
 	// Finish the read before releasing the connection; head and page come from
 	// the same SQLite snapshot even if a writer commits during pagination.
 	if err := rows.Close(); err != nil {
-		return WorkflowEventPage{}, err
-	}
-	if err := tx.Commit(); err != nil {
 		return WorkflowEventPage{}, err
 	}
 	return page, nil
