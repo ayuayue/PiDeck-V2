@@ -1,0 +1,13 @@
+=== RUN   TestRemoteUIHandoff
+=== RUN   TestRemoteUIHandoff/completed
+=== RUN   TestRemoteUIHandoff/queued-timeout
+    remote_ui_handoff_test.go:60: expired callback executed: calls=1 completed=true
+=== RUN   TestRemoteUIHandoff/running-past-timeout
+    remote_ui_handoff_test.go:68: admitted callback returned {ok:false completed:false} calls=1, want completed exactly once
+--- FAIL: TestRemoteUIHandoff (7.00s)
+    --- PASS: TestRemoteUIHandoff/completed (0.00s)
+    --- FAIL: TestRemoteUIHandoff/queued-timeout (3.00s)
+    --- FAIL: TestRemoteUIHandoff/running-past-timeout (4.00s)
+FAIL
+FAIL	example.com/pideck/internal/workbench	7.079s
+FAIL

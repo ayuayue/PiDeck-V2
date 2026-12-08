@@ -17,23 +17,39 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"example.com/pideck/internal/viewkit"
 )
 
-// withUI runs fn on the graph's goroutine, waiting briefly for it.
+// withUI allows three seconds for admission to the graph's goroutine.
+// Once admitted, fn must finish before its captured results can be read.
 func (a *app) withUI(fn func()) bool {
+	const (
+		queued = iota
+		running
+		expired
+	)
+	var state atomic.Uint32
 	done := make(chan struct{})
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
 	a.cx.Post(func() {
 		defer close(done)
-		fn()
+		if state.CompareAndSwap(queued, running) {
+			fn()
+		}
 	})
 	select {
 	case <-done:
 		return true
-	case <-time.After(3 * time.Second):
-		return false
+	case <-timer.C:
+		if state.CompareAndSwap(queued, expired) {
+			return false
+		}
+		<-done
+		return true
 	}
 }
 
