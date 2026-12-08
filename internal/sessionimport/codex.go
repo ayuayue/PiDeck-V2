@@ -7,6 +7,7 @@ package sessionimport
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,10 +21,11 @@ import (
 // sourceCodex reads Codex CLI's rollout files.
 var Codex = &Source{
 	Key: "codex", Label: "Codex CLI", Version: 2,
-	Roots: func() []string { return []string{importRoot("codex", ".codex", "sessions")} },
-	Scan:  scanCodex,
-	Read:  readCodex,
-	Sniff: sniffCodex,
+	Roots:       func() []string { return []string{importRoot("codex", ".codex", "sessions")} },
+	Scan:        scanCodex,
+	Read:        readCodex,
+	ReadContext: readCodexContext,
+	Sniff:       sniffCodex,
 }
 
 // sniffCodex says whether a file is a Codex rollout.
@@ -197,6 +199,13 @@ func codexMessageText(raw json.RawMessage) string {
 // a turn whole, so consecutive assistant entries are merged; a tool result
 // ends the run and follows it.
 func readCodex(path string) (Session, error) {
+	return readCodexContext(context.Background(), path)
+}
+
+func readCodexContext(ctx context.Context, path string) (Session, error) {
+	if err := ctx.Err(); err != nil {
+		return Session{}, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return Session{}, err
@@ -259,6 +268,9 @@ func readCodex(path string) (Session, error) {
 
 	sc := newImportScanner(f)
 	for sc.Scan() {
+		if err := ctx.Err(); err != nil {
+			return Session{}, err
+		}
 		line := sc.Bytes()
 		if len(strings.TrimSpace(string(line))) == 0 {
 			continue
@@ -358,6 +370,9 @@ func readCodex(path string) (Session, error) {
 			result(firstNonEmpty(e.Payload.CallID, e.Payload.ID), "tool_search",
 				codexToolSearchText(e.Payload.Output), false, at)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Session{}, err
 	}
 	flush()
 	if len(thinking) > 0 {

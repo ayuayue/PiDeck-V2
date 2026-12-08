@@ -15,6 +15,7 @@ package sessionimport
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -116,6 +117,9 @@ type Source struct {
 	Scan func(root string) ([]Candidate, error)
 	// Read parses one session fully, for conversion.
 	Read func(path string) (Session, error)
+	// ReadContext parses one session with request-scoped cancellation when
+	// the source supports it. Background callers keep using Read.
+	ReadContext func(context.Context, string) (Session, error)
 	// Sniff says whether a file looks like this source's session, for the
 	// file picker and drag and drop.
 	Sniff func(head []byte) bool

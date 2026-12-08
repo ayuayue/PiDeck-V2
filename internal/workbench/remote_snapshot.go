@@ -187,7 +187,7 @@ func (a *app) remoteTranscriptContext(ctx context.Context, id string, before int
 		var err error
 		switch {
 		case native != nil && native.path != "":
-			history, err = readNativeTranscript(native.source, native.path)
+			history, err = readNativeTranscriptContext(ctx, native.source, native.path)
 			if ctx.Err() != nil {
 				return out, ctx.Err()
 			}

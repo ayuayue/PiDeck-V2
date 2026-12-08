@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -48,6 +49,13 @@ func (a *app) loadNativeTranscript(s *session, ref nativeAgentSession) {
 }
 
 func readNativeTranscript(key, path string) ([]turn, error) {
+	return readNativeTranscriptContext(context.Background(), key, path)
+}
+
+func readNativeTranscriptContext(ctx context.Context, key, path string) ([]turn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	source := sessionimport.SourceByKey(key)
 	if source == nil {
 		return nil, fmt.Errorf("%s", apptext.T("无法读取会话文件"))
@@ -62,8 +70,17 @@ func readNativeTranscript(key, path string) ([]turn, error) {
 			return nil, fmt.Errorf("%s", apptext.T("会话文件过大，无法预览。"))
 		}
 	}
-	data, err := source.Read(path)
+	var data sessionimport.Session
+	var err error
+	if source.ReadContext != nil {
+		data, err = source.ReadContext(ctx, path)
+	} else {
+		data, err = source.Read(path)
+	}
 	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	return turnsFromNativeMessages(data.Messages), nil
