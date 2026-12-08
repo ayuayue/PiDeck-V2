@@ -1,0 +1,16 @@
+=== RUN   TestRemoteTokenManualRevocationOnKeepAlive
+    remote_token_keepalive_test.go:26: same connection: status=200 replacement header=false
+    remote_token_keepalive_test.go:27: same connection: status=200 replacement header=true
+    remote_token_keepalive_test.go:33: same connection: status=401 replacement header=false
+    remote_token_keepalive_test.go:34: same connection: status=401 replacement header=false
+    remote_token_keepalive_test.go:35: same connection: status=200 replacement header=false
+--- PASS: TestRemoteTokenManualRevocationOnKeepAlive (0.03s)
+=== RUN   TestRemoteTokenGraceExpiryOnKeepAlive
+    remote_token_keepalive_test.go:42: same connection: status=200 replacement header=true
+    remote_token_keepalive_test.go:44: same connection: status=200 replacement header=true
+    remote_token_keepalive_test.go:46: same connection: status=401 replacement header=false
+    remote_token_keepalive_test.go:47: same connection: status=200 replacement header=false
+    remote_token_keepalive_test.go:48: same connection: status=401 replacement header=false
+--- PASS: TestRemoteTokenGraceExpiryOnKeepAlive (0.00s)
+PASS
+ok  	example.com/pideck/internal/workbench	0.118s
