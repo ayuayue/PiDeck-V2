@@ -47,7 +47,7 @@ func AcceptanceCandidate(status WorkflowStatus) (Task, error) {
 	writers, reviews, summaries := 0, 0, 0
 	seen := map[string]bool{}
 	for _, task := range status.Tasks {
-		if task.WorkflowID != status.Run.ID || task.Scope.Owner != status.Run.Scope.Owner || task.Scope.Project != status.Run.Scope.Project || task.State != Completed || !task.Stopped || task.Error != "" || seen[task.ID] {
+		if task.WorkflowID != status.Run.ID || task.Generation != status.Run.Generation || task.Scope.Owner != status.Run.Scope.Owner || task.Scope.Project != status.Run.Scope.Project || task.State != Completed || !task.Stopped || task.Error != "" || seen[task.ID] {
 			return Task{}, bad
 		}
 		seen[task.ID] = true

@@ -34,9 +34,19 @@ func delegationTaskID(sessionID string) string {
 	return id
 }
 
-// First-attempt paths remain compatible with existing archives. Retries use
-// the new durable identity, so they cannot reopen an older session or worktree.
+// First-generation paths remain compatible with existing archives. Retries and
+// repair generations use the durable identity, including newly reached steps.
 func delegationExecutionID(task orchestration.Task) (string, error) {
+	if task.Generation != 0 {
+		if task.Generation != 1 || task.Retry != nil || task.Attempt == nil || !task.Attempt.Valid() ||
+			(task.Attempt.Number != 1 && task.Attempt.Number != 2) || task.Attempt.Fence < task.Attempt.Number ||
+			(task.Attempt.Number == 1 && task.Attempt.Fence != 1) ||
+			!orchestration.GitObjectID(task.InputCommit) || len(task.ID) != 32 || delegationTaskID("delegate-"+task.ID) != task.ID ||
+			len(task.WorkflowID) != 32 || delegationTaskID("delegate-"+task.WorkflowID) != task.WorkflowID {
+			return "", errors.New("invalid repair execution identity or frozen input")
+		}
+		return task.ID + "-" + task.Attempt.ID, nil
+	}
 	if task.Retry == nil && (task.Attempt == nil || task.Attempt.Number == 1) {
 		return task.ID, nil
 	}

@@ -91,7 +91,14 @@ func captureDelegationCandidate(ctx context.Context, dataDir string, task orches
 	if delegationTaskID("delegate-"+task.ID) != task.ID || !orchestration.GitObjectID(base) {
 		return nil, errors.New("invalid candidate execution identity")
 	}
-	expected := filepath.Join(dataDir, "orchestration", "worktrees", task.ID)
+	executionID, err := delegationExecutionID(task)
+	if err != nil {
+		return nil, err
+	}
+	if task.Generation != 0 && task.InputCommit != base {
+		return nil, errors.New("repair candidate must use the frozen input commit")
+	}
+	expected := filepath.Join(dataDir, "orchestration", "worktrees", executionID)
 	if !samePath(filepath.Clean(workspace), filepath.Clean(expected)) {
 		return nil, errors.New("candidate workspace is not owned by this task")
 	}
@@ -225,7 +232,7 @@ func captureDelegationCandidate(ctx context.Context, dataDir string, task orches
 	if err = orchestration.ValidateArtifact(task, artifact); err != nil {
 		return nil, err
 	}
-	if _, err = git.inTree(ctx, "update-ref", "refs/pideck/orchestration/"+task.ID, artifact.Commit, ""); err != nil {
+	if _, err = git.inTree(ctx, "update-ref", "refs/pideck/orchestration/"+executionID, artifact.Commit, ""); err != nil {
 		return nil, err
 	}
 	return artifact, nil

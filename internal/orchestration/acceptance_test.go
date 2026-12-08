@@ -56,6 +56,7 @@ func TestAcceptanceRequiresCompleteCandidateBoundEvidence(t *testing.T) {
 		{"missing_artifact", func(s *WorkflowStatus) { s.Tasks[0].Artifact = nil }},
 		{"root_exit_only", func(s *WorkflowStatus) { s.Tasks[0].Artifact.StopEvidence = "root_process_exit" }},
 		{"member_exit_without_completion", func(s *WorkflowStatus) { s.Tasks[0].Artifact.StopEvidence = "windows_job_members_exit.v1" }},
+		{"generation", func(s *WorkflowStatus) { s.Tasks[0].Generation = 1 }},
 		{"verification", func(s *WorkflowStatus) { s.Tasks[1].Verification.Tree = strings.Repeat("e", 40) }},
 		{"historical_review", func(s *WorkflowStatus) { s.Tasks[1].Review = nil }},
 		{"rejection", func(s *WorkflowStatus) { s.Tasks[1].Review.Verdict = "request_changes" }},
