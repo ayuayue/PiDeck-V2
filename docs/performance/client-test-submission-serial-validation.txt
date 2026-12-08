@@ -1,0 +1,77 @@
+=== RUN   TestRemoteWriteSubmissionStagesDoNotReplay
+=== RUN   TestRemoteWriteSubmissionStagesDoNotReplay/complete
+=== PAUSE TestRemoteWriteSubmissionStagesDoNotReplay/complete
+=== RUN   TestRemoteWriteSubmissionStagesDoNotReplay/dial-recover
+=== PAUSE TestRemoteWriteSubmissionStagesDoNotReplay/dial-recover
+=== RUN   TestRemoteWriteSubmissionStagesDoNotReplay/dial-persistent
+=== PAUSE TestRemoteWriteSubmissionStagesDoNotReplay/dial-persistent
+=== RUN   TestRemoteWriteSubmissionStagesDoNotReplay/upload-close
+=== PAUSE TestRemoteWriteSubmissionStagesDoNotReplay/upload-close
+=== RUN   TestRemoteWriteSubmissionStagesDoNotReplay/accepted-close
+=== PAUSE TestRemoteWriteSubmissionStagesDoNotReplay/accepted-close
+=== RUN   TestRemoteWriteSubmissionStagesDoNotReplay/accepted-cancel
+=== PAUSE TestRemoteWriteSubmissionStagesDoNotReplay/accepted-cancel
+=== RUN   TestRemoteWriteSubmissionStagesDoNotReplay/accepted-deadline
+=== PAUSE TestRemoteWriteSubmissionStagesDoNotReplay/accepted-deadline
+=== CONT  TestRemoteWriteSubmissionStagesDoNotReplay/complete
+    remote_write_submission_test.go:136: write stage=complete error=<nil> dials=1 received=1 accepted=1 consumed=65547 written=65766 output=applied
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=565µs got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=565µs wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=565µs first-response-byte
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=565µs response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.104ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.104ms body-read-end err=EOF
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.104ms body-close err=<nil>
+=== CONT  TestRemoteWriteSubmissionStagesDoNotReplay/accepted-close
+    remote_write_submission_test.go:136: write stage=accepted-close error=连接失败：Post "http://remote-read.test/api/sessions/dial-session/prompt": EOF dials=1 received=1 accepted=1 consumed=65547 written=65766 output=unchanged
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=534µs got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=534µs wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=534µs round-trip-error *errors.errorString: EOF
+=== CONT  TestRemoteWriteSubmissionStagesDoNotReplay/accepted-deadline
+    remote_write_submission_test.go:136: write stage=accepted-deadline error=连接失败：Post "http://remote-read.test/api/sessions/dial-session/prompt": net/http: request canceled (Client.Timeout exceeded while awaiting headers) dials=1 received=1 accepted=1 consumed=65547 written=65766 output=unchanged
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=516µs wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.000603s round-trip-error *errors.errorString: net/http: request canceled
+=== CONT  TestRemoteWriteSubmissionStagesDoNotReplay/accepted-cancel
+    remote_write_submission_test.go:136: write stage=accepted-cancel error=连接失败：Post "http://remote-read.test/api/sessions/dial-session/prompt": context canceled dials=1 received=1 accepted=1 consumed=65547 written=65766 output=unchanged
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=536µs got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.828ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=1.828ms round-trip-error *errors.errorString: context canceled
+=== CONT  TestRemoteWriteSubmissionStagesDoNotReplay/dial-persistent
+    remote_write_submission_test.go:136: write stage=dial-persistent error=连接失败：Post "http://remote-read.test/api/sessions/dial-session/prompt": dial tcp: connection refused dials=2 received=0 accepted=0 consumed=0 written=0 output=unchanged
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=803µs start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=803µs round-trip-error *net.OpError: dial tcp: connection refused
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=303.345ms start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=303.345ms round-trip-error *net.OpError: dial tcp: connection refused
+=== CONT  TestRemoteWriteSubmissionStagesDoNotReplay/upload-close
+    remote_write_submission_test.go:136: write stage=upload-close error=连接失败：Post "http://remote-read.test/api/sessions/dial-session/prompt": io: read/write on closed pipe dials=1 received=1 accepted=0 consumed=32 written=4096 output=unchanged
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=728µs start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=728µs got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=728µs wrote-request err=io: read/write on closed pipe
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=728µs round-trip-error *errors.errorString: io: read/write on closed pipe
+=== CONT  TestRemoteWriteSubmissionStagesDoNotReplay/dial-recover
+    remote_write_submission_test.go:136: write stage=dial-recover error=<nil> dials=2 received=1 accepted=1 consumed=65547 written=65766 output=applied
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s start
+    remote_read_trace_test.go:40: transport attempt=1 elapsed=0s round-trip-error *net.OpError: dial tcp: connection refused
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.822ms start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.822ms got-conn reused=false
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.822ms wrote-request err=<nil>
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.822ms first-response-byte
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.822ms response-headers status=200
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.822ms body-read-start
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.822ms body-read-end err=EOF
+    remote_read_trace_test.go:40: transport attempt=2 elapsed=300.822ms body-close err=<nil>
+--- PASS: TestRemoteWriteSubmissionStagesDoNotReplay (0.00s)
+    --- PASS: TestRemoteWriteSubmissionStagesDoNotReplay/complete (0.00s)
+    --- PASS: TestRemoteWriteSubmissionStagesDoNotReplay/accepted-close (0.00s)
+    --- PASS: TestRemoteWriteSubmissionStagesDoNotReplay/accepted-deadline (1.00s)
+    --- PASS: TestRemoteWriteSubmissionStagesDoNotReplay/accepted-cancel (0.00s)
+    --- PASS: TestRemoteWriteSubmissionStagesDoNotReplay/dial-persistent (0.30s)
+    --- PASS: TestRemoteWriteSubmissionStagesDoNotReplay/upload-close (0.00s)
+    --- PASS: TestRemoteWriteSubmissionStagesDoNotReplay/dial-recover (0.30s)
+PASS
+ok  	example.com/pideck/internal/client	1.665s

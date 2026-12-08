@@ -17,8 +17,13 @@ import (
 )
 
 func TestRemoteWriteSubmissionStagesDoNotReplay(t *testing.T) {
+	slots := make(chan struct{}, 2)
 	for _, mode := range []string{"complete", "dial-recover", "dial-persistent", "upload-close", "accepted-close", "accepted-cancel", "accepted-deadline"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			slots <- struct{}{}
+			// Queue before creating deadlines and hold the slot through HTTP cleanup.
+			t.Cleanup(func() { <-slots })
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			var dials, received, accepted atomic.Int32
