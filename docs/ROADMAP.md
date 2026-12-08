@@ -22,6 +22,8 @@ Pinica 是基于本地 pi 的多 Agent 工作台，接入 pi RPC、原生 Codex 
 
 2026-12-08 编排历史游标存储：数据库版本 10 持久化宿主与历史代次，保留旧记录及事件原文。内部有界事件续读在同一事务核对运行权限、历史身份、投影版本、已观察 head 与检查点；普通重启可续读，历史缩短、缺口或检查点变化明确要求重新同步，取消不发布新游标。迁移、损坏拒绝、重启续读与编码字节边界回归通过；当时 Engine／MCP／HTTP 读取接口、同步投影快照、时间线及备份恢复 quarantine 仍待实施。
 
+2026-12-08 WorkBuddy／CodeBuddy native JSONL 取消：共享 family reader 已接入请求上下文，覆盖工作目录预读和正文扫描边界；背景／上下文等价、预取消和扫描中取消回归通过。单次文件读取、其他 native source、后台入口和真实负载仍待验收，详见[验证记录](performance/NATIVE-FAMILY-CANCELLATION.md)。
+
 2026-12-08 Codex native JSONL 取消：`Source.ReadContext` 为 Codex parser 提供了请求上下文入口，HTTP native 正文在扫描记录边界和最终 flush 前检查取消，已取消读取不交出部分 session；原 `Read` 后台入口保留。新增背景／上下文等价、预取消和扫描中取消回归通过；单次文件读取、其他 native source、后台入口和真实负载仍待验收，详见[验证记录](performance/NATIVE-CODEX-CANCELLATION.md)。
 
 2026-12-08 本地 session 历史取消：本地 JSONL 读取、尾部解析、手机投影和共享历史缓存发布已接入正文请求上下文；取消后不再继续发布新缓存，原桌面后台入口保留。新增缓存命中／未命中、尾部取消、完整／追加等价性及旧缓存保护回归，连同受影响调用方的窄门测试通过（3.164s）；单次文件系统读取、native 图外读取、其他后台入口和正在进行的共享缓存解析仍待验收，详见[验证记录](performance/SESSION-HISTORY-CANCELLATION.md)。

@@ -8,6 +8,7 @@ package sessionimport
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -41,9 +42,10 @@ var CodeBuddy = familySource(familyCodeBuddy)
 func familySource(t familyTool) *Source {
 	return &Source{
 		Key: t.key, Label: t.label, Version: 1,
-		Roots: func() []string { return []string{importRoot(t.key, t.home, "projects")} },
-		Scan:  func(root string) ([]Candidate, error) { return scanFamily(root, t) },
-		Read:  func(path string) (Session, error) { return readFamily(path, t) },
+		Roots:       func() []string { return []string{importRoot(t.key, t.home, "projects")} },
+		Scan:        func(root string) ([]Candidate, error) { return scanFamily(root, t) },
+		Read:        func(path string) (Session, error) { return readFamily(path, t) },
+		ReadContext: func(ctx context.Context, path string) (Session, error) { return readFamilyContext(ctx, path, t) },
 		Sniff: func(head []byte) bool {
 			return strings.Contains(string(head), `"__codebuddyLocal"`) || strings.Contains(string(head), `"ai-title"`)
 		},
@@ -200,13 +202,28 @@ func familyModel(rec map[string]any) string {
 
 // readFamily converts one session into pi's terms.
 func readFamily(path string, t familyTool) (Session, error) {
+	return readFamilyContext(context.Background(), path, t)
+}
+
+// readFamilyContext converts one session while honoring request cancellation.
+func readFamilyContext(ctx context.Context, path string, t familyTool) (Session, error) {
+	if err := ctx.Err(); err != nil {
+		return Session{}, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return Session{}, err
 	}
 	defer f.Close()
 	out := Session{}
-	if cwd := readFamilyCwd(path); cwd != "" {
+	cwd, err := readFamilyCwdContext(ctx, path)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return Session{}, ctxErr
+		}
+		cwd = ""
+	}
+	if cwd != "" {
 		out.Cwd = cwd
 	}
 	// Reasoning and tool calls arrive as entries of their own; they belong
@@ -228,7 +245,16 @@ func readFamily(path string, t familyTool) (Session, error) {
 		pendingModel = ""
 	}
 	sc := newImportScanner(f)
-	for sc.Scan() {
+	for {
+		if err := ctx.Err(); err != nil {
+			return Session{}, err
+		}
+		if !sc.Scan() {
+			break
+		}
+		if err := ctx.Err(); err != nil {
+			return Session{}, err
+		}
 		line := sc.Bytes()
 		if len(strings.TrimSpace(string(line))) == 0 {
 			continue
@@ -310,27 +336,57 @@ func readFamily(path string, t familyTool) (Session, error) {
 			out.Messages = append(out.Messages, msg)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return Session{}, err
+	}
 	flush()
 	out.Messages = repairToolResults(out.Messages)
+	if err := ctx.Err(); err != nil {
+		return Session{}, err
+	}
 	return out, sc.Err()
 }
 
 // readFamilyCwd reads a session's working folder from its first records.
 func readFamilyCwd(path string) string {
+	cwd, _ := readFamilyCwdContext(context.Background(), path)
+	return cwd
+}
+
+// readFamilyCwdContext keeps metadata best-effort while propagating cancellation.
+func readFamilyCwdContext(ctx context.Context, path string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	f, err := os.Open(path)
 	if err != nil {
-		return ""
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
+		return "", err
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(io.LimitReader(f, 256<<10))
 	sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
-	for sc.Scan() {
+	for {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		if !sc.Scan() {
+			break
+		}
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		var rec map[string]any
 		if json.Unmarshal(sc.Bytes(), &rec) == nil {
 			if cwd := asString(rec["cwd"]); cwd != "" {
-				return cwd
+				return cwd, nil
 			}
 		}
 	}
-	return ""
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return "", sc.Err()
 }

@@ -1096,3 +1096,9 @@ Pi `ensureTurn` 使用专用追加入口，保留已捕获的不可变任务输�
 [Codex native 取消验证记录](performance/NATIVE-CODEX-CANCELLATION.md)为 `sessionimport.Source` 增加可选的 `ReadContext`，保留原 `Read` 作为后台入口；Codex JSONL reader 在打开文件前、每条扫描记录前和最终 flush 前检查请求上下文，取消时返回标准上下文错误和空 `Session`，不交出部分解析结果。HTTP 正文的 native 分支使用新的上下文入口，后台 native 加载与导出仍使用原包装。
 
 新增隔离 Codex fixture 回归，验证上下文读取与后台读取结果一致、已取消上下文和扫描循环中取消均返回 `context.Canceled` 且不返回部分 session。单次文件打开或 scanner 读取仍可能先完成；其他 native 文件／SQLite source、后台入口、真实 UI／网络／race／同刻压力及四项总体目标仍未验收，不主张新的总体倍率收益。
+
+### 16.54 N-03：WorkBuddy／CodeBuddy 共享 JSONL 解析循环接入请求取消
+
+[WorkBuddy／CodeBuddy native 取消验证记录](performance/NATIVE-FAMILY-CANCELLATION.md)为共享 `familySource` 注册可选的 `ReadContext`，保留原 `Read` 作为后台入口；上下文读取覆盖工作目录元数据预读、正文 JSONL 扫描、工具结果修复前后的边界，取消时返回标准上下文错误和空 `Session`，不交出部分解析结果。HTTP 正文的 native 分支因此也覆盖这两个来源，后台 native 加载与导出仍使用原包装。
+
+新增共享 fixture 回归，按 WorkBuddy 与 CodeBuddy 两个来源验证上下文读取与后台读取结果一致、已取消上下文和扫描循环中取消均返回 `context.Canceled` 且不返回部分 session。单次文件打开或 scanner 读取仍可能先完成；Claude／Qoder、Kimi／MiniMax、Cursor、SQLite source、后台入口、真实 UI／网络／race／同刻压力、正在进行的共享缓存解析及四项总体目标仍未验收，不主张新的总体倍率收益。
