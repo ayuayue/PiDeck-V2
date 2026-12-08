@@ -18,7 +18,7 @@ import (
 )
 
 func TestRemoteReadResponseMustFinish(t *testing.T) {
-	testRemoteReadResponseMustFinish(t, tcpRemoteReadServer)
+	testRemoteReadResponseMustFinish(t, tcpRemoteReadServer, false)
 }
 
 func tcpRemoteReadServer(t *testing.T, handler http.Handler) (string, http.RoundTripper) {
@@ -28,10 +28,17 @@ func tcpRemoteReadServer(t *testing.T, handler http.Handler) (string, http.Round
 	return server.URL, nil
 }
 
-func testRemoteReadResponseMustFinish(t *testing.T, serve remoteReadServer) {
+func testRemoteReadResponseMustFinish(t *testing.T, serve remoteReadServer, parallel bool) {
+	slots := make(chan struct{}, 2)
 	for _, mode := range []string{"complete", "truncated", "cancel", "parent-deadline", "client-deadline"} {
 		for _, decode := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/decode=%v", mode, decode), func(t *testing.T) {
+				if parallel {
+					t.Parallel()
+					slots <- struct{}{}
+					// Release after the case's server and transport cleanup.
+					t.Cleanup(func() { <-slots })
+				}
 				parentLimit := 5 * time.Second
 				if mode == "parent-deadline" {
 					parentLimit = time.Second

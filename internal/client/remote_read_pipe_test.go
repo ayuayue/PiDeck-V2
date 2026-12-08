@@ -14,7 +14,7 @@ import (
 type remoteReadServer func(*testing.T, http.Handler) (string, http.RoundTripper)
 
 func TestRemoteReadPipeResponseMustFinish(t *testing.T) {
-	testRemoteReadResponseMustFinish(t, pipeRemoteReadServer)
+	testRemoteReadResponseMustFinish(t, pipeRemoteReadServer, true)
 }
 
 func TestRemoteReadPipeResponseRetryIsBounded(t *testing.T) {
