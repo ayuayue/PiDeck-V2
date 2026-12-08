@@ -63,15 +63,12 @@ func (s *Store) WorkflowEventsSince(ctx context.Context, owner, project, id, cur
 		}
 		return WorkflowEventCursorPage{}, err
 	}
-	host, history, err := workflowHistory(ctx, tx)
+	next, err := newWorkflowEventCursor(ctx, tx, owner, project, id, events.Next, events.Head)
 	if err != nil {
 		return WorkflowEventCursorPage{}, err
 	}
-	scope, _ := json.Marshal([]string{owner, project, id})
-	scopeHash := sha256.Sum256(scope)
-	next := workflowEventCursor{Version: 1, Host: host, History: history, Projection: workflowEventProjection, Scope: hex.EncodeToString(scopeHash[:]), After: events.Next, Head: events.Head}
 	if cursor != "" {
-		if position.Host != host || position.History != history || position.Projection != next.Projection || position.Scope != next.Scope || position.Head > events.Head {
+		if position.Host != next.Host || position.History != next.History || position.Projection != next.Projection || position.Scope != next.Scope || position.Head > events.Head {
 			return WorkflowEventCursorPage{}, fmt.Errorf("%w: event history scope changed", ErrWorkflowSnapshotRequired)
 		}
 		anchor, err := workflowEventAnchor(ctx, tx, owner, id, position.Head)
@@ -82,15 +79,11 @@ func (s *Store) WorkflowEventsSince(ctx context.Context, owner, project, id, cur
 			return WorkflowEventCursorPage{}, fmt.Errorf("%w: event history checkpoint changed", ErrWorkflowSnapshotRequired)
 		}
 	}
-	next.Anchor, err = workflowEventAnchor(ctx, tx, owner, id, events.Head)
-	if err != nil {
-		return WorkflowEventCursorPage{}, err
-	}
 	raw, err := json.Marshal(next)
 	if err != nil {
 		return WorkflowEventCursorPage{}, err
 	}
-	page := WorkflowEventCursorPage{WorkflowEventPage: events, SchemaVersion: "workflow_events.v1", HostID: host, HistoryGeneration: history, ProjectionVersion: next.Projection, NextCursor: base64.RawURLEncoding.EncodeToString(raw)}
+	page := WorkflowEventCursorPage{WorkflowEventPage: events, SchemaVersion: "workflow_events.v1", HostID: next.Host, HistoryGeneration: next.History, ProjectionVersion: next.Projection, NextCursor: base64.RawURLEncoding.EncodeToString(raw)}
 	encoded, err := json.Marshal(page)
 	if err != nil {
 		return WorkflowEventCursorPage{}, err
@@ -102,6 +95,23 @@ func (s *Store) WorkflowEventsSince(ctx context.Context, owner, project, id, cur
 		return WorkflowEventCursorPage{}, err
 	}
 	return page, nil
+}
+
+func newWorkflowEventCursor(ctx context.Context, tx *sql.Tx, owner, project, id string, after, head int64) (workflowEventCursor, error) {
+	host, history, err := workflowHistory(ctx, tx)
+	if err != nil {
+		return workflowEventCursor{}, err
+	}
+	scope, err := json.Marshal([]string{owner, project, id})
+	if err != nil {
+		return workflowEventCursor{}, err
+	}
+	scopeHash := sha256.Sum256(scope)
+	anchor, err := workflowEventAnchor(ctx, tx, owner, id, head)
+	if err != nil {
+		return workflowEventCursor{}, err
+	}
+	return workflowEventCursor{Version: 1, Host: host, History: history, Projection: workflowEventProjection, Scope: hex.EncodeToString(scopeHash[:]), After: after, Head: head, Anchor: anchor}, nil
 }
 
 func decodeWorkflowEventCursor(token string, cursor *workflowEventCursor) error {
