@@ -1,0 +1,24 @@
+=== RUN   TestRemoteWriteRetrySharesDeadline
+=== RUN   TestRemoteWriteRetrySharesDeadline/budget_expires_during_retry_wait
+=== PAUSE TestRemoteWriteRetrySharesDeadline/budget_expires_during_retry_wait
+=== RUN   TestRemoteWriteRetrySharesDeadline/budget_expires_in_first_attempt
+=== PAUSE TestRemoteWriteRetrySharesDeadline/budget_expires_in_first_attempt
+=== RUN   TestRemoteWriteRetrySharesDeadline/retry_keeps_original_deadline
+=== PAUSE TestRemoteWriteRetrySharesDeadline/retry_keeps_original_deadline
+=== RUN   TestRemoteWriteRetrySharesDeadline/parent_expires_during_retry_wait
+=== PAUSE TestRemoteWriteRetrySharesDeadline/parent_expires_during_retry_wait
+=== RUN   TestRemoteWriteRetrySharesDeadline/shorter_parent_caps_both_attempts
+=== PAUSE TestRemoteWriteRetrySharesDeadline/shorter_parent_caps_both_attempts
+=== CONT  TestRemoteWriteRetrySharesDeadline/budget_expires_during_retry_wait
+=== CONT  TestRemoteWriteRetrySharesDeadline/parent_expires_during_retry_wait
+=== CONT  TestRemoteWriteRetrySharesDeadline/shorter_parent_caps_both_attempts
+=== CONT  TestRemoteWriteRetrySharesDeadline/retry_keeps_original_deadline
+=== CONT  TestRemoteWriteRetrySharesDeadline/budget_expires_in_first_attempt
+--- PASS: TestRemoteWriteRetrySharesDeadline (0.00s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/budget_expires_during_retry_wait (0.10s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/parent_expires_during_retry_wait (0.10s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/shorter_parent_caps_both_attempts (0.30s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/retry_keeps_original_deadline (0.30s)
+    --- PASS: TestRemoteWriteRetrySharesDeadline/budget_expires_in_first_attempt (0.10s)
+PASS
+ok  	example.com/pideck/internal/client	0.965s

@@ -21,6 +21,7 @@ func (f remoteWriteDeadlineTransport) RoundTrip(req *http.Request) (*http.Respon
 }
 
 func TestRemoteWriteRetrySharesDeadline(t *testing.T) {
+	slots := make(chan struct{}, 2)
 	for _, tt := range []struct {
 		name        string
 		limit       time.Duration
@@ -35,6 +36,10 @@ func TestRemoteWriteRetrySharesDeadline(t *testing.T) {
 		{name: "shorter parent caps both attempts", limit: 3 * time.Second, parentLimit: 2 * time.Second},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			slots <- struct{}{}
+			// Queue before creating deadlines and keep the slot through case cleanup.
+			t.Cleanup(func() { <-slots })
 			parentLimit := tt.parentLimit
 			if parentLimit == 0 {
 				parentLimit = 5 * time.Second
