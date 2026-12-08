@@ -162,6 +162,7 @@ func (a *app) turnFooter(s *session, t func() turn, now func() time.Time) core.N
 				return a.errorRow(failureText(tt), a.retryAction(s, tt))
 			})
 		}},
+		a.turnFailureShortcuts(s, t),
 		core.Show{When: func() bool { tt := t(); return tt.Status == chat.Cancelled && tt.Retry.Attempt == 0 }, Then: func(cx *core.Scope) core.Node {
 			colors := ui.ColorsOf(cx)
 			return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7}, Children: []core.Node{
