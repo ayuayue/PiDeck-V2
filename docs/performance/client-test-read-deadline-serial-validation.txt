@@ -1,0 +1,24 @@
+=== RUN   TestRemoteReadRetrySharesDeadline
+=== RUN   TestRemoteReadRetrySharesDeadline/retry_keeps_original_twelve-second_deadline
+=== PAUSE TestRemoteReadRetrySharesDeadline/retry_keeps_original_twelve-second_deadline
+=== RUN   TestRemoteReadRetrySharesDeadline/shorter_parent_caps_both_attempts
+=== PAUSE TestRemoteReadRetrySharesDeadline/shorter_parent_caps_both_attempts
+=== RUN   TestRemoteReadRetrySharesDeadline/parent_expires_during_retry_wait
+=== PAUSE TestRemoteReadRetrySharesDeadline/parent_expires_during_retry_wait
+=== RUN   TestRemoteReadRetrySharesDeadline/parent_expires_in_second_response
+=== PAUSE TestRemoteReadRetrySharesDeadline/parent_expires_in_second_response
+=== CONT  TestRemoteReadRetrySharesDeadline/retry_keeps_original_twelve-second_deadline
+    remote_read_deadline_test.go:84: read error=<nil> attempts=2 received=2 deadline budget=12s elapsed=300.9745ms host="desk" version=""
+=== CONT  TestRemoteReadRetrySharesDeadline/parent_expires_during_retry_wait
+    remote_read_deadline_test.go:84: read error=context deadline exceeded attempts=1 received=1 deadline budget=100ms elapsed=100.3424ms host="" version=""
+=== CONT  TestRemoteReadRetrySharesDeadline/parent_expires_in_second_response
+    remote_read_deadline_test.go:84: read error=连接失败：Get "http://remote-read.test/api/state": context deadline exceeded attempts=2 received=2 deadline budget=500ms elapsed=500.0832ms host="" version=""
+=== CONT  TestRemoteReadRetrySharesDeadline/shorter_parent_caps_both_attempts
+    remote_read_deadline_test.go:84: read error=<nil> attempts=2 received=2 deadline budget=2s elapsed=300.8164ms host="desk" version=""
+--- PASS: TestRemoteReadRetrySharesDeadline (0.00s)
+    --- PASS: TestRemoteReadRetrySharesDeadline/retry_keeps_original_twelve-second_deadline (0.30s)
+    --- PASS: TestRemoteReadRetrySharesDeadline/parent_expires_during_retry_wait (0.10s)
+    --- PASS: TestRemoteReadRetrySharesDeadline/parent_expires_in_second_response (0.50s)
+    --- PASS: TestRemoteReadRetrySharesDeadline/shorter_parent_caps_both_attempts (0.30s)
+PASS
+ok  	example.com/pideck/internal/client	1.256s

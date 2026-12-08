@@ -19,6 +19,7 @@ func (f remoteReadDeadlineTransport) RoundTrip(req *http.Request) (*http.Respons
 }
 
 func TestRemoteReadRetrySharesDeadline(t *testing.T) {
+	slots := make(chan struct{}, 2)
 	for _, tt := range []struct {
 		name        string
 		parentLimit time.Duration
@@ -31,6 +32,10 @@ func TestRemoteReadRetrySharesDeadline(t *testing.T) {
 		{name: "parent expires in second response", parentLimit: 500 * time.Millisecond, stallSecond: true, wantTimeout: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			slots <- struct{}{}
+			// Queue before creating deadlines and hold the slot through HTTP cleanup.
+			t.Cleanup(func() { <-slots })
 			parent := context.Background()
 			if tt.parentLimit != 0 {
 				var cancel context.CancelFunc
