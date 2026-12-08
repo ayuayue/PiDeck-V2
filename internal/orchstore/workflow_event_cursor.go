@@ -19,18 +19,11 @@ import (
 
 // ErrWorkflowSnapshotRequired rejects a stale or incompatible continuation.
 // Callers must discard the cursor; it never grants authority to execute work.
-var ErrWorkflowSnapshotRequired = errors.New("workflow snapshot required")
+var ErrWorkflowSnapshotRequired = orchestration.ErrWorkflowSnapshotRequired
 
 const workflowEventProjection = 1
 
-type WorkflowEventCursorPage struct {
-	WorkflowEventPage
-	SchemaVersion     string `json:"schemaVersion"`
-	HostID            string `json:"hostId"`
-	HistoryGeneration string `json:"historyGeneration"`
-	ProjectionVersion int    `json:"projectionVersion"`
-	NextCursor        string `json:"nextCursor"`
-}
+type WorkflowEventCursorPage = orchestration.WorkflowEventCursorPage
 
 type workflowEventCursor struct {
 	Version    int    `json:"version"`

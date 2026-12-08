@@ -12,20 +12,8 @@ import (
 	"example.com/pideck/internal/orchestration"
 )
 
-// WorkflowEvent contains bounded audit facts, never transcripts or credentials.
-// Sequence numbers belong to one owner/run stream, not to a global counter.
-type WorkflowEvent struct {
-	Seq  int64           `json:"seq"`
-	Data json.RawMessage `json:"data"`
-}
-
-type WorkflowEventPage struct {
-	RunID   string          `json:"runId"`
-	Head    int64           `json:"head"`
-	Next    int64           `json:"next"`
-	HasMore bool            `json:"hasMore"`
-	Events  []WorkflowEvent `json:"events"`
-}
+type WorkflowEvent = orchestration.WorkflowEvent
+type WorkflowEventPage = orchestration.WorkflowEventPage
 
 // WorkflowEvents is an internal storage read. The numeric position is not a
 // remote cursor: transport history identity and authorization are still required.
