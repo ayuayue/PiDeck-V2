@@ -1,4 +1,6 @@
 {
+  "恢复修复执行": "Reprendre la réparation",
+  "恢复后将启动修复代次；项目检查仍需重新批准。": "La reprise lance la génération de réparation. Les vérifications du projet nécessitent une nouvelle approbation.",
   "修复预检": "Vérifier la réparation",
   "保存修复代次": "Enregistrer la génération de réparation",
   "预检后可保存修复代次；保存后仍暂停，不会启动执行。": "Après vérification, enregistrez la génération de réparation. Elle reste en pause sans lancer d’exécution.",
