@@ -10,6 +10,7 @@ package workbench
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -76,6 +77,13 @@ func probeSum(b []byte) uint64 {
 // being written is read again once the file grows. The line a callback gets
 // is only good until it returns.
 func readTail(path string, start int64, fn func(line []byte) error) (parsedTail, error) {
+	return readTailContext(context.Background(), path, start, fn)
+}
+
+func readTailContext(ctx context.Context, path string, start int64, fn func(line []byte) error) (parsedTail, error) {
+	if err := ctx.Err(); err != nil {
+		return parsedTail{}, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return parsedTail{}, err
@@ -92,9 +100,15 @@ func readTail(path string, start int64, fn func(line []byte) error) (parsedTail,
 	// is carried to the next read.
 	var partial []byte
 	for {
+		if err := ctx.Err(); err != nil {
+			return parsedTail{}, err
+		}
 		n, readErr := f.Read(buf)
 		rest := buf[:n]
 		for {
+			if err := ctx.Err(); err != nil {
+				return parsedTail{}, err
+			}
 			i := bytes.IndexByte(rest, '\n')
 			if i < 0 {
 				partial = append(partial, rest...)
@@ -121,6 +135,9 @@ func readTail(path string, start int64, fn func(line []byte) error) (parsedTail,
 			}
 			break // a half-written last line stays for the next read
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return parsedTail{}, err
 	}
 	return parsedTail{Consumed: consumed, Probe: tailProbeAt(f, consumed)}, nil
 }

@@ -1,0 +1,40 @@
+=== RUN   TestSessionHistoryContextCancellation
+=== RUN   TestSessionHistoryContextCancellation/miss
+    session_history_cancel_test.go:20: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_cancel_test.go:20: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+    session_history_cancel_test.go:31: canceled read returned messages=2000 phone=true error=<nil>
+=== RUN   TestSessionHistoryContextCancellation/hit
+    session_history_cancel_test.go:20: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_cancel_test.go:20: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+    session_history_cancel_test.go:31: canceled read returned messages=2000 phone=true error=<nil>
+=== RUN   TestSessionHistoryContextCancellation/expired-missing-file
+    session_history_cancel_test.go:43: expired read returned messages=0 error=open C:\Users\14012\AppData\Local\Temp\TestSessionHistoryContextCancellationexpired-missing-file501167654\001\missing: The system cannot find the file specified.
+=== RUN   TestSessionHistoryContextCancellation/complete-and-append
+    session_history_cancel_test.go:48: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_cancel_test.go:48: history-append-v1 turns=500 edited=true prefix-bytes=936514 sha256=4cf2e3ec6daae00b3c2dde6cc4067ecfd751bb2678c9981378a2745ad2ce76da
+--- FAIL: TestSessionHistoryContextCancellation (0.09s)
+    --- FAIL: TestSessionHistoryContextCancellation/miss (0.02s)
+    --- FAIL: TestSessionHistoryContextCancellation/hit (0.02s)
+    --- FAIL: TestSessionHistoryContextCancellation/expired-missing-file (0.00s)
+    --- PASS: TestSessionHistoryContextCancellation/complete-and-append (0.05s)
+=== RUN   TestSessionTailCancellationStopsParsing
+=== RUN   TestSessionTailCancellationStopsParsing/same-chunk
+    session_history_cancel_test.go:86: canceled tail called parser 2 times, error=<nil>; want once and context.Canceled
+=== RUN   TestSessionTailCancellationStopsParsing/multi-chunk
+    session_history_cancel_test.go:86: canceled tail called parser 2 times, error=<nil>; want once and context.Canceled
+--- FAIL: TestSessionTailCancellationStopsParsing (0.00s)
+    --- FAIL: TestSessionTailCancellationStopsParsing/same-chunk (0.00s)
+    --- FAIL: TestSessionTailCancellationStopsParsing/multi-chunk (0.00s)
+=== RUN   TestSessionHistoryCanceledPublicationPreservesCache
+    session_history_cancel_test.go:93: decode-file-v1 turns=500 bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+    session_history_cancel_test.go:93: history-append-v1 turns=500 edited=false prefix-bytes=648624 sha256=9328e5e8caeadff9ad9c110a5ddf700284b99cd8cefe5eda86f79e7dbd8cf691
+=== RUN   TestSessionHistoryCanceledPublicationPreservesCache/canceled
+    session_history_cancel_test.go:116: canceled publication replaced prior entry: ok=true messages=[{ assistant null 0 0   <nil>     false null <nil>   <nil> false false  false  false  0 }] error=<nil>
+=== RUN   TestSessionHistoryCanceledPublicationPreservesCache/expired
+    session_history_cancel_test.go:116: canceled publication replaced prior entry: ok=true messages=[{ assistant null 0 0   <nil>     false null <nil>   <nil> false false  false  false  0 }] error=<nil>
+--- FAIL: TestSessionHistoryCanceledPublicationPreservesCache (0.01s)
+    --- FAIL: TestSessionHistoryCanceledPublicationPreservesCache/canceled (0.00s)
+    --- FAIL: TestSessionHistoryCanceledPublicationPreservesCache/expired (0.00s)
+FAIL
+FAIL	example.com/pideck/internal/workbench	0.179s
+FAIL

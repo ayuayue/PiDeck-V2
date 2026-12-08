@@ -10,6 +10,7 @@ package workbench
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
@@ -72,8 +73,16 @@ func (c *sessionHistoryCache) previous(path string) (historyEntry, bool) {
 
 // put remembers a parse, dropping the oldest until it fits.
 func (c *sessionHistoryCache) put(path string, info os.FileInfo, entry historyEntry) {
+	_ = c.putContext(context.Background(), path, info, entry)
+}
+
+func (c *sessionHistoryCache) putContext(ctx context.Context, path string, info os.FileInfo, entry historyEntry) error {
 	c.Lock()
 	defer c.Unlock()
+	// Check under the publishing lock before changing the prior entry or order.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if old, ok := c.items[path]; ok {
 		c.bytes -= old.size
 		delete(c.items, path)
@@ -97,6 +106,7 @@ func (c *sessionHistoryCache) put(path string, info os.FileInfo, entry historyEn
 			delete(c.items, oldest)
 		}
 	}
+	return nil
 }
 
 // sessionFileMessages reads the messages of a pi session file, reusing the
@@ -108,11 +118,24 @@ func sessionFileMessages(path string) ([]piMessage, error) {
 }
 
 func sessionFileHistory(path string) (historyEntry, error) {
+	return sessionFileHistoryContext(context.Background(), path)
+}
+
+func sessionFileHistoryContext(ctx context.Context, path string) (historyEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return historyEntry{}, err
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return historyEntry{}, err
 	}
+	if err := ctx.Err(); err != nil {
+		return historyEntry{}, err
+	}
 	if entry, ok := sessionHistory.get(path, info); ok {
+		if err := ctx.Err(); err != nil {
+			return historyEntry{}, err
+		}
 		return entry, nil
 	}
 	prev, seen := sessionHistory.previous(path)
@@ -120,7 +143,7 @@ func sessionFileHistory(path string) (historyEntry, error) {
 	if seen {
 		start = prev.tail.resumeAt(path, info.Size())
 	}
-	entry, err := readSessionMessages(path, start)
+	entry, err := readSessionMessagesContext(ctx, path, start)
 	if err != nil {
 		return historyEntry{}, err
 	}
@@ -158,17 +181,23 @@ func sessionFileHistory(path string) (historyEntry, error) {
 	entry.phone = sync.OnceValue(func() []turn {
 		return turnsFromMessages(view[max(0, len(view)-4000):])
 	})
-	sessionHistory.put(path, info, entry)
+	if err := sessionHistory.putContext(ctx, path, info, entry); err != nil {
+		return historyEntry{}, err
+	}
 	return entry, nil
 }
 
 // readSessionMessages reads the transcript and saved settings from start,
 // and reports where it stopped.
 func readSessionMessages(path string, start int64) (historyEntry, error) {
+	return readSessionMessagesContext(context.Background(), path, start)
+}
+
+func readSessionMessagesContext(ctx context.Context, path string, start int64) (historyEntry, error) {
 	var entry historyEntry
 	var chunks [][]piMessage
 	count := 0
-	tail, err := readTail(path, start, func(line []byte) error {
+	tail, err := readTailContext(ctx, path, start, func(line []byte) error {
 		// Keep small reads on their existing growth path. Large reads collect
 		// bounded chunks instead of repeatedly copying the entire prefix.
 		if len(entry.msgs) >= 256 && len(entry.msgs) == cap(entry.msgs) {
@@ -179,12 +208,18 @@ func readSessionMessages(path string, start int64) (historyEntry, error) {
 		entry.readLine(line)
 		return nil
 	})
+	if err != nil && ctx.Err() != nil {
+		return historyEntry{}, ctx.Err()
+	}
 	if len(chunks) > 0 {
 		msgs := make([]piMessage, 0, count+len(entry.msgs))
 		for _, chunk := range chunks {
 			msgs = append(msgs, chunk...)
 		}
 		entry.msgs = append(msgs, entry.msgs...)
+	}
+	if err := ctx.Err(); err != nil {
+		return historyEntry{}, err
 	}
 	entry.tail = tail
 	return entry, err

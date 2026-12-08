@@ -1,0 +1,28 @@
+=== RUN   TestSessionHistoryContextCancellation
+=== RUN   TestSessionHistoryContextCancellation/miss
+    session_history_cancel_test.go:20: decode-file-v1 fixture hash changed: f0cb5f989e2d1666d24d0c6a3dc6923461b471271235ef5cf80364d20eff6c4a
+=== RUN   TestSessionHistoryContextCancellation/hit
+    session_history_cancel_test.go:20: decode-file-v1 fixture hash changed: f0cb5f989e2d1666d24d0c6a3dc6923461b471271235ef5cf80364d20eff6c4a
+=== RUN   TestSessionHistoryContextCancellation/expired-missing-file
+    session_history_cancel_test.go:43: expired read returned messages=0 error=open C:\Users\14012\AppData\Local\Temp\TestSessionHistoryContextCancellationexpired-missing-file1292764632\001\missing: The system cannot find the file specified.
+=== RUN   TestSessionHistoryContextCancellation/complete-and-append
+    session_history_cancel_test.go:48: decode-file-v1 fixture hash changed: f0cb5f989e2d1666d24d0c6a3dc6923461b471271235ef5cf80364d20eff6c4a
+--- FAIL: TestSessionHistoryContextCancellation (0.01s)
+    --- FAIL: TestSessionHistoryContextCancellation/miss (0.00s)
+    --- FAIL: TestSessionHistoryContextCancellation/hit (0.00s)
+    --- FAIL: TestSessionHistoryContextCancellation/expired-missing-file (0.00s)
+    --- FAIL: TestSessionHistoryContextCancellation/complete-and-append (0.00s)
+=== RUN   TestSessionTailCancellationStopsParsing
+=== RUN   TestSessionTailCancellationStopsParsing/same-chunk
+    session_history_cancel_test.go:86: canceled tail called parser 2 times, error=<nil>; want once and context.Canceled
+=== RUN   TestSessionTailCancellationStopsParsing/multi-chunk
+    session_history_cancel_test.go:86: canceled tail called parser 2 times, error=<nil>; want once and context.Canceled
+--- FAIL: TestSessionTailCancellationStopsParsing (0.00s)
+    --- FAIL: TestSessionTailCancellationStopsParsing/same-chunk (0.00s)
+    --- FAIL: TestSessionTailCancellationStopsParsing/multi-chunk (0.00s)
+=== RUN   TestSessionHistoryCanceledPublicationPreservesCache
+    session_history_cancel_test.go:93: decode-file-v1 fixture hash changed: f0cb5f989e2d1666d24d0c6a3dc6923461b471271235ef5cf80364d20eff6c4a
+--- FAIL: TestSessionHistoryCanceledPublicationPreservesCache (0.00s)
+FAIL
+FAIL	example.com/pideck/internal/workbench	0.094s
+FAIL

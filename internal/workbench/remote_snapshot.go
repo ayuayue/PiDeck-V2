@@ -213,7 +213,7 @@ func (a *app) remoteTranscriptContext(ctx context.Context, id string, before int
 				history = turnsFromMessages(entry.msgs)
 			}
 		default:
-			history, err = readSessionTurns(file)
+			history, err = readSessionTurnsContext(ctx, file)
 		}
 		if ctx.Err() != nil {
 			return out, ctx.Err()
@@ -249,11 +249,22 @@ func (a *app) remoteTranscriptContext(ctx context.Context, id string, before int
 // the desktop keeps, so a phone polling a long session does not read it
 // again on every request.
 func readSessionTurns(path string) ([]turn, error) {
-	entry, err := sessionFileHistory(path)
+	return readSessionTurnsContext(context.Background(), path)
+}
+
+func readSessionTurnsContext(ctx context.Context, path string) ([]turn, error) {
+	entry, err := sessionFileHistoryContext(ctx, path)
 	if err != nil {
 		return nil, err
 	}
-	return entry.phone(), nil
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	turns := entry.phone()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return turns, nil
 }
 
 // remotePageTurns is how many turns one reply carries: enough to read,
