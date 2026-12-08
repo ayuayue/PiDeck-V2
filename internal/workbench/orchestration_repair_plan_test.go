@@ -84,6 +84,11 @@ func seedRepairPlanHost(t *testing.T, ctx context.Context, store *orchstore.Stor
 
 func callRepairPlanMCP(t *testing.T, a *app, screen *nsgotest.App, ctx context.Context, caller *session, input any) *mcp.CallToolResult {
 	t.Helper()
+	return callRepairMCP(t, a, screen, ctx, caller, "orchestration_workflow_repair_plan", input)
+}
+
+func callRepairMCP(t *testing.T, a *app, screen *nsgotest.App, ctx context.Context, caller *session, toolName string, input any) *mcp.CallToolResult {
+	t.Helper()
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := a.orchestrationServer(caller).Connect(ctx, st, nil)
 	if err != nil {
@@ -101,7 +106,7 @@ func callRepairPlanMCP(t *testing.T, a *app, screen *nsgotest.App, ctx context.C
 	}
 	done := make(chan response, 1)
 	go func() {
-		value, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "orchestration_workflow_repair_plan", Arguments: input})
+		value, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: toolName, Arguments: input})
 		done <- response{value, err}
 	}()
 	var result response
