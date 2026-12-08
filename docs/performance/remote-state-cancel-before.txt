@@ -1,0 +1,19 @@
+=== RUN   TestRemoteStateRequestCancellation
+=== RUN   TestRemoteStateRequestCancellation/completed
+=== RUN   TestRemoteStateRequestCancellation/already-canceled
+    remote_state_cancel_test.go:54: already canceled state request posted UI work
+    remote_state_cancel_test.go:91: canceled state request wrote response: status=200 body="{\"name\":\"Pinica\",\"version\":\"1.0.0\",\"host\":\"caoayu\",\"projects\":null}\n"
+=== RUN   TestRemoteStateRequestCancellation/queued-cancel
+    remote_state_cancel_test.go:79: canceled state request waited for UI admission
+    remote_state_cancel_test.go:91: canceled state request wrote response: status=200 body="{\"name\":\"Pinica\",\"version\":\"1.0.0\",\"host\":\"caoayu\",\"projects\":null}\n"
+=== RUN   TestRemoteStateRequestCancellation/queued-deadline
+    remote_state_cancel_test.go:79: canceled state request waited for UI admission
+    remote_state_cancel_test.go:91: canceled state request wrote response: status=200 body="{\"name\":\"Pinica\",\"version\":\"1.0.0\",\"host\":\"caoayu\",\"projects\":null}\n"
+--- FAIL: TestRemoteStateRequestCancellation (2.00s)
+    --- PASS: TestRemoteStateRequestCancellation/completed (0.00s)
+    --- FAIL: TestRemoteStateRequestCancellation/already-canceled (0.00s)
+    --- FAIL: TestRemoteStateRequestCancellation/queued-cancel (1.00s)
+    --- FAIL: TestRemoteStateRequestCancellation/queued-deadline (1.00s)
+FAIL
+FAIL	example.com/pideck/internal/workbench	2.087s
+FAIL

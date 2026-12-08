@@ -93,7 +93,10 @@ func (h *remoteHost) handleState(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	state, err := h.app.remoteSnapshot()
+	state, err := h.app.remoteSnapshot(r.Context())
+	if r.Context().Err() != nil {
+		return
+	}
 	if err != nil {
 		writeRemoteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return

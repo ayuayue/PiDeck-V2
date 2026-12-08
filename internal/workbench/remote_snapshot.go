@@ -8,6 +8,7 @@ package workbench
 // the LAN, over Tailscale or over EasyTier.
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -45,11 +46,11 @@ func remoteAskOf(s *session) *remotewire.Ask {
 }
 
 // remoteSnapshot reads the projects and sessions on the UI thread.
-func (a *app) remoteSnapshot() (remotewire.Snapshot, error) {
+func (a *app) remoteSnapshot(ctx context.Context) (remotewire.Snapshot, error) {
 	var out remotewire.Snapshot
 	host, _ := os.Hostname()
 	out.Name, out.Version, out.Host = "Pinica", appinfo.Version, host
-	ok := a.withUI(func() {
+	ok := a.withUIContext(ctx, func() {
 		sessionsByTarget := map[string][]*session{}
 		var projectTargets []string
 		for _, ws := range a.workspaces.GetUntracked() {
@@ -89,6 +90,9 @@ func (a *app) remoteSnapshot() (remotewire.Snapshot, error) {
 		}
 	})
 	if !ok {
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
 		return out, errors.New("界面正忙，请稍后再试")
 	}
 	return out, nil

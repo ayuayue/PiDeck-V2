@@ -26,6 +26,15 @@ import (
 // withUI allows three seconds for admission to the graph's goroutine.
 // Once admitted, fn must finish before its captured results can be read.
 func (a *app) withUI(fn func()) bool {
+	return a.withUIContext(context.Background(), fn)
+}
+
+// Cancellation can revoke queued work, but running callbacks still own their
+// captures until completion. False also means that no result should be used.
+func (a *app) withUIContext(ctx context.Context, fn func()) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	const (
 		queued = iota
 		running
@@ -37,19 +46,25 @@ func (a *app) withUI(fn func()) bool {
 	defer timer.Stop()
 	a.cx.Post(func() {
 		defer close(done)
-		if state.CompareAndSwap(queued, running) {
+		if state.CompareAndSwap(queued, running) && ctx.Err() == nil {
 			fn()
 		}
 	})
 	select {
 	case <-done:
-		return true
+		return ctx.Err() == nil
+	case <-ctx.Done():
+		if state.CompareAndSwap(queued, expired) {
+			return false
+		}
+		<-done
+		return false
 	case <-timer.C:
 		if state.CompareAndSwap(queued, expired) {
 			return false
 		}
 		<-done
-		return true
+		return ctx.Err() == nil
 	}
 }
 
