@@ -261,6 +261,7 @@ func TestWorkflowMigrationAndRestartNeverReplay(t *testing.T) {
 	if _, err = s.SaveProfile(context.Background(), profile); err != nil {
 		t.Fatal(err)
 	}
+	removeWorkflowEventFixture(t, s)
 	if err = s.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +482,7 @@ func TestWorkflowMigrationRejectsNewerDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.db.Exec("PRAGMA user_version=9"); err != nil {
+	if _, err = s.db.Exec("PRAGMA user_version=10"); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Close(); err != nil {

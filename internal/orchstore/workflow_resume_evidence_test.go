@@ -112,6 +112,7 @@ func TestWorkflowResumeVersionSevenMigrationKeepsPausedEvidence(t *testing.T) {
 		execResumeFixtureSQL(t, s, "UPDATE "+table+` SET body=CAST('{"unknownEvidence":true, ' || substr(CAST(body AS TEXT),2) AS BLOB)`)
 	}
 	before := repairBodies(t, s, allRepairBodies)
+	removeWorkflowEventFixture(t, s)
 	execResumeFixtureSQL(t, s, "PRAGMA user_version=7")
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
@@ -122,7 +123,7 @@ func TestWorkflowResumeVersionSevenMigrationKeepsPausedEvidence(t *testing.T) {
 	}
 	defer s.Close()
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 8 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 9 {
 		t.Fatalf("compatibility version=%d: %v", version, err)
 	}
 	if !reflect.DeepEqual(before, repairBodies(t, s, allRepairBodies)) {

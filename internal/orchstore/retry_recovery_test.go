@@ -88,6 +88,7 @@ func TestRetryMigrationPreservesVersionFiveEvidence(t *testing.T) {
 	if _, err := s.db.Exec("DROP TABLE workflow_repairs"); err != nil {
 		t.Fatal(err)
 	}
+	removeWorkflowEventFixture(t, s)
 	if _, err := s.db.Exec("PRAGMA user_version=5"); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestRetryMigrationPreservesVersionFiveEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 8 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 9 {
 		t.Fatalf("retry compatibility gate was not installed: %d %v", version, err)
 	}
 	for _, table := range []string{"tasks", "task_attempts"} {

@@ -50,6 +50,7 @@ func TestAttemptHistoryMigrationCopiesExistingIdentityWithoutRewritingEvidence(t
 	if _, err = s.db.Exec("DROP TABLE workflow_repairs"); err != nil {
 		t.Fatal(err)
 	}
+	removeWorkflowEventFixture(t, s)
 	if _, err = s.db.Exec("PRAGMA user_version=4"); err != nil {
 		t.Fatal(err)
 	}
