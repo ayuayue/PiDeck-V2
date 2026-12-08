@@ -56,7 +56,11 @@ func TestRemoteReadRetrySharesDeadline(t *testing.T) {
 				_, _ = fmt.Fprint(w, `{"host":"desk"}`)
 			}))
 			var deadlines []time.Time
+			var firstAttemptAt time.Time
 			transport := remoteReadDeadlineTransport(func(req *http.Request) (*http.Response, error) {
+				if len(deadlines) == 0 {
+					firstAttemptAt = time.Now()
+				}
 				deadline, ok := req.Context().Deadline()
 				if !ok {
 					t.Fatal("read attempt has no deadline")
@@ -95,8 +99,8 @@ func TestRemoteReadRetrySharesDeadline(t *testing.T) {
 				if !deadlines[0].Equal(parentDeadline) {
 					t.Errorf("attempt deadline=%v, want parent deadline %v", deadlines[0], parentDeadline)
 				}
-			} else if budget := deadlines[0].Sub(started); budget <= 0 || budget > 12*time.Second {
-				t.Errorf("initial read budget=%s, want positive and at most 12s", budget)
+			} else if deadline := deadlines[0]; deadline.Before(started.Add(12*time.Second)) || deadline.After(firstAttemptAt.Add(12*time.Second)) {
+				t.Errorf("initial read deadline=%v, want between %v and %v", deadline, started.Add(12*time.Second), firstAttemptAt.Add(12*time.Second))
 			}
 		})
 	}
