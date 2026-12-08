@@ -1,4 +1,10 @@
 {
+  "事件时间线": "Chronologie des événements",
+  "审计记录独立读取，不代表同一时刻的完整状态快照。": "Les données d’audit sont lues séparément et ne représentent pas un état complet à un instant donné.",
+  "历史已变化，请重新读取运行状态和事件。": "L’historique a changé. Relisez l’état de l’exécution et les événements.",
+  "暂无已记录的事件；旧运行不会补造历史。": "Aucun événement enregistré. L’historique des anciennes exécutions n’est pas reconstitué.",
+  "重新读取状态和事件": "Relire l’état et les événements",
+  "完整事件事实": "Données complètes de l’événement",
   "任务依赖图": "Dépendances des tâches",
   "缩小": "Réduire",
   "放大": "Agrandir",

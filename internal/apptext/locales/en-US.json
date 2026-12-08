@@ -1,4 +1,10 @@
 {
+  "事件时间线": "Event timeline",
+  "审计记录独立读取，不代表同一时刻的完整状态快照。": "Audit records are read independently and do not represent a complete state snapshot at one moment.",
+  "历史已变化，请重新读取运行状态和事件。": "History has changed. Read the run status and events again.",
+  "暂无已记录的事件；旧运行不会补造历史。": "No recorded events. History is not reconstructed for older runs.",
+  "重新读取状态和事件": "Read status and events again",
+  "完整事件事实": "Complete event facts",
   "任务依赖图": "Task dependencies",
   "缩小": "Zoom out",
   "放大": "Zoom in",
