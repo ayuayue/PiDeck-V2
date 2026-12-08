@@ -193,6 +193,7 @@ func (a *app) workflowDetails(cx *core.Scope, ref workflowRef, status orchestrat
 	rows := []core.Node{
 		core.View{Style: workflowActionsStyle(), Children: header},
 		workflowDetailText(apptext.T("基线提交 %s", run.BaseCommit), colors.Muted),
+		a.workflowRepairControls(cx, ref, status),
 	}
 	if run.Error != "" {
 		rows = append(rows, workflowDetailText(run.Error, colors.Danger))

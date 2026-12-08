@@ -1,4 +1,8 @@
 {
+  "修复预检": "Repair preflight",
+  "保存修复代次": "Save repair generation",
+  "预检后可保存修复代次；保存后仍暂停，不会启动执行。": "After preflight, save the repair generation. It remains paused and does not start execution.",
+  "受影响步骤：%s；额外尝试：%d": "Affected steps: %s; additional attempts: %d",
   "pi / Codex 的下一条消息将在当前聊天续接；其他 Agent 会打开关联会话。": "The next pi / Codex message continues in this chat; other agents open a linked chat.",
   "目录会话导入方式": "Directory session import",
   "保留原项目": "Keep original projects",
