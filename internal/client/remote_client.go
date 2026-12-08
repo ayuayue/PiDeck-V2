@@ -136,6 +136,9 @@ func (c *remoteClient) do(path string, out any) error {
 }
 
 func (c *remoteClient) doContext(ctx context.Context, path string, out any) error {
+	// Both reads and their retry wait share the original operation budget.
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
 	err := c.get(ctx, path, out)
 	if err != nil && transient(err) {
 		if err := waitRemoteRetry(ctx); err != nil {
