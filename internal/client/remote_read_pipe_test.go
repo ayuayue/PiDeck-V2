@@ -18,7 +18,7 @@ func TestRemoteReadPipeResponseMustFinish(t *testing.T) {
 }
 
 func TestRemoteReadPipeResponseRetryIsBounded(t *testing.T) {
-	testRemoteReadResponseRetryIsBounded(t, pipeRemoteReadServer)
+	testRemoteReadResponseRetryIsBounded(t, pipeRemoteReadServer, true)
 }
 
 // pipeRemoteReadServer keeps HTTP framing and cancellation real while removing

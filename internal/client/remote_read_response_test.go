@@ -127,12 +127,19 @@ func testRemoteReadResponseMustFinish(t *testing.T, serve remoteReadServer, para
 }
 
 func TestRemoteReadResponseRetryIsBounded(t *testing.T) {
-	testRemoteReadResponseRetryIsBounded(t, tcpRemoteReadServer)
+	testRemoteReadResponseRetryIsBounded(t, tcpRemoteReadServer, false)
 }
 
-func testRemoteReadResponseRetryIsBounded(t *testing.T, serve remoteReadServer) {
+func testRemoteReadResponseRetryIsBounded(t *testing.T, serve remoteReadServer, parallel bool) {
+	slots := make(chan struct{}, 2)
 	for _, mode := range []string{"recover", "persistent", "cancel", "parent-deadline", "auth"} {
 		t.Run(mode, func(t *testing.T) {
+			if parallel {
+				t.Parallel()
+				slots <- struct{}{}
+				// Queue before creating deadlines and hold the slot through HTTP cleanup.
+				t.Cleanup(func() { <-slots })
+			}
 			limit := 5 * time.Second
 			if mode == "parent-deadline" {
 				limit = time.Second
