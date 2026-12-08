@@ -2,7 +2,8 @@
 param(
     [ValidateRange(1, 5)][int]$Samples = 3,
     [Parameter(Mandatory)][string]$OutputPath,
-    [switch]$CollectResources
+    [switch]$CollectResources,
+    [switch]$CompareParallel
 )
 
 $ErrorActionPreference = 'Stop'
@@ -144,14 +145,33 @@ try {
             if ($row.build.timedOut -or $row.build.exitCode -ne 0) { throw "Sample $index build failed" }
             # Hashing and parsing are evidence collection outside the four measured phases.
             $row.binarySHA256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()
-            $row.run = Invoke-TimedProcess $binary @(('-test.run=' + $pattern), '-test.count=1', '-test.v', '-test.timeout=30s') 40000
-            $row.topTests = @([regex]::Matches($row.run.stdout, '(?m)^--- PASS: (Test\S+) \(([0-9.]+)s\)\r?$') | ForEach-Object {
-                [pscustomobject]@{ name = $_.Groups[1].Value; seconds = [double]::Parse($_.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture) }
-            })
-            if ($row.run.timedOut -or $row.run.exitCode -ne 0 -or
-                $row.topTests.Count -ne $names.Count -or
-                @($names | Where-Object { $_ -notin $row.topTests.name }).Count -ne 0) {
-                throw "Sample $index did not pass the exact nine-test selection"
+            $executionOrder = @('default')
+            if ($CompareParallel) {
+                # Alternate which mode runs first on the same binary.
+                $executionOrder = if ($index % 2 -eq 1) { 'default', 'serial' } else { 'serial', 'default' }
+                $row.executionOrder = $executionOrder
+            }
+            foreach ($mode in $executionOrder) {
+                $testArguments = @(('-test.run=' + $pattern), '-test.count=1', '-test.v', '-test.timeout=30s')
+                if ($mode -eq 'serial') {
+                    $testArguments += '-test.parallel=1'
+                    $runKey = 'serialRun'
+                    $testsKey = 'serialTopTests'
+                } else {
+                    $runKey = 'run'
+                    $testsKey = 'topTests'
+                }
+                $run = Invoke-TimedProcess $binary $testArguments 40000
+                $row[$runKey] = $run
+                $topTests = @([regex]::Matches($run.stdout, '(?m)^--- PASS: (Test\S+) \(([0-9.]+)s\)\r?$') | ForEach-Object {
+                    [pscustomobject]@{ name = $_.Groups[1].Value; seconds = [double]::Parse($_.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture) }
+                })
+                $row[$testsKey] = $topTests
+                if ($run.timedOut -or $run.exitCode -ne 0 -or
+                    $topTests.Count -ne $names.Count -or
+                    @($names | Where-Object { $_ -notin $topTests.name }).Count -ne 0) {
+                    throw "Sample $index ($mode) did not pass the exact nine-test selection"
+                }
             }
         } finally {
             $watch = [Diagnostics.Stopwatch]::StartNew()
