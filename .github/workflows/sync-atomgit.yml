@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # 标签与完整历史；浅克隆推不过去，也读不到旧 Release。
           fetch-depth: 0
